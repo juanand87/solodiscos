@@ -4,6 +4,13 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
 use App\Models\Store;
 use App\Services\ScrapeDispatcher;
+Artisan::command('clicks:prune',function(){
+    do{$ids=\Illuminate\Support\Facades\DB::table('outbound_clicks')->where('clicked_at','<',now()->subDays(30))->limit(1000)->pluck('id');
+        if($ids->isNotEmpty())\Illuminate\Support\Facades\DB::table('outbound_clicks')->whereIn('id',$ids)->delete();
+    }while($ids->count()===1000);
+    $this->info('Detalles de clics de más de 30 días eliminados. Los contadores agregados se conservan.');
+})->purpose('Elimina el historial técnico de clics vencido');
+Schedule::command('clicks:prune')->daily()->withoutOverlapping();
 Artisan::command('prices:seed',function(){
     $count=app(\App\Services\PriceHistory::class)->seed();\App\Services\PriceHistory::invalidate();
     $this->info('Ofertas con punto de partida comprobado: '.$count.'. No se han inventado días de historial.');

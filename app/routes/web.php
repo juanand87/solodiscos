@@ -62,6 +62,7 @@ Route::prefix('tiendas')->name('portal.')->group(function(){
         Route::get('/integracion/plugin',[\App\Http\Controllers\StoreIntegrationController::class,'download'])->name('integration.download');
         Route::get('/catalogo',[$portal,'catalog'])->name('catalog');
         Route::get('/estadisticas',[$portal,'statistics'])->name('statistics');
+        Route::get('/estadisticas/clics',\App\Http\Controllers\ClickDetailsController::class)->name('statistics.clicks');
         Route::get('/estadisticas/discos/{album}/{format}',\App\Http\Controllers\EngagementDetailController::class)->whereNumber('album')->where('format','cd|vinyl')->name('statistics.disc');
         Route::get('/precios',[$portal,'prices'])->name('prices');
         Route::get('/plan',[\App\Http\Controllers\PartnerPlanController::class,'show'])->name('plan');
@@ -93,6 +94,7 @@ Route::middleware('auth:web')->prefix('admin')->group(function() {
     Route::get('/rankings/estadisticas',[\App\Http\Controllers\RankingController::class,'index'])->name('admin.rankings.statistics');
     Route::get('/rankings/{store}/comparados/{condition}',[\App\Http\Controllers\RankingController::class,'sample'])->where('condition','new|used|all')->name('admin.rankings.sample');
     Route::get('/estadisticas',[\App\Http\Controllers\StatisticsController::class,'index'])->name('statistics.index');
+    Route::get('/estadisticas/clics',\App\Http\Controllers\ClickDetailsController::class)->name('statistics.clicks');
     Route::get('/estadisticas/discos/{album}/{format}',\App\Http\Controllers\EngagementDetailController::class)->whereNumber('album')->where('format','cd|vinyl')->name('statistics.disc');
     Route::get('/estadisticas/exportar',[\App\Http\Controllers\StatisticsController::class,'export'])->name('statistics.export');
     Route::get('/progreso',[AdminController::class,'progress'])->name('admin.progress');

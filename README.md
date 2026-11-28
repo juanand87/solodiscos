@@ -459,7 +459,17 @@ Despliegue desde `app/`, conservando `.env`: subir los archivos, ejecutar `php a
 
 Pruebas: `AlbumUrlsTest` cubre redirecciones 301, canonical limpio, colisiones de nombres, estabilidad tras correcciones, migración de álbumes existentes, agotados/reposición, ofertas vencidas/ausentes y exclusiones por visibilidad. La regresión de catálogo, SEO, navegación, descuentos, estadísticas y portal utiliza las URL nuevas.
 
-## Contacto público
+## Detalle de clics hacia tiendas
+
+Desde las estadísticas del administrador y del portal se abre **Ver detalle de clics**. Los contadores de clics por tienda y producto también enlazan al detalle filtrado. Las rutas son `/admin/estadisticas/clics` y `/tiendas/estadisticas/clics`. Se muestran fecha y hora de Chile con segundos, publicación, tienda (administrador), dominio de referencia o UTM de origen, campaña/medio, rutas de entrada y salida sin consultas, dispositivo, navegador y sistema operativo. La referencia puede estar oculta por el navegador; no se infiere país, identidad ni procedencia verificada. Los filtros admiten fechas, formato, tienda (administrador) y publicación; hay paginación de 30 registros.
+
+La IP se cifra con APP_KEY en `outbound_clicks.ip` y solo se consulta completa desde administración. El portal selecciona exclusivamente registros propios y nunca carga la IP completa; recibe IPv4 enmascarada o prefijo IPv6 /48. Conservar APP_KEY al desplegar. Se utiliza la IP de la conexión reconocida por Laravel: no se confía en cabeceras reenviadas arbitrarias ni se consulta geolocalización externa. No se almacena el agente de navegador completo. La fuente se conserva en la sesión hasta 30 minutos y se actualiza ante otra referencia externa o UTM. Se aplican las mismas exclusiones y deduplicación de 60 segundos que a los contadores actuales.
+
+Los detalles se conservan 30 días, se ocultan de las consultas al vencer y `clicks:prune` los elimina diariamente mediante el programador existente. Los agregados históricos permanecen. El detalle empieza al desplegar; no se inventan datos anteriores. Una falla al registrar detalles no interrumpe la redirección a la tienda.
+
+Despliegue desde `app/`: `php artisan config:clear`, `php artisan migrate --force`, `php artisan route:clear`, `php artisan view:clear`, `php artisan config:cache`. Es necesaria la migración `2026_11_28_235000_create_outbound_clicks`. Mantener activo el cron que ejecuta `php artisan schedule:run` cada minuto; verificar con `php artisan schedule:list`. Para probar clics reales usar una sesión privada sin ingreso de administrador/tienda y un navegador normal. Pruebas: ClickDetailsTest, EngagementTest, StatisticsTest, StorePortalTest y PublicPoliciesTest.
+
+## Formulario de contacto público
 
 `GET /contacto` muestra el formulario y `POST /contacto` envía los mensajes mediante el SMTP configurado en **Administración → Correo SMTP**. El destinatario fijo es `contacto@solodiscos.cl` (`app/config/contact.php`); el correo del visitante se utiliza como Reply-To, conservando el remitente autorizado por SMTP. Los motivos disponibles son consulta general, privacidad/datos personales, corrección de información y seguridad. No hay cargas de archivos ni selección del destinatario por el navegador.
 
