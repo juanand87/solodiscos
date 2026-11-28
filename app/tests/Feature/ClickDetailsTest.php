@@ -45,4 +45,22 @@ class ClickDetailsTest extends TestCase {
         $offer=$this->offer();$this->withHeader('User-Agent','Googlebot')->get(route('offers.visit',$offer))->assertRedirect();$this->assertDatabaseCount('outbound_clicks',0);
         Schema::drop('outbound_clicks');$this->withHeader('User-Agent','Mozilla/5.0')->get(route('offers.visit',$offer))->assertRedirect($offer->url);
     }
+    public function test_repair_recreates_missing_table_despite_original_migration_being_recorded(): void {
+        $offer=$this->offer();
+        $this->assertDatabaseHas('migrations',['migration'=>'2026_11_28_235000_create_outbound_clicks']);
+        Schema::drop('outbound_clicks');
+        DB::table('migrations')->where('migration','2026_11_29_010000_repair_outbound_clicks_table')->delete();
+        $this->artisan('migrate',['--path'=>'database/migrations/2026_11_29_010000_repair_outbound_clicks_table.php','--force'=>true])->assertExitCode(0);
+        $this->assertTrue(Schema::hasTable('outbound_clicks'));
+        $this->actingAs(User::factory()->create(),'web')->get(route('statistics.clicks',['from'=>'2026-10-30','to'=>'2026-11-28','store_id'=>$offer->store_id]))->assertOk();
+        $this->assertDatabaseHas('migrations',['migration'=>'2026_11_28_235000_create_outbound_clicks']);
+    }
+    public function test_repair_and_its_rollback_preserve_existing_click_history(): void {
+        $offer=$this->offer();
+        $click=OutboundClick::create(['store_id'=>$offer->store_id,'product_title'=>'Preserved click','format'=>'cd','clicked_at'=>now(),'ip'=>'203.0.113.42','source'=>'Directo','device'=>'Escritorio','browser'=>'Firefox','os'=>'Linux']);
+        $repair=require database_path('migrations/2026_11_29_010000_repair_outbound_clicks_table.php');
+        $repair->up();$repair->up();$repair->down();
+        $this->assertDatabaseCount('outbound_clicks',1);
+        $this->assertSame('203.0.113.42',$click->fresh()->ip);
+    }
 }
