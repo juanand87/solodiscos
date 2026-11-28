@@ -16,20 +16,20 @@ class StoreComparisonTest extends TestCase {
         $this->offer($a,$album);$this->offer($b,$album,['price'=>34900,'condition'=>'used']);
         $page=$this->get('/');$page->assertOk()->assertSee('1 publicación')->assertSee('En 2 tiendas')->assertSee('34.900');
         $this->assertEquals(1,substr_count($page->getContent(),'class="album-card"'));
-        $this->get('/album/'.$album->id.'/vinyl')->assertOk()->assertSee('Vendido por:')->assertSee('Primera')->assertSee('Segunda')->assertSee('Nuevo')->assertSee('Usado')->assertSee('Descripción propia de Primera')->assertSee('Descripción propia de Segunda')->assertSee('https://cdn.example/Primera.png',false)->assertDontSee('Disponible');
+        $this->get(\App\Services\AlbumUrl::route([$album,'vinyl']))->assertOk()->assertSee('Vendido por:')->assertSee('Primera')->assertSee('Segunda')->assertSee('Nuevo')->assertSee('Usado')->assertSee('Descripción propia de Primera')->assertSee('Descripción propia de Segunda')->assertSee('https://cdn.example/Primera.png',false)->assertDontSee('Disponible');
     }
     public function test_cd_and_vinyl_have_separate_cards_pages_and_prices(): void {
         $album=$this->album();$store=$this->store('Primera');$this->offer($store,$album);$this->offer($store,$album,['format'=>'cd','title'=>'CD barato','price'=>9990]);
         $page=$this->get('/');$page->assertOk()->assertSee('2 publicaciones');$this->assertEquals(2,substr_count($page->getContent(),'class="album-card"'));
-        $this->get('/album/'.$album->id.'/vinyl')->assertSee('39.990')->assertDontSee('CLP 9.990')->assertDontSee('CD barato');
-        $this->get('/album/'.$album->id.'/cd')->assertSee('9.990')->assertDontSee('39.990');
+        $this->get(\App\Services\AlbumUrl::route([$album,'vinyl']))->assertSee('39.990')->assertDontSee('CLP 9.990')->assertDontSee('CD barato');
+        $this->get(\App\Services\AlbumUrl::route([$album,'cd']))->assertSee('9.990')->assertDontSee('39.990');
     }
     public function test_unpublished_sellers_are_hidden_from_detail_and_minimum(): void {
         $album=$this->album();$a=$this->store('Visible');$b=$this->store('Agotada');$this->offer($a,$album);
         foreach(['out_of_stock','unknown','preorder','backorder'] as $state) $this->offer($b,$album,['availability'=>$state,'price'=>1000]);
         $this->offer($b,$album,['missing_since'=>now(),'price'=>900]);
         $this->get('/')->assertSee('39.990')->assertSee('En 1 tienda');
-        $this->get('/album/'.$album->id.'/vinyl')->assertOk()->assertSee('Visible')->assertDontSee('Agotada')->assertDontSee('1.000');
+        $this->get(\App\Services\AlbumUrl::route([$album,'vinyl']))->assertOk()->assertSee('Visible')->assertDontSee('Agotada')->assertDontSee('1.000');
         $this->assertDatabaseCount('offers',6);
     }
     public function test_branding_prefers_real_logo_and_resolves_relative_paths(): void {
@@ -53,7 +53,7 @@ class StoreComparisonTest extends TestCase {
         $client=\Mockery::mock(StoreClient::class);$client->shouldReceive('get')->andReturn([$product]);$this->app->instance(StoreClient::class,$client);
         app(CatalogImporter::class)->run(ScrapeRun::create(['store_id'=>$store->id]));
         $offer=Offer::firstOrFail();$this->assertEquals('out_of_stock',$offer->availability);$this->assertFalse($offer->isPublished());
-        $this->assertEquals('Pink Floyd – The Wall',$offer->title); $this->get('/album/'.$offer->album_id.'/vinyl')->assertNotFound();
+        $this->assertEquals('Pink Floyd – The Wall',$offer->title); $this->get(\App\Services\AlbumUrl::route([$offer->album_id,'vinyl']))->assertOk()->assertSee('Sin ofertas disponibles')->assertDontSee('Ver en tienda');
         $product['is_in_stock']=true;$product['add_to_cart']['text']='Agregar al carrito';
         $client=\Mockery::mock(StoreClient::class);$client->shouldReceive('get')->andReturn([$product]);$this->app->instance(StoreClient::class,$client);
         app(CatalogImporter::class)->run(ScrapeRun::create(['store_id'=>$store->id]));

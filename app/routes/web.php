@@ -23,7 +23,8 @@ Route::get('/politicas/{policy}',function(string $policy){
 Route::get('/rankings',[\App\Http\Controllers\RankingController::class,'index'])->name('rankings');
 Route::get('/rankings/estadisticas',[\App\Http\Controllers\RankingController::class,'index'])->name('rankings.statistics');
 Route::get('/rankings/{store}/comparados/{condition}',[\App\Http\Controllers\RankingController::class,'sample'])->where('condition','new|used|all')->name('rankings.sample');
-Route::get('/album/{album}/{format?}',[CatalogController::class,'show'])->where('format','cd|vinyl')->name('album');
+Route::get('/album/{legacyAlbum}/{format?}',[CatalogController::class,'legacy'])->whereNumber('legacyAlbum')->where('format','cd|vinyl|vinilo')->name('album.legacy');
+Route::get('/album/{album:slug}/{format?}',[CatalogController::class,'show'])->where('album','[a-z0-9-]+')->where('format','cd|vinilo|vinyl')->name('album');
 Route::get('/login',[AdminController::class,'login'])->name('login')->middleware('guest:web');
 Route::post('/login',[AdminController::class,'authenticate'])->middleware('guest:web');
 Route::prefix('tiendas')->name('portal.')->group(function(){

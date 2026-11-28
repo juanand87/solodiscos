@@ -18,7 +18,7 @@ class DiscountsTest extends TestCase {
         $offer=$this->offer();$this->observe($offer,99999,now()->subDays(10));$this->observe($offer,10,now()->subDays(9),'USD');$this->observe($offer,0,now()->subDays(8),'CLP');$this->observe($offer,40000,now()->subDays(7),'CLP');$this->observe($offer,35000,now()->subDays(2),'CLP');
         $response=$this->get(route('discounts'))->assertOk()->assertSee('Descuentos')->assertSee('25,0%')->assertSee('$40.000')->assertSee('$30.000')->assertSee('price-chart');
         $product=$response->viewData('products')->first();$this->assertEquals(40000,$product->initial_price);$this->assertEquals(25,$product->drop_percent);$this->assertSame(1,$response->viewData('products')->total());
-        $this->get(route('album',[$offer->album_id,'cd']))->assertOk()->assertSee('25,0% desde el primer precio registrado')->assertSee(route('discounts.history',$offer));
+        $this->get(\App\Services\AlbumUrl::route([$offer->album_id,'cd']))->assertOk()->assertSee('25,0% desde el primer precio registrado')->assertSee(route('discounts.history',$offer));
         $this->get('/')->assertOk()->assertSee('25,0% en one')->assertSee(route('discounts'));
     }
     public function test_no_drop_is_invented_without_history_or_when_price_is_back_at_initial(): void {

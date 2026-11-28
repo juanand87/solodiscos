@@ -9,6 +9,16 @@ class Offer extends Model {
     public ?bool $visibleInCatalog=null;
     public function scopeEligibleForPublication($query) {return $query->whereNull('excluded_reason')->where('availability','in_stock')->whereNull('missing_since')->whereNotNull('album_id')->whereIn('format',['cd','vinyl'])->where('price','>',0)->where('checked_at','>=',now()->subDays(7))->whereHas('store',fn($q)=>$q->where('active',true));}
     public function scopeAvailable($query) {return app(\App\Services\CatalogVisibility::class)->apply($query->eligibleForPublication());}
+    public function scopeDiscoverable($query) {
+        // Retain useful album pages after stock, freshness or source availability changes.
+        // A limited store's hidden catalogue must not be recovered through this fallback.
+        return $query->where(function($q){
+            $q->whereIn('offers.id',static::available()->select('offers.id'))
+                ->orWhere(function($q){$q->whereNull('excluded_reason')->whereNotNull('album_id')->whereIn('format',['cd','vinyl'])
+                    ->whereIn('availability',['in_stock','out_of_stock'])->where('price','>',0)->whereNotNull('checked_at')
+                    ->whereHas('store',fn($s)=>$s->where('active',true)->where(fn($s)=>$s->where('commercial_agreement_active',true)->orWhere('portal_limited',false)->orWhere('catalog_visibility_percent',100)));});
+        });
+    }
     public function isEligibleForPublication(): bool {return !$this->excluded_reason && $this->availability==='in_stock' && !$this->missing_since && $this->album_id && in_array($this->format,['cd','vinyl']) && $this->price>0 && $this->checked_at?->gte(now()->subDays(7)) && $this->store->active;}
     public function isPublished(): bool {
         if($this->visibleInCatalog!==null)return $this->visibleInCatalog;

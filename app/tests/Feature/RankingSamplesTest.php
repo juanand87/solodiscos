@@ -26,7 +26,7 @@ class RankingSamplesTest extends TestCase {
         $this->assertEquals(400,$samples[0]['anchor']->price);$this->assertSame(4,$samples[0]['store_count']);
         $this->assertCount(2,$samples[1]['offers']);$this->assertSame([1,1],array_column($samples[1]['offers'],'price_rank'));
         $this->get(route('rankings.sample',['store'=>$a,'condition'=>'new','format'=>'cd']))->assertOk()->assertSee('Álbumes comparados de A')->assertSee('Mejor precio')->assertSee('Ahorra hasta $200')->assertSee('$400')->assertDontSee('Comprobado:')->assertDontSee('Sin envío');
-        $this->get(route('rankings.sample',['store'=>$a,'condition'=>'new','format'=>'cd']))->assertOk()->assertSee('Ver todas las tiendas')->assertSee('Mostrando las 3 tiendas más baratas de 4.')->assertSee(route('album',[$samples[0]['anchor']->album_id,'cd']));
+        $this->get(route('rankings.sample',['store'=>$a,'condition'=>'new','format'=>'cd']))->assertOk()->assertSee('Ver todas las tiendas')->assertSee('Mostrando las 3 tiendas más baratas de 4.')->assertSee(\App\Services\AlbumUrl::route([$samples[0]['anchor']->album_id,'cd']));
         $this->get(route('rankings',['format'=>'cd']))->assertOk()->assertSee(route('rankings.sample',['store'=>$a->id,'condition'=>'all','format'=>'cd','currency'=>'CLP']));
     }
     public function test_pagination_filters_validation_and_admin_access(): void {
@@ -71,7 +71,7 @@ class RankingSamplesTest extends TestCase {
         $item=app(StoreRankings::class)->comparisonSample($stores[0]->id,$filters)[0];
         $this->assertSame(5,$item['store_count']);$this->assertCount(3,$item['offers']);
         $this->assertSame([1,1,1],array_column($item['offers'],'price_rank'));
-        $url=route('album',[$offer->album_id,'cd','condition'=>'new','currency'=>'CLP','comparison'=>1]);
+        $url=\App\Services\AlbumUrl::route([$offer->album_id,'cd','condition'=>'new','currency'=>'CLP','comparison'=>1]);
         $this->get(route('rankings.sample',['store'=>$stores[0],'condition'=>'new','format'=>'cd','cheapest'=>1]))->assertOk()->assertSee('Mostrando las 3 tiendas más baratas de 5.')->assertSee($url);
         $response=$this->get($url)->assertOk();$offers=$response->viewData('album')->offers;
         $this->assertCount(5,$offers);foreach($offers as $candidate){$this->assertSame('new',$candidate->condition);$this->assertSame('CLP',$candidate->currency);$this->assertEquals(100,$candidate->price);}

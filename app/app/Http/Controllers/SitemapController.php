@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\{Cache,DB};
 
 class SitemapController extends Controller {
     private const SIZE=1000;
-    private function publications(){return Offer::available()->select('album_id','format')->groupBy('album_id','format');}
+    private function publications(){return Offer::discoverable()->select('album_id','format')->groupBy('album_id','format');}
     private function xml(array $urls,bool $index=false){
         $root=$index?'sitemapindex':'urlset';$tag=$index?'sitemap':'url';
         $body='<?xml version="1.0" encoding="UTF-8"?>'.'<'.$root.' xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">';
@@ -32,9 +32,9 @@ class SitemapController extends Controller {
     }
     public function albums(int $page){
         abort_if($page<1||$page>1000,404);
-        $rows=$this->publications()->orderBy('album_id')->orderBy('format')->offset(($page-1)*self::SIZE)->limit(self::SIZE)->toBase()->get();
+        $rows=$this->publications()->with('album')->orderBy('album_id')->orderBy('format')->offset(($page-1)*self::SIZE)->limit(self::SIZE)->get();
         abort_if($rows->isEmpty(),404);
-        return $this->xml($rows->map(fn($row)=>SeoMetadata::url('/album/'.$row->album_id.'/'.$row->format))->all());
+        return $this->xml($rows->map(fn($row)=>SeoMetadata::url(\App\Services\AlbumUrl::path($row->album,$row->format)))->all());
     }
     public function artists(int $page){
         abort_if($page<1||$page>1000,404);

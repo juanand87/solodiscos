@@ -3,7 +3,7 @@
 @php($sellerCount=$matching->unique('store_id')->count())
 @php($cheapest=$matching->where('currency','CLP')->sortBy('price')->first())
 @php($drop=$cheapest?->getRelation('initialDiscount'))
-<a @class(['album-card','featured-card'=>$featured??false]) data-catalog-product @if($featured??false) data-logo-item @endif href="{{ route('album',[$album,$publication->format,'return_to'=>request()->getRequestUri()]) }}">
+<a @class(['album-card','featured-card'=>$featured??false]) data-catalog-product @if($featured??false) data-logo-item @endif href="{{ \App\Services\AlbumUrl::route([$album,$publication->format,'return_to'=>request()->getRequestUri()]) }}">
 <div class="cover"><span class="cover-format">{{ $publication->format==='cd'?'CD':'VINILO' }}</span>
 @if($image=$matching->firstWhere('image','!=',null)?->image)<img data-cover-image src="{{ $image }}" alt="{{ $album->title }}" loading="lazy" referrerpolicy="no-referrer">@else<div class="cover-placeholder"><span class="disc"></span></div>@endif
 @if($drop)<span class="cover-discount" title="Bajada desde el primer precio registrado">−{{ number_format($drop['percent'],1,',','.') }}%</span>@endif<span class="cover-action">Comparar precios</span></div>

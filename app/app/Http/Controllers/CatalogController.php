@@ -30,7 +30,11 @@ class CatalogController extends Controller {
         }
         return view('catalog',compact('publications','partnerStores','bannerCovers','perPage','featuredPublications'));
     }
-    public function show(Request $r,Album $album,?string $format=null) {
+    public function legacy(Request $r,Album $legacyAlbum,?string $format=null) {
+        return $this->show($r,$legacyAlbum,$format,true);
+    }
+    public function show(Request $r,Album $album,?string $format=null,bool $legacy=false) {
+        $format=$format==='vinilo'?'vinyl':$format;
         $filters=$r->validate(['condition'=>'nullable|in:new,used,unknown','currency'=>'nullable|in:CLP','comparison'=>'nullable|boolean','return_to'=>'nullable|string|max:4096']);
         $return=$filters['return_to']??'';
         $backUrl=preg_match('~^(?:/|/artistas/[a-f0-9]{16}/[a-z0-9-]+|/tiendas-de-discos/[1-9][0-9]*/[a-z0-9-]+)(?:\?[^\r\n#]*)?(?:#catalogo)?$~D',$return)?$return:route('catalog').'#catalogo';
@@ -40,15 +44,18 @@ class CatalogController extends Controller {
             if(!empty($filters['currency']))$q->where('currency',$filters['currency']);
             if(!empty($filters['comparison']))$q->where('checked_at','>=',now()->subHours(\App\Services\PriceHistory::MAX_GAP_HOURS));
         };
-        $query=$album->offers();$filter($query);$formats=$query->distinct()->pluck('format');
+        $formats=$album->offers()->discoverable()->distinct()->orderBy('format')->pluck('format');
         abort_if($formats->isEmpty(),404);
-        if (!$format) return redirect()->route('album',[$album,$formats->contains('vinyl')?'vinyl':$formats->first()]+$filters);
+        if (!$format)$format=$formats->contains('vinyl')?'vinyl':$formats->first();
         abort_unless($formats->contains($format),404);
+        $path=\App\Services\AlbumUrl::path($album,$format);
+        if($legacy || '/'.$r->path()!==$path)return redirect()->to(\App\Services\SeoMetadata::url($path,$r->query()),301);
+        $cover=$album->offers()->discoverable()->where('format',$format)->whereNotNull('image')->orderByDesc('checked_at')->value('image');
         $album->load(['offers'=>function($q)use($filter,$format){$filter($q);$q->where('format',$format)->with('store')->orderBy('price');}]);
         app(\App\Services\InitialPriceDiscounts::class)->attach($album->offers);
         app(\App\Services\EngagementTracker::class)->album($r,$album,$format);
         $discovery=app(\App\Services\CatalogDiscovery::class);$artistProfile=$discovery->artists()[$discovery->artistKey($album->artist)]??null;
-        $artistPath=$artistProfile['path']??$discovery->artistPath($album->artist);$relatedAlbums=$discovery->related($album,$format);
-        return view('album',compact('album','format','formats','backUrl','artistPath','relatedAlbums'));
+        $artistPath=$artistProfile['path']??route('catalog',['q'=>$album->artist],false);$relatedAlbums=$discovery->related($album,$format);
+        return view('album',compact('album','format','formats','backUrl','artistPath','relatedAlbums','cover'));
     }
 }

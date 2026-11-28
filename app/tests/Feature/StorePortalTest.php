@@ -133,7 +133,7 @@ class StorePortalTest extends TestCase {
         $response=$this->actingAs($this->account($store),'store')->get(route('portal.prices',['format'=>'cd','condition'=>'new']))->assertOk()->assertSee('Oportunidad de mejora $')->assertSee('https://shop.example/cover.jpg')->assertSee('Diferencia:')->assertSee('$100')->assertSee('0,4%')->assertDontSee('Duplicate competitor')->assertDontSee('used.example')->assertDontSee('stale.example');
         $product=$response->viewData('products')->first();$this->assertSame(4,(int)$product->other_stores);$this->assertSame(array_slice($ids,0,3),array_column($product->competitors,'store_id'));
         $this->assertEquals([25900,25900,27000],array_column($product->competitors,'price'));
-        $response->assertSee(route('album',[$own->album_id,'cd','condition'=>'new','currency'=>'CLP','comparison'=>1]));
+        $response->assertSee(\App\Services\AlbumUrl::route([$own->album_id,'cd','condition'=>'new','currency'=>'CLP','comparison'=>1]));
     }
     public function test_admin_can_answer_own_request_and_response_visible_only_to_its_store(): void {
         $store=$this->store();$account=$this->account($store);$offer=$this->offer($store);$correction=StoreCorrection::create(['store_id'=>$store->id,'store_account_id'=>$account->id,'offer_id'=>$offer->id,'field'=>'format','message'=>'Please correct format']);

@@ -25,22 +25,22 @@ class CatalogNavigationTest extends TestCase {
         foreach([24,251,10000,'all'] as $size)$this->get('/?per_page='.$size)->assertRedirect()->assertSessionHasErrors('per_page');
         $return='/?q=Artist&format=cd&condition=new&sort=stores&per_page=50&page=2';
         $response=$this->get($return)->assertOk();$first=$response->viewData('publications')->first();
-        $response->assertSee(route('album',[$first->album_id,'cd','return_to'=>$return]));
+        $response->assertSee(\App\Services\AlbumUrl::route([$first->album_id,'cd','return_to'=>$return]));
         $this->assertCount(50,$response->viewData('publications')->items());
     }
     public function test_album_has_two_clear_return_links_and_preserves_origin_between_formats(): void {
         $offer=$this->catalogue();$vinyl=$offer->replicate();$vinyl->external_id='vinyl';$vinyl->format='vinyl';$vinyl->save();
         $return='/?q=Artist&format=cd&condition=new&sort=stores&per_page=100&page=3';
-        $response=$this->get(route('album',[$offer->album_id,'cd','return_to'=>$return]))->assertOk()->assertDontSee('Comprobado:')->assertDontSee('Sin envío')->assertSee('+ envío');
+        $response=$this->get(\App\Services\AlbumUrl::route([$offer->album_id,'cd','return_to'=>$return]))->assertOk()->assertDontSee('Comprobado:')->assertDontSee('Sin envío')->assertSee('+ envío');
         $dom=new \DOMDocument();@$dom->loadHTML('<?xml encoding="UTF-8">'.$response->getContent());$xpath=new \DOMXPath($dom);
         $links=$xpath->query('//a[@data-catalog-return]');$this->assertSame(2,$links->length);
         foreach($links as $link)$this->assertSame($return,$link->getAttribute('href'));
-        $response->assertSee(route('album',[$offer->album_id,'vinyl','return_to'=>$return]));
+        $response->assertSee(\App\Services\AlbumUrl::route([$offer->album_id,'vinyl','return_to'=>$return]));
     }
     public function test_return_links_only_accept_the_catalog_path(): void {
         $offer=$this->catalogue();
         foreach(['https://outside.example','//outside.example','/admin',"/?q=x\r\ny"] as $return){
-            $response=$this->get(route('album',[$offer->album_id,'cd','return_to'=>$return]))->assertOk();
+            $response=$this->get(\App\Services\AlbumUrl::route([$offer->album_id,'cd','return_to'=>$return]))->assertOk();
             $this->assertSame(route('catalog').'#catalogo',$response->viewData('backUrl'));
         }
     }
@@ -53,8 +53,8 @@ class CatalogNavigationTest extends TestCase {
             $response->assertOk();$dom=new \DOMDocument();@$dom->loadHTML('<?xml encoding="UTF-8">'.$response->getContent());
             $xpath=new \DOMXPath($dom);return $xpath->query('//article[contains(concat(" ",normalize-space(@class)," ")," offer-best-price ")]');
         };
-        $all=$check($this->get(route('album',[$offer->album_id,'cd'])));$this->assertSame(1,$all->length);$this->assertStringContainsString('9.000',$all->item(0)->textContent);
-        $new=$check($this->get(route('album',[$offer->album_id,'cd','condition'=>'new'])));$this->assertSame(2,$new->length);
+        $all=$check($this->get(\App\Services\AlbumUrl::route([$offer->album_id,'cd'])));$this->assertSame(1,$all->length);$this->assertStringContainsString('9.000',$all->item(0)->textContent);
+        $new=$check($this->get(\App\Services\AlbumUrl::route([$offer->album_id,'cd','condition'=>'new'])));$this->assertSame(2,$new->length);
         foreach($new as $row){$this->assertStringContainsString('Mejor precio',$row->textContent);$this->assertStringContainsString('10.000',$row->textContent);}
     }
     public function test_guest_navigation_and_logo_controls_are_public_without_an_admin_button(): void {

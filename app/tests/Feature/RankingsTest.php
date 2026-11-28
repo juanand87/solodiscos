@@ -94,7 +94,7 @@ class RankingsTest extends TestCase {
         $this->travel(2)->days();$this->check($offer,24000);$badge=app(PriceHistory::class)->badge($offer->fresh());
         $this->assertFalse($badge['verified']);$this->assertEqualsWithDelta(20,$badge['percent'],.001);$this->assertSame(0,$this->rankings()['discounts'][0]['sample']);
         $this->get(route('rankings.statistics'))->assertOk()->assertSee('Bajada detectada')->assertSee('Bajadas');
-        $this->get(route('album',[$offer->album_id,'cd']))->assertOk()->assertSee('Bajada detectada');
+        $this->get(\App\Services\AlbumUrl::route([$offer->album_id,'cd']))->assertOk()->assertSee('Bajada detectada');
         $this->travel(1)->days();$this->check($offer,25000);
         $this->assertNull(app(PriceHistory::class)->badge($offer->fresh()));$this->assertSame(0,$this->rankings()['deal_count']);
         $this->get(route('rankings.statistics'))->assertOk()->assertSee('El historial empieza aquí.');

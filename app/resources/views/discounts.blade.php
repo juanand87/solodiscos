@@ -7,12 +7,12 @@
 <div class="discount-grid">
 @forelse($products as $product)
 <article class="panel discount-card">
-    <a class="discount-cover" href="{{ route('album',[$product->album_id,$product->format]) }}">
+    <a class="discount-cover" href="{{ \App\Services\AlbumUrl::route([$product->album_id,$product->format]) }}">
         @if($product->image)<img src="{{ $product->image }}" alt="Portada de {{ $product->album_title }}" loading="lazy" referrerpolicy="no-referrer">@else<span class="disc" aria-hidden="true"></span><span class="sr-only">Ver {{ $product->album_title }}</span>@endif
     </a>
     <div class="discount-info">
         <span class="discount-artist">{{ $product->artist }}</span>
-        <h2><a href="{{ route('album',[$product->album_id,$product->format]) }}">{{ $product->album_title }}</a></h2>
+        <h2><a href="{{ \App\Services\AlbumUrl::route([$product->album_id,$product->format]) }}">{{ $product->album_title }}</a></h2>
         <p class="discount-format">{{ $product->format==='cd'?'CD':'Vinilo' }} · {{ ['new'=>'Nuevo','used'=>'Usado'][$product->condition]??'Condición sin especificar' }}</p>
         <div class="discount-seller">@if($product->logo_url)<img src="{{ $product->logo_url }}" alt="" loading="lazy" referrerpolicy="no-referrer">@endif<strong><span class="sr-only">Vendido por: </span>{{ $product->store_name }}</strong></div>
         <div class="discount-price-line"><strong aria-label="Precio actual ${{ number_format($product->price,0,',','.') }}">${{ number_format($product->price,0,',','.') }}</strong><s title="Primer precio registrado el {{ Carbon\Carbon::parse($product->initial_at)->format('d/m/Y H:i') }}"><span class="sr-only">Primer precio registrado: </span>${{ number_format($product->initial_price,0,',','.') }}</s></div>

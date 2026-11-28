@@ -33,7 +33,7 @@ class PublicPoliciesTest extends TestCase {
             $store=Store::create(['name'=>'Store '.$i,'url'=>'https://shop'.$i.'.example','platform'=>'shopify','currency'=>'CLP','active'=>true]);
             $offer=Offer::create(['store_id'=>$store->id,'album_id'=>$album->id,'external_id'=>'1','title'=>'Artist - Album','format'=>'cd','condition'=>'new','currency'=>'CLP','price'=>$price,'availability'=>'in_stock','checked_at'=>now(),'url'=>$store->url.'/disc']);
         }
-        foreach([route('album',[$album,'cd']),route('rankings.sample',[$store,'new'])] as $url){
+        foreach([\App\Services\AlbumUrl::route([$album,'cd']),route('rankings.sample',[$store,'new'])] as $url){
             $this->get($url)->assertOk()->assertSee('Comparas aquí. Compras en cada tienda.')->assertSee('SoloDiscos no vende los discos ni recibe el pago de tus compras.')->assertSee(route('policies.show','compras'));
         }
     }

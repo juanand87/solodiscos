@@ -21,7 +21,7 @@ class DiscoverySeoTest extends TestCase {
         $profile=$d->artists()[$d->artistKey('AC/DC')];$this->assertSame(2,$profile['count']);
         $response=$this->get($profile['path'])->assertOk();$this->assertSame(2,$response->viewData('publications')->total());
         $xp=$this->xpath($response);$this->assertSame('https://www.solodiscos.cl'.$profile['path'],$xp->evaluate('string(//link[@rel="canonical"]/@href)'));
-        $response->assertSee('/album/'.$one->album_id.'/cd')->assertSee('/album/'.$two->album_id.'/vinyl');
+        $response->assertSee(\App\Services\AlbumUrl::route([$one->album_id,'cd']))->assertSee(\App\Services\AlbumUrl::route([$two->album_id,'vinyl']));
         $this->get('/artistas/'.$profile['key'].'/incorrecto?format=cd')->assertStatus(301)->assertRedirect($profile['path'].'?format=cd');
         $this->get('/artistas/'.$profile['key'])->assertStatus(301)->assertRedirect($profile['path']);
     }
@@ -50,7 +50,7 @@ class DiscoverySeoTest extends TestCase {
         $graph=json_decode($xp->evaluate('string(//script[@type="application/ld+json"])'),true,512,JSON_THROW_ON_ERROR);
         $this->assertSame('CollectionPage',$graph['@graph'][0]['@type']);$this->assertSame(26,$graph['@graph'][0]['mainEntity']['itemListElement'][0]['position']);
         $this->assertStringNotContainsString('return_to',json_encode($graph));
-        $album=$this->get(route('album',[$offer->album_id,'cd','return_to'=>$path.'?format=cd&page=2']))->assertOk();
+        $album=$this->get(\App\Services\AlbumUrl::route([$offer->album_id,'cd','return_to'=>$path.'?format=cd&page=2']))->assertOk();
         $this->assertSame($path.'?format=cd&page=2',$album->viewData('backUrl'));$album->assertSee('Más discos de Adele')->assertSee('/tiendas-de-discos/');
     }
     public function test_discovery_sitemaps_only_contain_public_available_artists_and_stores(): void {

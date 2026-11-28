@@ -44,7 +44,7 @@ class SeoMetadata {
             if($page>1){$query['page']=$page;$title='Página '.$page.' · '.$title;}
             if($index){
                 $canonical=self::url($path,$query);$items=[];
-                foreach($data['publications']??[] as $i=>$publication)$items[]=['@type'=>'ListItem','position'=>($page-1)*25+$i+1,'name'=>$publication->album->artist.' — '.$publication->album->title.' · '.($publication->format==='cd'?'CD':'Vinilo'),'url'=>self::url('/album/'.$publication->album_id.'/'.$publication->format)];
+                foreach($data['publications']??[] as $i=>$publication)$items[]=['@type'=>'ListItem','position'=>($page-1)*25+$i+1,'name'=>$publication->album->artist.' — '.$publication->album->title.' · '.($publication->format==='cd'?'CD':'Vinilo'),'url'=>self::url(AlbumUrl::path($publication->album,$publication->format))];
                 $graph[]=['@type'=>'CollectionPage','@id'=>$canonical.'#collection','name'=>$title,'url'=>$canonical,'description'=>$description,'mainEntity'=>['@type'=>'ItemList','itemListElement'=>$items]];
                 $crumbs=[['@type'=>'ListItem','position'=>1,'name'=>'SoloDiscos','item'=>self::url()]];
                 if(!$isDirectory)$crumbs[]=['@type'=>'ListItem','position'=>2,'name'=>$isArtist?'Artistas':'Tiendas de discos','item'=>self::url($isArtist?'/artistas':'/tiendas-de-discos')];
@@ -56,9 +56,10 @@ class SeoMetadata {
             $suffix=' · '.$format.' | SoloDiscos';$title=Str::limit($name,72-mb_strlen($suffix),'…').$suffix;
             $stores=$album->offers->unique('store_id')->count();$clp=$album->offers->where('currency','CLP');
             $description='Compara '.Str::limit($name,70,'…').' en '.$format.' en '.$stores.' '.($stores===1?'tienda':'tiendas').' de Chile.'.($clp->isNotEmpty()?' Desde $'.number_format($clp->min('price'),0,',','.').' CLP.':'').' Revisa condición, edición y precio en cada tienda.';
+            if($album->offers->isEmpty())$description='Consulta '.Str::limit($name,90,'…').' en '.$format.'. Actualmente sin ofertas disponibles. Revisa otros discos del artista y vuelve a consultar su disponibilidad en SoloDiscos.';
             $index=!$r->filled('condition')&&!$r->filled('currency')&&!$r->boolean('comparison');
-            if($index)$canonical=self::url('/album/'.$album->id.'/'.$data['format']);
-            $cover=$album->offers->firstWhere('image','!=',null)?->image;if($cover)$image=$cover;
+            if($index)$canonical=self::url(AlbumUrl::path($album,$data['format']));
+            $cover=$data['cover']??$album->offers->firstWhere('image','!=',null)?->image;if($cover)$image=$cover;
             if($index)$graph[]=['@type'=>'MusicAlbum','@id'=>$canonical.'#album','name'=>$album->title,'description'=>$description,'url'=>$canonical,'image'=>$image];
             if($index)$graph[]=['@type'=>'BreadcrumbList','itemListElement'=>[['@type'=>'ListItem','position'=>1,'name'=>'SoloDiscos','item'=>self::url()],['@type'=>'ListItem','position'=>2,'name'=>$artist,'item'=>self::url($data['artistPath']??app(CatalogDiscovery::class)->artistPath($album->artist))],['@type'=>'ListItem','position'=>3,'name'=>$album->title.' · '.$format,'item'=>$canonical]]];
         }elseif($route==='discounts'){

@@ -20,7 +20,7 @@ class EngagementTest extends TestCase {
     }
     public function test_album_views_count_once_and_store_exposures_do_not_multiply_general_views(): void {
         $this->human();$one=$this->offer($this->store('one'));$two=$this->offer($this->store('two'),$one->album);
-        $url=route('album',[$one->album_id,'cd']);$first=$this->get($url)->assertOk();$this->withCookie(config('session.cookie'),$first->getCookie(config('session.cookie'))->getValue());$this->get($url)->assertOk();
+        $url=\App\Services\AlbumUrl::route([$one->album_id,'cd']);$first=$this->get($url)->assertOk();$this->withCookie(config('session.cookie'),$first->getCookie(config('session.cookie'))->getValue());$this->get($url)->assertOk();
         $this->assertEquals(1,DB::table('engagement_days')->where('kind','album_view')->sum('total'));$this->assertEquals(2,DB::table('engagement_days')->where('kind','product_view')->sum('total'));
         $this->travel(31)->minutes();$this->get($url)->assertOk();$this->assertEquals(2,DB::table('engagement_days')->where('kind','album_view')->sum('total'));$this->travelBack();
         $columns=Schema::getColumnListing('engagement_days');foreach(['ip','ip_address','user_agent','visitor_id','session_id'] as $column)$this->assertNotContains($column,$columns);
@@ -41,14 +41,14 @@ class EngagementTest extends TestCase {
         $this->assertSame($store->url.'/product?attribute_pa_color=azul&variation_id=123&utm_source=old&utm_medium=email#detalles',$offer->fresh()->url);
     }
     public function test_bots_prefetch_admin_and_store_sessions_do_not_count(): void {
-        $store=$this->store('one');$offer=$this->offer($store);$url=route('album',[$offer->album_id,'cd']);
+        $store=$this->store('one');$offer=$this->offer($store);$url=\App\Services\AlbumUrl::route([$offer->album_id,'cd']);
         $this->withHeader('User-Agent','Googlebot')->get($url)->assertOk();$this->human();$this->withHeader('Sec-Purpose','prefetch')->get(route('offers.visit',$offer))->assertRedirect($offer->url);
         $this->withHeader('Sec-Purpose','');$this->actingAs(User::factory()->create(),'web')->get($url)->assertOk();Auth::guard('web')->logout();
         $this->actingAs($this->account($store),'store')->get(route('offers.visit',$offer))->assertRedirect($offer->url);$this->assertDatabaseCount('engagement_days',0);
     }
     public function test_failure_to_store_metrics_does_not_break_the_catalog_or_redirect(): void {
         $this->human();$offer=$this->offer($this->store('one'));Schema::drop('engagement_days');
-        $this->get(route('album',[$offer->album_id,'cd']))->assertOk();$this->get(route('offers.visit',$offer))->assertRedirect($offer->url);
+        $this->get(\App\Services\AlbumUrl::route([$offer->album_id,'cd']))->assertOk();$this->get(route('offers.visit',$offer))->assertRedirect($offer->url);
     }
     public function test_reports_apply_store_date_format_filters_and_do_not_show_foreign_clicks(): void {
         $store=$this->store('one');$own=$this->offer($store);$other=$this->offer($this->store('two'));
@@ -69,7 +69,7 @@ class EngagementTest extends TestCase {
         $this->assertCount(0,app(EngagementReports::class)->report($f+['format'=>'vinyl'])['scarce']);
     }
     public function test_public_buttons_use_tracking_routes_but_staff_source_links_remain_direct(): void {
-        $store=$this->store('one');$offer=$this->offer($store);$this->get(route('album',[$offer->album_id,'cd']))->assertOk()->assertSee(route('offers.visit',$offer));
+        $store=$this->store('one');$offer=$this->offer($store);$this->get(\App\Services\AlbumUrl::route([$offer->album_id,'cd']))->assertOk()->assertSee(route('offers.visit',$offer));
         $this->actingAs($this->account($store),'store')->get(route('portal.catalog'))->assertOk()->assertSee($offer->url);
     }
     public function test_daily_graph_fills_only_measured_days_and_keeps_exact_totals(): void {

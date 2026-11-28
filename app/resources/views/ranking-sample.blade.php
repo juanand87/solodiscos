@@ -15,8 +15,8 @@
 @php($saving=max(array_map(fn($offer)=>(float)$offer->price,$item['offers']))-$minimum)
 <article class="panel sample-album comparison-card" data-album-id="{{ $album->album_id }}" data-format="{{ $album->format }}">
 <div class="comparison-heading">
-<a class="comparison-cover {{ $album->format==='vinyl'?'comparison-vinyl':'comparison-cd' }}" href="{{ route('album',[$album->album_id,$album->format]) }}">@if($album->image)<img src="{{ $album->image }}" alt="Portada de {{ $album->album_title }}" loading="lazy" referrerpolicy="no-referrer">@else<span class="disc" aria-label="Sin portada"></span>@endif</a>
-<div class="comparison-summary"><span class="comparison-artist">{{ $album->artist }}</span><h2><a href="{{ route('album',[$album->album_id,$album->format]) }}">{{ $album->album_title }}</a></h2><p class="comparison-meta"><span class="comparison-format">{{ $album->format==='cd'?'CD':'Vinilo' }}</span><span class="comparison-condition">{{ $album->condition==='new'?'Nuevo':'Usado' }}</span><span>{{ $item['store_count'] }} tiendas</span></p>
+<a class="comparison-cover {{ $album->format==='vinyl'?'comparison-vinyl':'comparison-cd' }}" href="{{ \App\Services\AlbumUrl::route([$album->album_id,$album->format]) }}">@if($album->image)<img src="{{ $album->image }}" alt="Portada de {{ $album->album_title }}" loading="lazy" referrerpolicy="no-referrer">@else<span class="disc" aria-label="Sin portada"></span>@endif</a>
+<div class="comparison-summary"><span class="comparison-artist">{{ $album->artist }}</span><h2><a href="{{ \App\Services\AlbumUrl::route([$album->album_id,$album->format]) }}">{{ $album->album_title }}</a></h2><p class="comparison-meta"><span class="comparison-format">{{ $album->format==='cd'?'CD':'Vinilo' }}</span><span class="comparison-condition">{{ $album->condition==='new'?'Nuevo':'Usado' }}</span><span>{{ $item['store_count'] }} tiendas</span></p>
 @if($saving>0)<p class="comparison-saving" title="Diferencia entre el menor y el mayor precio de las alternativas mostradas.">Ahorra hasta ${{ number_format($saving,0,',','.') }}</p>@endif
 <p class="comparison-from">Desde <strong>${{ number_format($minimum,0,',','.') }}</strong></p>
 @if(!$onlyCheapest && (float)$album->price>$minimum)<small>{{ $store->name }}: ${{ number_format($album->price,0,',','.') }}</small>@endif
@@ -33,7 +33,7 @@
 </section>
 @endforeach
 </div>
-<div class="comparison-all">@if($item['store_count']>count($item['offers']))<small>Mostrando las {{ count($item['offers']) }} tiendas más baratas de {{ $item['store_count'] }}.</small>@endif<a href="{{ route('album',[$album->album_id,$album->format,'condition'=>$album->condition,'currency'=>$filters['currency'],'comparison'=>1]) }}">Ver todas las tiendas <span aria-hidden="true">→</span></a></div>
+<div class="comparison-all">@if($item['store_count']>count($item['offers']))<small>Mostrando las {{ count($item['offers']) }} tiendas más baratas de {{ $item['store_count'] }}.</small>@endif<a href="{{ \App\Services\AlbumUrl::route([$album->album_id,$album->format,'condition'=>$album->condition,'currency'=>$filters['currency'],'comparison'=>1]) }}">Ver todas las tiendas <span aria-hidden="true">→</span></a></div>
 </div>
 </article>
 @empty<div class="panel empty"><h2>No hay álbumes comparables con estos filtros</h2><p>La disponibilidad puede haber cambiado desde la última actualización del ranking.</p></div>@endforelse

@@ -15,8 +15,8 @@ class SeoTest extends TestCase {
     private function xpath($response): \DOMXPath {$dom=new \DOMDocument();@$dom->loadHTML('<?xml encoding="UTF-8">'.$response->getContent());return new \DOMXPath($dom);}
     public function test_unique_metadata_canonicals_and_safe_structured_data_for_public_album(): void {
         config(['app.url'=>'https://www.solodiscos.cl']);$offer=$this->offer();
-        $response=$this->get('/album/'.$offer->album_id.'/cd?return_to=%2F%3Fpage%3D2&utm_source=test')->assertOk();$xp=$this->xpath($response);
-        $this->assertSame('https://www.solodiscos.cl/album/'.$offer->album_id.'/cd',$xp->evaluate('string(//link[@rel="canonical"]/@href)'));
+        $response=$this->get(\App\Services\AlbumUrl::route([$offer->album_id,'cd']).'?return_to=%2F%3Fpage%3D2&utm_source=test')->assertOk();$xp=$this->xpath($response);
+        $this->assertSame(\App\Services\SeoMetadata::url(\App\Services\AlbumUrl::path($offer->album,'cd')),$xp->evaluate('string(//link[@rel="canonical"]/@href)'));
         $this->assertSame(1,$xp->query('//title')->length);$this->assertSame(1,$xp->query('//meta[@name="description"]')->length);
         $this->assertStringContainsString('CD',$xp->evaluate('string(//title)'));$this->assertStringContainsString('$12.000',$xp->evaluate('string(//meta[@name="description"]/@content)'));
         $this->assertSame('https://shop.example/cover.jpg',$xp->evaluate('string(//meta[@property="og:image"]/@content)'));
@@ -25,7 +25,7 @@ class SeoTest extends TestCase {
         $this->assertStringNotContainsString('aggregateRating',json_encode($graph));$this->assertStringNotContainsString('AggregateOffer',json_encode($graph));
         $this->assertSame(0,$xp->query('//script[not(@src) and not(@type)]')->length);
         $offer->album->update(['title'=>str_repeat('Álbum de nombre largo ',10)]);
-        $long=$this->xpath($this->get('/album/'.$offer->album_id.'/cd')->assertOk());
+        $long=$this->xpath($this->get(\App\Services\AlbumUrl::route([$offer->album_id,'cd']))->assertOk());
         $this->assertLessThanOrEqual(73,mb_strlen($long->evaluate('string(//title)')));
         $this->assertStringContainsString('$12.000',$long->evaluate('string(//meta[@name="description"]/@content)'));
     }
@@ -35,16 +35,16 @@ class SeoTest extends TestCase {
         $root=$this->xpath($this->get('/')->assertOk());$this->assertSame('https://www.solodiscos.cl/',$root->evaluate('string(//link[@rel="canonical"]/@href)'));
         $page=$this->xpath($this->get('/?page=2')->assertOk());$this->assertSame('https://www.solodiscos.cl/?page=2',$page->evaluate('string(//link[@rel="canonical"]/@href)'));
         $format=$this->xpath($this->get('/?format=cd')->assertOk());$this->assertSame('https://www.solodiscos.cl/?format=cd',$format->evaluate('string(//link[@rel="canonical"]/@href)'));
-        foreach(['/?q=Adele','/?condition=used','/?sort=recent','/?per_page=100','/album/'.$offer->album_id.'/cd?condition=new'] as $url){$xp=$this->xpath($this->get($url)->assertOk());$this->assertSame('noindex, follow',$xp->evaluate('string(//meta[@name="robots"]/@content)'));$this->assertSame(0,$xp->query('//link[@rel="canonical"]')->length);}
+        foreach(['/?q=Adele','/?condition=used','/?sort=recent','/?per_page=100',\App\Services\AlbumUrl::route([$offer->album_id,'cd']).'?condition=new'] as $url){$xp=$this->xpath($this->get($url)->assertOk());$this->assertSame('noindex, follow',$xp->evaluate('string(//meta[@name="robots"]/@content)'));$this->assertSame(0,$xp->query('//link[@rel="canonical"]')->length);}
         $private=$this->get('/login')->assertOk()->assertHeader('X-Robots-Tag','noindex, nofollow');$private->assertSee('noindex, nofollow');
         $this->get('/admin/estadisticas')->assertRedirect()->assertHeader('X-Robots-Tag','noindex, nofollow');
     }
-    public function test_sitemaps_are_valid_xml_and_exclude_unavailable_inactive_and_duplicate_offers(): void {
+    public function test_sitemaps_are_valid_xml_and_retain_sold_out_but_exclude_inactive_and_duplicate_offers(): void {
         config(['app.url'=>'https://www.solodiscos.cl']);Cache::flush();$offer=$this->offer();$clone=$offer->replicate();$clone->external_id=uniqid();$clone->save();
         $other=$this->offer('vinyl');$other->update(['availability'=>'out_of_stock']);
         $paused=$this->offer();$store=$offer->store->replicate();$store->url='https://paused.example';$store->active=false;$store->save();$paused->update(['store_id'=>$store->id]);
         $index=$this->get('/sitemap.xml')->assertOk()->assertHeader('Content-Type','application/xml; charset=UTF-8');$xml=simplexml_load_string($index->getContent());$this->assertSame('sitemapindex',$xml->getName());$this->assertCount(4,$xml->sitemap);
-        $urls=$this->get('/sitemap-discos-1.xml')->assertOk();$xml=simplexml_load_string($urls->getContent());$this->assertCount(1,$xml->url);$this->assertSame('https://www.solodiscos.cl/album/'.$offer->album_id.'/cd',(string)$xml->url[0]->loc);
+        $urls=$this->get('/sitemap-discos-1.xml')->assertOk();$xml=simplexml_load_string($urls->getContent());$this->assertCount(2,$xml->url);$this->assertSame(\App\Services\SeoMetadata::url(\App\Services\AlbumUrl::path($offer->album,'cd')),(string)$xml->url[0]->loc);
         $pages=$this->get('/sitemap-paginas.xml')->assertOk();$this->assertNotFalse(simplexml_load_string($pages->getContent()));$pages->assertDontSee('/admin')->assertDontSee('https://www.solodiscos.cl/tiendas/');
         $this->get('/sitemap-discos-2.xml')->assertNotFound();$this->get('/sitemap-discos-0.xml')->assertNotFound();
     }

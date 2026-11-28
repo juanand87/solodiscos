@@ -7,7 +7,7 @@
 <div class="portal-price-list">
 @forelse($products as $product)
 @php($difference=(float)$product->price-(float)$product->other_price)
-@php($comparisonUrl=route('album',[$product->album_id,$product->format,'condition'=>$product->condition,'currency'=>'CLP','comparison'=>1]))
+@php($comparisonUrl=\App\Services\AlbumUrl::route([$product->album_id,$product->format,'condition'=>$product->condition,'currency'=>'CLP','comparison'=>1]))
 <article class="panel portal-price-card" data-album-id="{{ $product->album_id }}" data-format="{{ $product->format }}" data-condition="{{ $product->condition }}">
 <div class="portal-price-summary">
 <a class="portal-price-cover" href="{{ $comparisonUrl }}" aria-label="Comparar {{ $product->title }}">@if($product->image)<img src="{{ $product->image }}" alt="Portada de {{ $product->title }}" loading="lazy" referrerpolicy="no-referrer">@else<span class="disc" aria-label="Sin portada"></span>@endif</a>

@@ -48,9 +48,9 @@ class StorePartnerAccessTest extends TestCase {
     public function test_visibility_is_exact_stable_public_and_does_not_destroy_private_catalogue(): void {
         $account=$this->account();$store=$account->store;$offers=$this->offers($store,11);$store->update(['portal_limited'=>true,'catalog_visibility_percent'=>50]);
         $visible=Offer::available()->where('store_id',$store->id)->pluck('id')->all();$this->assertCount(5,$visible);$this->assertSame(array_map(fn($o)=>$o->id,array_slice($offers,0,5)),$visible);
-        $hidden=$offers[10];$this->assertFalse($hidden->fresh()->isPublished());$this->get(route('album',[$hidden->album_id,'cd']))->assertNotFound();$this->get(route('offers.visit',$hidden))->assertNotFound();$this->get(route('discounts.history',$hidden))->assertNotFound();
+        $hidden=$offers[10];$this->assertFalse($hidden->fresh()->isPublished());$this->get(\App\Services\AlbumUrl::route([$hidden->album_id,'cd']))->assertNotFound();$this->get(route('offers.visit',$hidden))->assertNotFound();$this->get(route('discounts.history',$hidden))->assertNotFound();
         $this->get(route('catalog',['q'=>$hidden->album->title]))->assertViewHas('publications',fn($p)=>$p->total()===0);
-        $this->get(route('sitemap.albums',1))->assertDontSee(route('album',[$hidden->album_id,'cd']));
+        $this->get(route('sitemap.albums',1))->assertDontSee(\App\Services\AlbumUrl::route([$hidden->album_id,'cd']));
         $this->actingAs($account,'store')->get(route('portal.catalog'))->assertOk()->assertSee('11 publicaciones')->assertSee('Limitada por plan')->assertSee($hidden->title);
         $this->get(route('portal.dashboard'))->assertViewHas('counts',fn($c)=>$c['total']===11&&$c['published']===5);
         $store->update(['catalog_visibility_percent'=>80]);$this->assertSame($visible,array_slice(Offer::available()->where('store_id',$store->id)->pluck('id')->all(),0,5));$this->assertSame(8,Offer::available()->where('store_id',$store->id)->count());
