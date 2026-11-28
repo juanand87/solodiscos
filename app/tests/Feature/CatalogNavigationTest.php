@@ -63,4 +63,19 @@ class CatalogNavigationTest extends TestCase {
             ->assertSee('Resultados por página')->assertSee('250 discos')->assertDontSee('href="'.route('login').'"',false)->assertSee('data-logo-carousel',false);
         $this->get('/login')->assertOk();
     }
+    public function test_home_features_real_published_discs_without_duplicate_album_formats_or_invented_discounts(): void {
+        $offer=$this->catalogue();$offer->update(['image'=>'https://shop.example/cover.jpg']);
+        $other=Store::create(['name'=>'Other','url'=>'https://other.example','platform'=>'shopify','active'=>true]);
+        $copy=$offer->replicate();$copy->store_id=$other->id;$copy->save();
+        $duplicate=$copy->replicate();$duplicate->external_id='same-disc-another-listing';$duplicate->save();
+        $hidden=$offer->replicate();$hidden->external_id='hidden';$hidden->availability='out_of_stock';$hidden->save();
+        $response=$this->get('/')->assertOk()->assertSee('Encuentra tu disco')->assertSee('Destacados')->assertSee('turntable-light.webp');
+        $featured=$response->viewData('featuredPublications');$this->assertCount(1,$featured);$this->assertSame($offer->album_id,$featured->first()->album_id);
+        $dom=new \DOMDocument();@$dom->loadHTML('<?xml encoding="UTF-8">'.$response->getContent());$xp=new \DOMXPath($dom);
+        $this->assertSame(1,$xp->query('//h1')->length);$this->assertSame(1,$xp->query('//input[@id="home-query"]')->length);
+        $this->assertSame(0,$xp->query('//span[@class="cover-discount"]')->length);
+        $this->assertSame(1,$xp->query('//a[contains(@class,"featured-card")]')->length);
+        $this->assertStringContainsString('2 tiendas',$xp->query('//a[contains(@class,"featured-card")]')->item(0)->textContent);
+        $filtered=$this->get('/?q=Artist')->assertOk();$this->assertCount(0,$filtered->viewData('featuredPublications'));
+    }
 }

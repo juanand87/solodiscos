@@ -3,6 +3,7 @@ document.querySelectorAll('[data-logo-carousel]').forEach(carousel => {
     const previous = carousel.querySelector('[data-logo-prev]');
     const next = carousel.querySelector('[data-logo-next]');
     const pause = carousel.querySelector('[data-logo-pause]');
+    const label = carousel.dataset.carouselLabel || 'tiendas';
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     let paused = reducedMotion.matches;
     let timer;
@@ -23,7 +24,7 @@ document.querySelectorAll('[data-logo-carousel]').forEach(carousel => {
         if (pause) {
             pause.disabled = !overflowing();
             pause.textContent = paused ? 'Reproducir' : 'Pausar';
-            pause.setAttribute('aria-label', paused ? 'Reproducir avance de tiendas' : 'Pausar avance de tiendas');
+            pause.setAttribute('aria-label', (paused ? 'Reproducir avance de ' : 'Pausar avance de ') + label);
             pause.setAttribute('aria-pressed', String(paused));
         }
         if (!paused && !document.hidden && !touching && !carousel.matches(':hover') && !carousel.querySelector(':focus-visible') && overflowing()) timer = setInterval(() => move(1), 3000);

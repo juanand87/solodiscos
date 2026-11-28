@@ -21,7 +21,14 @@ class CatalogController extends Controller {
         app(\App\Services\InitialPriceDiscounts::class)->attach($publications->getCollection()->flatMap(fn($publication)=>$publication->album->offers)->unique('id')->values());
         $partnerStores=Store::where('active',true)->whereHas('offers',fn($q)=>$q->available())->orderBy('name')->get(['id','name','logo_url']);
         $bannerCovers=Offer::available()->where('format','cd')->whereNotNull('image')->orderByDesc('checked_at')->limit(4)->get(['image','title']);
-        return view('catalog',compact('publications','partnerStores','bannerCovers','perPage'));
+        $featuredPublications=collect();
+        if(!$r->filled('q')&&!$r->filled('format')&&!$r->filled('condition')&&(int)$r->input('page',1)===1){
+            $featuredPublications=Offer::available()->whereNotNull('image')->select('album_id','format')->groupBy('album_id','format')
+                ->orderByRaw('COUNT(DISTINCT store_id) DESC')->orderBy('album_id')->orderBy('format')->limit(10)->get();
+            $featuredPublications->load(['album.offers'=>fn($q)=>$q->available()->with('store')]);
+            app(\App\Services\InitialPriceDiscounts::class)->attach($featuredPublications->flatMap(fn($p)=>$p->album->offers)->unique('id')->values());
+        }
+        return view('catalog',compact('publications','partnerStores','bannerCovers','perPage','featuredPublications'));
     }
     public function show(Request $r,Album $album,?string $format=null) {
         $filters=$r->validate(['condition'=>'nullable|in:new,used,unknown','currency'=>'nullable|in:CLP','comparison'=>'nullable|boolean','return_to'=>'nullable|string|max:4096']);
