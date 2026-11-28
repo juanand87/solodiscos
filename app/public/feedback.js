@@ -2,9 +2,10 @@
     const dialog = document.querySelector('#feedback-dialog');
     if (!dialog || !dialog.showModal) return;
     const key = 'solodiscos.feedback.requested.v1';
-    const marked = () => { try { return localStorage.getItem(key) === '1'; } catch { return false; } };
-    const remember = () => { try { localStorage.setItem(key, '1'); } catch {} };
-    if (marked()) return;
+    const shareKey = 'solodiscos.feedback.share-on-return.v1';
+    let requested = false;
+    const marked = () => { try { return requested || localStorage.getItem(key) === '1'; } catch { return requested; } };
+    const remember = () => { requested = true; try { localStorage.setItem(key, '1'); } catch {} };
     const form = dialog.querySelector('form');
     const message = dialog.querySelector('#feedback-message');
     const subscribe = dialog.querySelector('#feedback-subscribe');
@@ -12,7 +13,7 @@
     const sharePanel = dialog.querySelector('[data-feedback-share]');
     const shareStatus = dialog.querySelector('[data-share-status]');
     let sharing = false;
-    let csrf = '', sending = false;
+    let csrf = '', sending = false, pendingProduct = null, opening = false;
     const showShare = thanks => {
         if (!window.matchMedia('(max-width:640px)').matches || sharing) return false;
         sharing = true;
@@ -26,6 +27,24 @@
         dialog.scrollTop = 0;
         sharePanel.querySelector('a').focus();
         return true;
+    };
+    const restoreShare = () => {
+        if (document.querySelector('dialog[open]')) return;
+        try {
+            const thanks = sessionStorage.getItem(shareKey);
+            if (!thanks || !window.matchMedia('(max-width:640px)').matches) return;
+            sessionStorage.removeItem(shareKey);
+            if (showShare(thanks)) dialog.showModal();
+        } catch {}
+    };
+    const visitProduct = (thanks = null) => {
+        const destination = pendingProduct;
+        pendingProduct = null;
+        if (thanks && window.matchMedia('(max-width:640px)').matches) {
+            try { sessionStorage.setItem(shareKey, thanks); } catch {}
+        }
+        if (dialog.open) dialog.close();
+        if (destination) window.location.assign(destination);
     };
     const copyLink = async () => {
         try {
@@ -65,8 +84,8 @@
         if (sending) return;
         if (sharing) { dialog.close(); return; }
         remember();
-        fetch(dialog.dataset.dismiss, { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' } }).catch(() => {});
-        if (!showShare('Sin problema. Puedes seguir explorando SoloDiscos.')) dialog.close();
+        fetch(dialog.dataset.dismiss, { method: 'POST', credentials: 'same-origin', keepalive: true, headers: { 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' } }).catch(() => {});
+        visitProduct('Comparte SoloDiscos para que tus amigos también encuentren sus discos.');
     };
     dialog.querySelectorAll('[data-feedback-dismiss]').forEach(button => button.addEventListener('click', dismiss));
     dialog.addEventListener('cancel', event => { event.preventDefault(); dismiss(); });
@@ -92,7 +111,7 @@
             form.querySelectorAll('input,textarea,button').forEach(input => input.disabled = true);
             const close = dialog.querySelector('.feedback-close');
             close.disabled = false;
-            showShare(message.textContent);
+            visitProduct(message.textContent);
         } catch {
             message.textContent = 'No pudimos conectar. Revisa tu conexión e inténtalo de nuevo.';
         } finally {
@@ -100,17 +119,34 @@
             if (!form.querySelector('textarea').disabled) button.disabled = false;
         }
     });
-    // Ask once per browser, including closing or leaving without answering.
-    window.setTimeout(async () => {
-        if (marked() || document.visibilityState !== 'visible' || document.querySelector('dialog[open]')) return;
+    // Loading a disc never opens the invitation. Only a seller-product link does.
+    const invitationController = new AbortController();
+    const invitationTimeout = window.setTimeout(() => invitationController.abort(), 5000);
+    const invitation = marked() ? Promise.resolve(null) : fetch(dialog.dataset.invitation, {
+        credentials: 'same-origin', cache: 'no-store', headers: { 'Accept': 'application/json' }, signal: invitationController.signal
+    }).then(response => response.ok ? response.json() : null).catch(() => null);
+    invitation.finally(() => window.clearTimeout(invitationTimeout));
+    document.addEventListener('click', async event => {
+        if (event.defaultPrevented || event.button !== 0 || marked() || sharing) return;
+        const link = event.target.closest('a[href]');
+        if (!link || link.hasAttribute('download')) return;
+        const destination = new URL(link.href, window.location.href);
+        const prefix = new URL(dialog.dataset.visitPrefix, window.location.href);
+        if (destination.origin !== prefix.origin || !destination.pathname.startsWith(prefix.pathname)
+            || !/^\d+$/.test(destination.pathname.slice(prefix.pathname.length))) return;
+        event.preventDefault();
+        if (opening) return;
+        opening = true;
+        pendingProduct = destination.href;
         try {
-            const response = await fetch(dialog.dataset.invitation, { credentials: 'same-origin', cache: 'no-store', headers: { 'Accept': 'application/json' } });
-            if (!response.ok) return;
-            const state = await response.json();
-            if (!state.eligible || marked() || document.visibilityState !== 'visible') return;
+            const state = await invitation;
+            if (!state?.eligible || marked() || document.querySelector('dialog[open]')) { visitProduct(); return; }
             csrf = state.csrf;
             remember();
             dialog.showModal();
-        } catch { /* Never interrupt access to the disc if feedback is unavailable. */ }
-    }, 4500);
+        } catch { visitProduct(); }
+        finally { opening = false; }
+    });
+    window.addEventListener('pageshow', restoreShare);
+    restoreShare();
 })();

@@ -7,12 +7,13 @@ use App\Models\{Album,Offer,Store,CommunityFeedback,NewsletterSubscriber,User};
 class CommunityFeedbackTest extends TestCase {
     use RefreshDatabase;
     private function opinion(array $overrides=[]):array{return array_merge(['rating'=>4,'comment'=>'Me ayuda a comparar discos.','publish'=>1],$overrides);}
-    public function test_disc_invitation_contains_optional_subscription_and_share_actions_only_on_disc_pages():void{
+    public function test_invitation_is_available_on_public_catalogue_pages_but_not_login():void{
         $store=Store::create(['name'=>'Shop','url'=>'https://shop.example','platform'=>'shopify','currency'=>'CLP','active'=>true]);
         $album=Album::create(['match_key'=>hash('sha256','feedback-disc'),'artist'=>'Soda Stereo','title'=>'Canción Animal']);
         Offer::create(['store_id'=>$store->id,'album_id'=>$album->id,'external_id'=>'feedback-disc','title'=>'Soda Stereo - Canción Animal','format'=>'vinyl','condition'=>'new','price'=>25500,'currency'=>'CLP','availability'=>'in_stock','checked_at'=>now(),'url'=>'https://shop.example/disc']);
-        $this->get(\App\Services\AlbumUrl::route([$album,'vinyl']))->assertOk()->assertSee('id="feedback-dialog"',false)->assertSee('Solo suscribirme')->assertSee('No quiero opinar')->assertSee('data-share-instagram',false)->assertSee('https://wa.me/?text=',false)->assertSee('https://www.facebook.com/sharer/sharer.php?u=',false)->assertSee('Seguir buscando discos');
-        $this->get('/')->assertOk()->assertDontSee('id="feedback-dialog"',false)->assertSee(route('feedback.index'));
+        $this->get(\App\Services\AlbumUrl::route([$album,'vinyl']))->assertOk()->assertSee('id="feedback-dialog"',false)->assertSee('Enviar y ver producto')->assertSee('No opinar y ver producto')->assertSee('data-share-instagram',false)->assertSee('https://wa.me/?text=',false)->assertSee('https://www.facebook.com/sharer/sharer.php?u=',false)->assertSee('Seguir buscando discos');
+        $this->get('/')->assertOk()->assertSee('id="feedback-dialog"',false)->assertSee(route('feedback.index'));
+        $this->get('/login')->assertOk()->assertDontSee('id="feedback-dialog"',false);
     }
     public function test_opinion_does_not_subscribe_without_explicit_opt_in():void{
         $this->postJson(route('feedback.submit'),$this->opinion(['email'=>'private@example.com']))->assertOk()->assertCookie('sd_feedback_done');

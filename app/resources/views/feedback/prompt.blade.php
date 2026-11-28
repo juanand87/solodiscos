@@ -1,7 +1,7 @@
 <link rel="stylesheet" href="{{ asset('feedback.css') }}?v=2">
-<script src="{{ asset('feedback.js') }}?v=2" defer></script>
-<dialog class="feedback-dialog" id="feedback-dialog" aria-labelledby="feedback-title" data-invitation="{{ route('feedback.invitation') }}" data-dismiss="{{ route('feedback.dismiss') }}">
-<button type="button" class="feedback-close" data-feedback-dismiss aria-label="Cerrar y no volver a solicitar opinión">×</button>
+<script src="{{ asset('feedback.js') }}?v=3" defer></script>
+<dialog class="feedback-dialog" id="feedback-dialog" aria-labelledby="feedback-title" data-visit-prefix="{{ url('/ir') }}/" data-invitation="{{ route('feedback.invitation') }}" data-dismiss="{{ route('feedback.dismiss') }}">
+<button type="button" class="feedback-close" data-feedback-dismiss aria-label="No opinar y ver producto">×</button>
 <span class="eyebrow">TE ESCUCHAMOS</span><h2 id="feedback-title">¿Qué te pareció esta nueva forma de buscar discos?</h2><p>Tu experiencia nos ayuda a mejorar SoloDiscos.</p>
 <form action="{{ route('feedback.submit') }}" method="post" id="feedback-form">
 <fieldset class="feedback-stars"><legend>Tu valoración, de 1 a 5 estrellas</legend>@for($star=1;$star<=5;$star++)<label><input type="radio" name="rating" value="{{ $star }}" required aria-label="{{ $star }} {{ $star===1?'estrella':'estrellas' }}"><span aria-hidden="true">★</span></label>@endfor</fieldset>
@@ -11,7 +11,7 @@
 <small>Evita incluir datos personales en el comentario.</small>
 <div class="feedback-honeypot" aria-hidden="true"><input name="website" tabindex="-1" autocomplete="off" aria-label="Dejar vacío"></div>
 <label class="feedback-consent"><input type="checkbox" name="publish" value="1" required><span>Acepto la publicación anónima de mi valoración y comentario tras revisión. <a href="{{ route('policies.show','privacidad') }}" target="_blank" rel="noopener">Privacidad</a>.</span></label>
-<p id="feedback-message" role="status" aria-live="polite"></p><div class="feedback-actions"><button class="button" type="submit">Enviar opinión</button><button class="button secondary" type="submit" data-subscribe-only formnovalidate hidden>Solo suscribirme</button><button type="button" class="button secondary" data-feedback-dismiss>No quiero opinar</button></div>
+<p id="feedback-message" role="status" aria-live="polite"></p><div class="feedback-actions"><button class="button" type="submit">Enviar y ver producto</button><button class="button secondary" type="submit" data-subscribe-only formnovalidate hidden>Suscribirme y ver producto</button><button type="button" class="button secondary" data-feedback-dismiss>No opinar y ver producto</button></div>
 </form>
 <section class="feedback-share" data-feedback-share data-share-url="{{ route('catalog') }}" hidden>
 <p data-share-thanks role="status"></p>
