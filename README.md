@@ -1,5 +1,19 @@
 # SoloDiscos
 
+## CDManía: conector específico para Next.js / NestJS
+
+La plataforma `cdmania` consulta la API pública que utiliza `https://cdmania.cl`, con el identificador de esa tienda fijado en `CdmaniaCatalog`. No es un conector universal para Next.js ni NestJS. El dominio con `www` se normaliza al dominio final sin `www`. Para incorporarla después de actualizar el código, ejecutar desde `app/`:
+
+```bash
+php artisan stores:add-cdmania --scrape
+```
+
+El comando evita duplicados, incorpora el logo de la cabecera y deja la primera extracción en cola. El cron habitual o «Procesar pendientes» la atiende. No requiere migraciones: `stores.platform` ya admite la nueva etiqueta. También puede seleccionarse «CDManía · Next.js / NestJS» en la edición de la tienda. Mantener la condición en identificación automática: el catálogo combina nuevos y usados.
+
+Se recorren lotes de 100 con `vendorId`, `offset` y total comprobados. Los productos de otro vendedor, páginas truncadas o identificadores repetidos detienen el recorrido antes de inferir desapariciones. Se usan los campos públicos de artista, álbum, formato, condición, precio vigente en CLP, imagen, descripción, identificadores y cantidades de stock. El precio reducido sigue el `salePrice` vigente mostrado por la web; no se fabrica un descuento histórico. Las reducciones y reposiciones pasan por el mismo registro de movimientos que las otras plataformas. Un disco agotado previamente conocido se despublica; un agotado nunca importado no cuenta como novedad ni venta.
+
+El conector construye una lista explícita de campos permitidos y descarta la relación original del vendedor y sus configuraciones. No persistir ni registrar respuestas completas de esta API. El registro inicial puede contener únicamente la línea base; no reconstruye ventas anteriores ni activa plugins o acuerdos comerciales.
+
 ### Opiniones y suscriptores de novedades
 
 La invitación se abre únicamente al pulsar un enlace de producto hacia una tienda (`/ir/{offer}`), nunca al cargar una ficha: valoración de 1 a 5 y comentario. «No opinar y ver producto», cerrar o Escape continúan al producto; «Enviar y ver producto» lo hace después de guardar correctamente. Se conserva el enlace de salida medido para registrar el clic y la atribución. Si el servicio de invitación no responde o la sesión no es elegible, se continúa sin bloquear la visita. La casilla opcional «Avísame cuando haya nuevos discos, descuentos y ofertas» muestra el correo y permite también «Solo suscribirme», sin valoración ni comentario. Rechazar o cerrar no guarda una opinión ni una suscripción. Se recuerda que la invitación se mostró mediante `localStorage`; al responder o rechazar también se establece una cookie cifrada. No se vuelve a solicitar en ese navegador mientras se conserve ese estado; otro dispositivo o borrar el almacenamiento puede mostrarla de nuevo. Administradores y sesiones del portal no reciben la invitación.

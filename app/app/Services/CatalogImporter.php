@@ -21,11 +21,16 @@ class CatalogImporter {
         }
         try {
             $shopifyCollections=$store->platform==='shopify'?(config('scraping.shopify_collections',[])[parse_url($store->url,PHP_URL_HOST)]??[]):[];
-            $reported=0;
+            $reported=0;$cdmaniaTotal=null;$cdmaniaIds=[];
             for ($page=$store->next_page??1;$page<=200;$page++) {
                 $run->update(['current_page'=>$page,'heartbeat_at'=>now()]);
                 $batch=null;
-                if ($store->platform==='bsale') {
+                if ($store->platform==='cdmania') {
+                    $batch=app(CdmaniaCatalog::class)->page($store->url,$page);$products=$batch['products'];
+                    if($cdmaniaTotal!==null&&$cdmaniaTotal!==$batch['total'])throw new RuntimeException('El total de CDManía cambió durante el recorrido; se conservan las publicaciones ausentes.');
+                    $cdmaniaTotal=$batch['total'];
+                    $run->update(['message'=>'CDManía · página '.$page.' de '.max(1,(int)ceil($cdmaniaTotal/100)).' · '.$cdmaniaTotal.' productos de origen.']);
+                } elseif ($store->platform==='bsale') {
                     $run->update(['message'=>'Colección '.app(BsaleCatalog::class)->collections($store->url)[$store->bsale_collection??0].' · consultando página '.$page.'.']);
                     $batch=app(BsaleCatalog::class)->page($store->url,(int)($store->bsale_collection??0),$page);$products=$batch['products'];$invalidBsale+=$batch['skipped'];
                 } else {
@@ -55,9 +60,13 @@ class CatalogImporter {
                                 $product['images'][0]['src']??null,$variant['price']??null,array_key_exists('available',$variant)?($variant['available']?'in_stock':'out_of_stock'):'unknown',$store->currency,
                             ['product_type'=>$product['product_type']??'','vendor'=>$product['vendor']??'','reported_stock_quantity'=>(!array_key_exists('inventory_management',$variant) || $variant['inventory_management'])?($variant['inventory_quantity']??null):null,'tags'=>is_array($product['tags']??null)?$product['tags']:explode(',',$product['tags']??''),'sku'=>$variant['sku']??null,'barcode'=>$variant['barcode']??null,'variant_title'=>($variant['title']??'')==='Default Title'?'':($variant['title']??'')]);
                         }
-                    } elseif ($store->platform==='bsale') {
+                    } elseif ($store->platform==='bsale'||$store->platform==='cdmania') {
+                        if($store->platform==='cdmania'){
+                            if(isset($cdmaniaIds[$product['id']]))throw new RuntimeException('CDManía repitió una página del catálogo; recorrido detenido.');
+                            $cdmaniaIds[$product['id']]=true;
+                        }
                         if(!$this->shouldImport((string)$product['id'],$product['availability']))continue;
-                        $seen[]=$this->save($store,$product['id'],$product['title'],$product['metadata'],$product['description'],$product['url'],$product['image'],$product['price'],$product['availability'],$store->currency,$product['source']);
+                        $seen[]=$this->save($store,$product['id'],$product['title'],$product['metadata'],$product['description'],$product['url'],$product['image'],$product['price'],$product['availability'],$product['currency']??$store->currency,$product['source']);
                     } else {
                         if (($product['type']??'')==='variable') { $skipped++; continue; }
                         $prices=$product['prices']??[]; $raw=$prices['price']??null;
@@ -80,6 +89,7 @@ class CatalogImporter {
                     if (count($seen)>=$reported+10) { $reported=count($seen); $run->update(['imported'=>$reported,'heartbeat_at'=>now()]); }
                 }
                 $run->update(['imported'=>count($seen),'heartbeat_at'=>now()]);
+                if($store->platform==='cdmania'&&!$batch['has_next'])break;
                 if ($shopifyCollections && count($products)<100) {
                     if ((int)$store->shopify_collection+1<count($shopifyCollections)) {
                         $store->update(['shopify_collection'=>(int)$store->shopify_collection+1,'next_page'=>1]);$page=0;sleep(2);continue;
