@@ -14,7 +14,7 @@ class CatalogController extends Controller {
         $query=Offer::select('album_id','format'); $filter($query);
         if ($r->filled('q')) $query->whereHas('album',fn($q)=>$q->where(fn($q)=>$q->where('title','like','%'.$r->string('q').'%')->orWhere('artist','like','%'.$r->string('q').'%')));
         $query->groupBy('album_id','format');
-        if ($r->sort==='stores') $query->orderByRaw('COUNT(DISTINCT store_id) DESC');
+        if ($r->input('sort','stores')==='stores') $query->orderByRaw('COUNT(DISTINCT store_id) DESC');
         elseif ($r->sort==='recent') $query->orderByRaw('MAX(updated_at) DESC');
         $publications=$query->orderBy(Album::select('artist')->whereColumn('albums.id','offers.album_id')->limit(1))->orderBy('album_id')->orderBy('format')->paginate($perPage)->withQueryString();
         $publications->load(['album.offers'=>function($q)use($filter){$q->with('store');$filter($q);}]);
