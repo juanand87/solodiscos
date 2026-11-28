@@ -29,7 +29,19 @@ class QueueDrainTest extends TestCase {
         $this->artisan('queue:drain',['--seconds'=>'75'])->assertSuccessful();
         $this->assertCount(2,$calls);$this->assertTrue($calls[0]['stop-when-empty']);
         $this->assertSame(50,$calls[0]['max-time']);$this->assertSame(75,$calls[1]['max-time']);
-        $this->assertSame(1800,$calls[0]['timeout']);$this->assertSame(128,$calls[0]['memory']);
+        $this->assertSame(1800,$calls[0]['timeout']);$this->assertSame(384,$calls[0]['memory']);
+    }
+    public function test_php_limit_is_raised_and_worker_has_headroom_before_the_hard_limit(): void {
+        $original=ini_get('memory_limit');$captured=[];
+        Artisan::command('queue:work {--stop-when-empty} {--max-time=} {--sleep=} {--tries=} {--timeout=} {--memory=}',function()use(&$captured){$captured=['php'=>ini_get('memory_limit'),'worker'=>$this->option('memory')];return 0;});
+        try {
+            ini_set('memory_limit','128M');
+            $this->artisan('queue:drain')->assertSuccessful();
+            $this->assertSame('512M',$captured['php']);$this->assertSame(384,$captured['worker']);
+            $this->artisan('queue:drain',['--memory'=>'768'])->assertSuccessful();
+            $this->assertSame('768M',$captured['php']);$this->assertSame(576,$captured['worker']);
+            ini_set('memory_limit','-1');$this->artisan('queue:drain')->assertSuccessful();$this->assertSame('-1',$captured['php']);
+        } finally {ini_set('memory_limit',$original);}
     }
     public function test_concurrent_worker_skips_processing_without_waiting(): void {
         $calls=0;
@@ -40,6 +52,7 @@ class QueueDrainTest extends TestCase {
     }
     public function test_invalid_duration_does_not_start_a_worker(): void {
         foreach(['0','-1','3601','invalid'] as $value)$this->artisan('queue:drain',['--seconds'=>$value])->assertFailed();
+        foreach(['0','-1','127','2049','invalid'] as $value)$this->artisan('queue:drain',['--memory'=>$value])->assertFailed();
     }
     public function test_start_confirmation_is_written_by_the_worker_and_tokens_are_validated(): void {
         Artisan::command('queue:work {--stop-when-empty} {--max-time=} {--sleep=} {--tries=} {--timeout=} {--memory=}',fn()=>0);
