@@ -142,15 +142,6 @@ return [
                     'Desde el portal, cada tienda puede consultar su catálogo y sus estadísticas. Las solicitudes de corrección están disponibles para las tiendas asociadas al programa. Deben indicar el producto y el dato correcto; no modifican automáticamente las publicaciones. El administrador revisa y responde, y la tienda puede consultar el estado y la respuesta en su cuenta.',
                     'Para corregir precio o stock, la tienda debe actualizar la publicación de origen. SoloDiscos recogerá los cambios cuando vuelva a consultar el catálogo. El acceso al portal no permite editar otras tiendas ni alterar la posición calculada en el ranking.',
                 ]],
-                ['title' => 'Datos del portal y del programa', 'paragraphs' => [
-                    'Al registrar una cuenta guardamos el nombre, correo del dominio, contraseña protegida mediante hash, verificación y solicitudes. Estos datos permiten autenticar el acceso, enviar mensajes de verificación o recuperación y gestionar las comunicaciones de la cuenta.',
-                    'La adhesión al programa conserva la razón social y RUT declarados de la tienda, el nombre y RUT declarados del representante, la cuenta con correo verificado, la fecha y una copia de la versión aceptada con sus huellas de integridad. La contraseña confirma la aceptación y no se incorpora al comprobante. Estos documentos son privados y solo están disponibles para la tienda y la administración.',
-                    'La firma simple del portal registra los datos y la aceptación declarados por el representante. No acredita verificación con un proveedor externo ni intervención notarial.',
-                ]],
-                ['title' => 'Integración y finalidad de los datos', 'paragraphs' => [
-                    'La integración para WooCommerce comunica pedidos atribuidos al origen exacto SoloDiscos según los metadatos de atribución. Envía identificador técnico, estado, fechas, moneda, importes, devoluciones y cantidades; no nombres, correos, domicilios, tarjetas ni contraseñas de compradores. La tienda puede revisar el código del plugin y revocar la conexión.',
-                    'Los datos privados de pedidos no se publican ni se muestran a otras tiendas. Se utilizan para medición, revisión de atribución y conciliación del programa. La integración es independiente de la consulta de los catálogos públicos. La desconexión detiene nuevos envíos; los registros recibidos y los acuerdos firmados se conservan para la gestión de operaciones y solicitudes que correspondan.',
-                ]],
                 ['title' => 'Consultas y correcciones', 'paragraphs' => [
                     'Para consultas sobre incorporación, retiro, contenidos o datos de la cuenta, utiliza el formulario de contacto. Los mensajes se reciben en contacto@solodiscos.cl. Incluye el dominio de tu sitio y el enlace de la publicación si corresponde; no envíes datos de compradores ni contraseñas.',
                 ], 'contact'=>true],

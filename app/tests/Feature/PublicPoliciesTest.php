@@ -51,7 +51,7 @@ class PublicPoliciesTest extends TestCase {
         foreach(['tienda','representante','contrato','acuerdo','claveúnica','woocommerce','plugin'] as $term)$this->assertStringNotContainsString($term,$text);
         foreach(['cookies','navegador','estadísticas','contacto@solodiscos.cl'] as $term)$this->assertStringContainsString($term,$text);
         $this->get(route('policies.show','privacidad'))->assertOk()->assertSee(route('contact'))->assertSee('Tus opciones de privacidad');
-        $this->get(route('policies.show','tiendas'))->assertOk()->assertSee('Datos del portal y del programa')->assertSee('representante')->assertSee(route('contact'));
+        $this->get(route('policies.show','tiendas'))->assertOk()->assertDontSee('Datos del portal y del programa')->assertDontSee('Integración y finalidad de los datos')->assertSee('Correcciones desde el portal de tiendas')->assertSee(route('contact'));
     }
     public function test_public_policies_have_no_editorial_placeholders_and_link_real_contact_channel(): void {
         $text=mb_strtolower(json_encode(config('policies.pages'),JSON_UNESCAPED_UNICODE));
