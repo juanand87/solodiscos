@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\{DB,URL};
 use App\Models\{Album,Offer,Store,CommunityFeedback,NewsletterSubscriber,User};
 class CommunityFeedbackTest extends TestCase {
     use RefreshDatabase;
-    private function opinion(array $overrides=[]):array{return array_merge(['rating'=>4,'comment'=>'Me ayuda a comparar discos.','publish'=>1],$overrides);}
+    private function opinion(array $overrides=[]):array{return array_merge(['rating'=>4,'comment'=>'Me ayuda a comparar discos.'],$overrides);}
     public function test_invitation_is_available_on_public_catalogue_pages_but_not_login():void{
         $store=Store::create(['name'=>'Shop','url'=>'https://shop.example','platform'=>'shopify','currency'=>'CLP','active'=>true]);
         $album=Album::create(['match_key'=>hash('sha256','feedback-disc'),'artist'=>'Soda Stereo','title'=>'Canción Animal']);
@@ -31,7 +31,7 @@ class CommunityFeedbackTest extends TestCase {
     }
     public function test_validation_and_declining_do_not_save_partial_data():void{
         $this->postJson(route('feedback.submit'),$this->opinion(['rating'=>6,'subscribe'=>1]))->assertUnprocessable()->assertJsonValidationErrors(['rating','email']);
-        $this->postJson(route('feedback.submit'),$this->opinion(['publish'=>0,'website'=>'spam']))->assertUnprocessable()->assertJsonValidationErrors(['publish','website']);
+        $this->postJson(route('feedback.submit'),$this->opinion(['website'=>'spam']))->assertUnprocessable()->assertJsonValidationErrors(['website']);
         $this->postJson(route('feedback.submit'),['subscription_only'=>1,'subscribe'=>0,'email'=>'a@example.com'])->assertUnprocessable();
         $this->postJson(route('feedback.dismiss'))->assertOk()->assertCookie('sd_feedback_done');
         $this->assertDatabaseCount('newsletter_subscribers',0);$this->assertDatabaseCount('community_feedback',0);

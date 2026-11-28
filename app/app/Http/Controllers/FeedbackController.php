@@ -14,7 +14,7 @@ class FeedbackController extends Controller {
     }
     public function submit(Request $request){
         if($request->cookie('sd_feedback_done'))return $this->done();
-        $data=$request->validate(['subscription_only'=>'sometimes|boolean','rating'=>'exclude_if:subscription_only,1|required|integer|between:1,5','comment'=>'exclude_if:subscription_only,1|required|string|min:5|max:2000','subscribe'=>'required_if:subscription_only,1|boolean','email'=>'exclude_unless:subscribe,1|required|email:rfc|max:254','publish'=>'exclude_if:subscription_only,1|accepted','website'=>'prohibited']);
+        $data=$request->validate(['subscription_only'=>'sometimes|boolean','rating'=>'exclude_if:subscription_only,1|required|integer|between:1,5','comment'=>'exclude_if:subscription_only,1|required|string|min:5|max:2000','subscribe'=>'required_if:subscription_only,1|boolean','email'=>'exclude_unless:subscribe,1|required|email:rfc|max:254','website'=>'prohibited']);
         if($request->boolean('subscription_only')&&!$request->boolean('subscribe'))return response()->json(['message'=>'Confirma la suscripción a novedades.'],422);
         DB::transaction(function()use($request,$data){
             if(!$request->boolean('subscription_only'))CommunityFeedback::firstOrCreate(['response_hash'=>hash('sha256',$request->session()->getId())],['rating'=>$data['rating'],'comment'=>trim($data['comment']),'status'=>'pending']);

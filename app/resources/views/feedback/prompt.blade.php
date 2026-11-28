@@ -10,7 +10,7 @@
 <div id="feedback-email-field" hidden><label for="feedback-email">Correo electrónico<input id="feedback-email" name="email" type="email" autocomplete="email" maxlength="254" disabled></label><small>Al suscribirte aceptas recibir novedades de SoloDiscos por correo. Puedes darte de baja en cualquier momento. Tu correo no se publica.</small></div>
 <small>Evita incluir datos personales en el comentario.</small>
 <div class="feedback-honeypot" aria-hidden="true"><input name="website" tabindex="-1" autocomplete="off" aria-label="Dejar vacío"></div>
-<label class="feedback-consent"><input type="checkbox" name="publish" value="1" required><span>Acepto la publicación anónima de mi valoración y comentario tras revisión. <a href="{{ route('policies.show','privacidad') }}" target="_blank" rel="noopener">Privacidad</a>.</span></label>
+<small>Tu opinión podrá publicarse de forma anónima tras revisión.</small>
 <p id="feedback-message" role="status" aria-live="polite"></p><div class="feedback-actions"><button class="button" type="submit">Enviar y ver producto</button><button class="button secondary" type="submit" data-subscribe-only formnovalidate hidden>Suscribirme y ver producto</button><button type="button" class="button secondary" data-feedback-dismiss>No opinar y ver producto</button></div>
 </form>
 <section class="feedback-share" data-feedback-share data-share-url="{{ route('catalog') }}" hidden>
