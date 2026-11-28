@@ -1,4 +1,12 @@
 (() => {
+    document.querySelector('[data-offer-sort]')?.addEventListener('change', event => {
+        const section = document.querySelector('.album-alternatives');
+        const direction = event.target.value === 'desc' ? -1 : 1;
+        const offers = [...section.querySelectorAll(':scope > [data-offer-price]')];
+        offers.sort((left, right) => left.dataset.offerCurrency.localeCompare(right.dataset.offerCurrency)
+            || direction * (Number(left.dataset.offerPrice) - Number(right.dataset.offerPrice)));
+        offers.forEach(offer => section.append(offer));
+    });
     document.querySelectorAll('[data-auto-submit]').forEach(select => select.addEventListener('change', () => select.form.requestSubmit()));
     const storage = {
         get(key) { try { return sessionStorage.getItem(key); } catch { return null; } },
