@@ -89,3 +89,24 @@ body.storefront .featured-card .card-price strong{font-size:20px;letter-spacing:
 @media(max-width:360px){body.storefront .home-hero h1{font-size:33px}.home-hero-copy{padding-left:13px;padding-right:13px}.home-shortcuts{gap:6px}.home-shortcuts strong{font-size:10px}.home-shortcuts a{min-height:70px}.home-search{gap:6px}body.storefront .home-search input{font-size:16px}.home-search>svg{display:none}body.storefront .featured-heading h2{font-size:20px}}
 @media(max-width:640px){body.storefront .album-grid .card-price strong{font-size:17px}body.storefront .featured-card .card-price strong{color:#58770d}}
 @media(prefers-reduced-motion:reduce){.home-shortcuts a{transition:none}}
+.mobile-catalog-search{display:none}
+.catalog-advanced>summary{display:none}
+@media(max-width:640px){
+ body.storefront .site-header{justify-content:center}
+ body.storefront .site-header .brand{margin:0 auto;justify-content:center}
+ body.storefront .site-header .main-nav{justify-content:center;flex-wrap:wrap;overflow:visible;column-gap:3px;row-gap:0}
+ body.storefront .site-header .main-nav a{padding-left:6px;padding-right:6px}
+ .mobile-catalog-search{display:flex;margin:12px 0 0}
+ .catalog-advanced{margin:8px 0 0;min-width:0}
+ .catalog-advanced>summary{display:block;width:fit-content;margin-left:auto;padding:8px 12px;border:1px solid #c5d3b8;border-radius:8px;background:#f6f9ef;color:#314e22;font-size:12px;font-weight:700;cursor:pointer;list-style:none}
+ .catalog-advanced>summary::-webkit-details-marker{display:none}
+ .catalog-advanced>summary:after{content:' +'}
+ .catalog-advanced[open]>summary:after{content:' −'}
+ body.storefront .catalog-advanced #buscar.music-search{margin-top:8px!important;background:#fff;box-shadow:none}
+ body.storefront .store-strip{margin-top:24px;border-top:1px solid #e3e8df;padding-top:16px}
+}
+@media(max-width:360px){
+ body.storefront .site-header .main-nav{gap:2px}
+ body.storefront .site-header .main-nav a{font-size:10px;padding-left:5px;padding-right:5px}
+ body.storefront .site-header .main-nav>a:first-child{padding-left:6px;padding-right:6px}
+}

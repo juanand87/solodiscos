@@ -73,4 +73,35 @@
         image.addEventListener('error', fallback);
         if (image.complete && image.naturalWidth === 0) fallback();
     });
+    const mobileNavigation = window.matchMedia('(max-width:640px)');
+    const advanced = document.querySelector('.catalog-advanced');
+    const advancedSlot = document.querySelector('[data-mobile-advanced-slot]');
+    const storeStrip = document.querySelector('.store-strip');
+    const rememberPosition = element => {
+        if (!element) return null;
+        const marker = document.createComment('Original catalog position');
+        element.before(marker);
+        return marker;
+    };
+    const advancedPosition = rememberPosition(advanced);
+    const stripPosition = rememberPosition(storeStrip);
+    function arrangeMobileNavigation() {
+        if (advanced && advancedSlot) {
+            if (mobileNavigation.matches) advancedSlot.append(advanced);
+            else advancedPosition.after(advanced);
+            advanced.open = !mobileNavigation.matches;
+        }
+        if (storeStrip) {
+            if (mobileNavigation.matches) document.querySelector('main').append(storeStrip);
+            else stripPosition.after(storeStrip);
+        }
+    }
+    advanced?.addEventListener('toggle', () => {
+        const mainQuery = document.querySelector(mobileNavigation.matches ? '#home-query, #mobile-query' : '#music-query');
+        if (advanced.open && mainQuery && mainQuery.id !== 'music-query') {
+            advanced.querySelector('[name="q"]').value = mainQuery.value;
+        }
+    });
+    mobileNavigation.addEventListener('change', arrangeMobileNavigation);
+    arrangeMobileNavigation();
 })();
