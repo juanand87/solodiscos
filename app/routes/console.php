@@ -11,6 +11,8 @@ Artisan::command('clicks:prune',function(){
     $this->info('Detalles de clics de más de 30 días eliminados. Los contadores agregados se conservan.');
 })->purpose('Elimina el historial técnico de clics vencido');
 Schedule::command('clicks:prune')->daily()->withoutOverlapping();
+Schedule::command('geoip:update')->monthlyOn(3,'03:30')->withoutOverlapping();
+Schedule::command('clicks:locate')->hourly()->withoutOverlapping()->when(fn()=>is_readable(config('geolocation.database')));
 Artisan::command('prices:seed',function(){
     $count=app(\App\Services\PriceHistory::class)->seed();\App\Services\PriceHistory::invalidate();
     $this->info('Ofertas con punto de partida comprobado: '.$count.'. No se han inventado días de historial.');

@@ -11,7 +11,7 @@ class ClickDetailsController extends Controller {
         if($portal)$filters['store_id']=Auth::guard('store')->user()->store_id;
         $query=OutboundClick::query()->where('clicked_at','>=',now()->subDays(30))->whereBetween('clicked_at',[$filters['from'].' 00:00:00',$filters['to'].' 23:59:59']);
         foreach(['store_id','format','offer_id'] as $field)if(!empty($filters[$field]))$query->where($field,$filters[$field]);
-        if($portal)$query->select(['id','store_id','offer_id','product_title','format','clicked_at','masked_ip','source','landing_path','page_path','campaign','medium','device','browser','os']);
+        if($portal)$query->select(['id','store_id','offer_id','product_title','format','clicked_at','masked_ip','source','landing_path','page_path','campaign','medium','device','browser','os','city','region','country']);
         $clicks=$query->orderByDesc('clicked_at')->orderByDesc('id')->paginate(30)->appends($filters);
         $stores=$portal?collect():Store::orderBy('name')->get(['id','name']);
         $store=$portal?Auth::guard('store')->user()->store:null;
