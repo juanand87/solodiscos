@@ -3,6 +3,8 @@
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\{AdminController,CatalogController,CoverController};
 Route::get('/',[CatalogController::class,'index'])->name('catalog');
+Route::get('/contacto',[\App\Http\Controllers\ContactController::class,'show'])->name('contact');
+Route::post('/contacto',[\App\Http\Controllers\ContactController::class,'send'])->middleware('throttle:public-contact')->name('contact.send');
 Route::get('/artistas',[\App\Http\Controllers\DiscoveryController::class,'artists'])->name('artists.index');
 Route::get('/artistas/{key}/{slug?}',[\App\Http\Controllers\DiscoveryController::class,'artist'])->where('key','[a-f0-9]{16}')->name('artists.show');
 Route::get('/tiendas-de-discos',[\App\Http\Controllers\DiscoveryController::class,'stores'])->name('public-stores.index');

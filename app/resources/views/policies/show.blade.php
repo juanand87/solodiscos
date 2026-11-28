@@ -12,6 +12,7 @@
 <section><h2>{{ $section['title'] }}</h2>
 @foreach($section['paragraphs']??[] as $paragraph)<p>{{ $paragraph }}</p>@endforeach
 @if(!empty($section['items']))<ul>@foreach($section['items'] as $item)<li>{{ $item }}</li>@endforeach</ul>@endif
+@if(!empty($section['contact']))<p><a href="{{ route('contact') }}">Abrir formulario de contacto</a></p>@endif
 </section>
 @endforeach
 <p class="policy-back"><a href="{{ route('catalog') }}">← Volver al catálogo</a></p>

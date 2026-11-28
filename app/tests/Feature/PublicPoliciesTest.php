@@ -37,4 +37,16 @@ class PublicPoliciesTest extends TestCase {
             $this->get($url)->assertOk()->assertSee('Comparas aquí. Compras en cada tienda.')->assertSee('SoloDiscos no vende los discos ni recibe el pago de tus compras.')->assertSee(route('policies.show','compras'));
         }
     }
+    public function test_privacy_is_for_catalogue_visitors_and_business_data_is_in_store_information(): void {
+        $privacy=config('policies.pages.privacidad');$text=mb_strtolower(json_encode($privacy,JSON_UNESCAPED_UNICODE));
+        foreach(['tienda','representante','contrato','acuerdo','claveúnica','woocommerce','plugin'] as $term)$this->assertStringNotContainsString($term,$text);
+        foreach(['cookies','navegador','estadísticas','contacto@solodiscos.cl'] as $term)$this->assertStringContainsString($term,$text);
+        $this->get(route('policies.show','privacidad'))->assertOk()->assertSee(route('contact'))->assertSee('Tus opciones de privacidad');
+        $this->get(route('policies.show','tiendas'))->assertOk()->assertSee('Datos del portal y del programa')->assertSee('representante')->assertSee(route('contact'));
+    }
+    public function test_public_policies_have_no_editorial_placeholders_and_link_real_contact_channel(): void {
+        $text=mb_strtolower(json_encode(config('policies.pages'),JSON_UNESCAPED_UNICODE));
+        foreach(['pendientes?','por completar','por definir','borrador','todavía','provisional'] as $term)$this->assertDoesNotMatchRegularExpression('/\b'.$term.'\b/u',$text);
+        foreach(['privacidad','seguridad','tiendas'] as $slug)$this->get(route('policies.show',$slug))->assertOk()->assertSee(route('contact'))->assertSee('contacto@solodiscos.cl');
+    }
 }

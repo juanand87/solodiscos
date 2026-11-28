@@ -71,10 +71,12 @@ class SeoMetadata {
         }elseif($route==='rankings'){
             $title='Top 10 tiendas de discos en Chile: compara precios | SoloDiscos';$description='Explora tiendas recomendadas de CDs y vinilos en Chile según sus precios en discos comparables. Consulta los productos y la metodología del ranking.';
             $index=!$r->filled('format')&&!$r->filled('condition')&&(!$r->filled('currency')||$r->query('currency')==='CLP');if($index)$canonical=self::url('/rankings');
+        }elseif($route==='contact'){
+            $title='Contacto | SoloDiscos';$description='Contacta a SoloDiscos para consultas, correcciones, privacidad y seguridad del sitio.';$index=true;$canonical=self::url('/contacto');
         }elseif($route==='policies.show'){
             $title=($data['policy']['title']??'Información').' | SoloDiscos';$description=$data['policy']['intro']??$description;$index=true;$canonical=self::url('/politicas/'.$r->route('policy'));
         }
-        $public=$r->routeIs('catalog','album','discounts','rankings','policies.show','discounts.history','rankings.*','artists.*','public-stores.*');
+        $public=$r->routeIs('catalog','album','discounts','rankings','contact','contact.send','policies.show','discounts.history','rankings.*','artists.*','public-stores.*');
         if($index){
             $graph[]=['@type'=>'Organization','@id'=>self::url().'#organization','name'=>'SoloDiscos','url'=>self::url()];
             $graph[]=['@type'=>'WebSite','@id'=>self::url().'#website','name'=>'SoloDiscos','url'=>self::url(),'inLanguage'=>'es-CL','publisher'=>['@id'=>self::url().'#organization']];

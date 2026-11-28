@@ -22,7 +22,7 @@ class SitemapController extends Controller {
         return $this->xml($urls,true);
     }
     public function pages(){
-        $urls=[SeoMetadata::url(),SeoMetadata::url('/rankings')];
+        $urls=[SeoMetadata::url(),SeoMetadata::url('/rankings'),SeoMetadata::url('/contacto')];
         if(app(\App\Services\CatalogDiscovery::class)->artists())$urls[]=SeoMetadata::url('/artistas');
         if(app(\App\Services\CatalogDiscovery::class)->stores()->isNotEmpty())$urls[]=SeoMetadata::url('/tiendas-de-discos');
         foreach(['vinyl','cd'] as $format)if(Offer::available()->where('format',$format)->exists())$urls[]=SeoMetadata::url('/',['format'=>$format]);

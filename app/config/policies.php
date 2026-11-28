@@ -1,7 +1,7 @@
 <?php
 
 return [
-    'updated_at' => '27 de noviembre de 2026',
+    'updated_at' => '28 de noviembre de 2026',
     'pages' => [
         'compras' => [
             'title' => 'Cómo funciona SoloDiscos y las compras',
@@ -24,7 +24,7 @@ return [
                 ]],
                 ['title' => 'Pedidos, envíos y posventa', 'paragraphs' => [
                     'El vendedor gestiona el pago, el comprobante de compra, la entrega, los cambios, las devoluciones y las garantías, conforme a la normativa aplicable. Las consultas sobre un pedido deben dirigirse a la tienda en la que lo realizaste.',
-                    'SoloDiscos no procesa tu pedido ni puede cancelarlo o devolver el pago. Las tiendas asociadas pueden comunicar datos técnicos mínimos de pedidos atribuidos para medir conversiones, sin datos personales de compradores. Esto no limita los derechos que te reconoce la ley ni excluye las obligaciones que correspondan a SoloDiscos por su propio servicio de información.',
+                    'SoloDiscos no procesa tu pedido ni puede cancelarlo o devolver el pago. Esto no limita los derechos que te reconoce la ley ni excluye las obligaciones que correspondan a SoloDiscos por su propio servicio de información.',
                 ]],
             ],
         ],
@@ -59,54 +59,62 @@ return [
         'privacidad' => [
             'title' => 'Privacidad y uso de cookies',
             'label' => 'Privacidad y cookies',
-            'intro' => 'Esta página describe el uso de información al navegar por SoloDiscos.cl. No solicitamos datos de pago para comprar discos.',
+            'intro' => 'Conoce qué información se utiliza cuando buscas y comparas discos en SoloDiscos.cl y cómo controlar los datos de tu navegación.',
             'sections' => [
-                ['title' => 'Información utilizada por el sitio', 'paragraphs' => [
-                    'Puedes consultar el catálogo sin crear una cuenta de comprador. Las cuentas corresponden a la administración del servicio y a personas que gestionan tiendas incorporadas a SoloDiscos.',
-                    'Al registrarte como tienda guardamos tu nombre, correo del dominio, contraseña protegida mediante hash, verificación y solicitudes de corrección. Utilizamos estos datos para autenticarte, verificar el acceso al dominio, enviar mensajes de verificación o recuperación y gestionar tus solicitudes. No publiques datos de compradores en ellas.',
-                    'Para entregar las páginas y proteger el servicio, el alojamiento y la aplicación pueden registrar información técnica, como dirección IP, fecha, URL solicitada, navegador y errores. Los términos de búsqueda pueden formar parte de las URL; evita introducir datos personales o sensibles en el buscador.',
-                    'Estos datos técnicos se utilizan para el funcionamiento del sitio, la autenticación administrativa y la detección y resolución de errores o abusos. Los proveedores de alojamiento intervienen en la infraestructura y sus registros técnicos.',
+                ['title' => 'Navegar y buscar discos', 'paragraphs' => [
+                    'Puedes explorar el catálogo, buscar artistas y álbumes y comparar precios sin crear una cuenta de comprador. SoloDiscos no solicita datos bancarios ni números de tarjetas para usar el buscador.',
+                    'Para entregar las páginas y proteger el servicio se procesa información técnica de la conexión, como dirección IP, fecha, página solicitada y navegador. Las búsquedas y los filtros forman parte de las direcciones de las páginas; evita escribir datos personales o sensibles en el buscador.',
+                    'La información técnica se utiliza para mantener el funcionamiento del sitio, detectar abusos y resolver errores. El proveedor de alojamiento interviene en la entrega de las páginas y en los registros del servidor.',
                 ]],
-                ['title' => 'Cookies y almacenamiento en el navegador', 'items' => [
-                    'Cookie de sesión: permite mantener la sesión y los mensajes de navegación; también se utiliza al acceder a la administración. Su duración depende de la configuración del servicio.',
-                    'Cookie XSRF-TOKEN: participa en la protección de formularios frente a solicitudes no autorizadas.',
-                    'Almacenamiento de sesión del navegador: recuerda la página del catálogo y la posición de desplazamiento para que puedas volver a los discos que estabas revisando. No registra una compra.',
-                    'Puedes borrar o bloquear estos elementos desde el navegador. Esto puede afectar el acceso administrativo, los formularios o la recuperación de la navegación.',
+                ['title' => 'Cookies necesarias', 'items' => [
+                    'Cookie de sesión: mantiene la continuidad de la navegación y los mensajes del sitio. Su duración es de hasta '.max(1,(int)env('SESSION_LIFETIME',120)).' minutos de inactividad y se renueva al continuar navegando.',
+                    'Cookie de seguridad XSRF-TOKEN: ayuda a proteger los formularios contra envíos no autorizados.',
+                    'Estas cookies se utilizan para funciones del sitio y no para mostrar publicidad personalizada.',
                 ]],
-                ['title' => 'Imágenes y sitios externos', 'paragraphs' => [
-                    'Algunas portadas y logos se cargan desde servidores de las tiendas o sus proveedores. Al solicitar una imagen, tu navegador puede comunicarles la dirección IP y otros datos técnicos necesarios para entregarla, incluso sin pulsar «Ver tienda».',
-                    'Cuando visitas una tienda externa, esa tienda aplica su propia política de privacidad y sus cookies. SoloDiscos no recibe por ese hecho los datos de tu pedido, tu tarjeta ni una confirmación de compra.',
+                ['title' => 'Recordar tu navegación', 'paragraphs' => [
+                    'Utilizamos almacenamiento de sesión del navegador para recordar la página del catálogo, los filtros y la posición de desplazamiento. Así puedes abrir un disco y regresar al punto donde estabas.',
+                    'Este almacenamiento permanece en tu navegador durante la sesión de la pestaña. Puedes eliminarlo con las opciones de privacidad del navegador.',
                 ]],
-                ['title' => 'Integración voluntaria de tiendas asociadas', 'paragraphs' => [
-                    'Para registrar la adhesión al programa conservamos la razón social y RUT declarados de la tienda, el nombre y RUT declarados de su representante, la cuenta con correo verificado, la fecha y una copia de la versión aceptada con sus huellas de integridad. La contraseña solo se usa para confirmar la firma y no se incorpora al comprobante. Estos documentos privados están disponibles para la tienda y la administración; no se publican con el catálogo. La firma simple del portal no acredita verificación con ClaveÚnica ni intervención notarial.',
-                    'El plugin 1.2.0 para WooCommerce permite medir pedidos atribuidos al origen exacto SoloDiscos según los metadatos nativos de la tienda. Envía identificador técnico, estado, fechas, moneda, importes, devoluciones y cantidades de esos pedidos; no nombres, correos, domicilios, tarjetas o contraseñas de compradores. No exporta pedidos de otras fuentes. La tienda puede revisar el código incluido en el paquete y revocar la conexión.',
-                    'Los datos privados de pedidos no se publican ni se comparten con otras tiendas. Se utilizan para medición, revisión de atribución y conciliación del programa. La integración es separada de la consulta de catálogos públicos. Las instalaciones anteriores deben actualizarse: las versiones antiguas podían enviar resúmenes de pedidos sin atribución. Los registros anteriores no se borran automáticamente; su conservación y eliminación deben revisarse con la tienda y las obligaciones aplicables.',
+                ['title' => 'Estadísticas de uso', 'paragraphs' => [
+                    'Registramos contadores diarios de consultas de fichas y clics en enlaces de productos para conocer el interés por los discos y mejorar el comparador. Estos contadores no contienen nombres, correos, números de tarjetas ni perfiles individuales de compradores.',
+                    'Para evitar repeticiones usamos identificadores temporales protegidos con hash en la caché, durante un máximo de 30 minutos. Las estadísticas se conservan como series históricas agregadas. No usamos estos contadores para publicidad personalizada.',
+                    'Algunos enlaces incluyen etiquetas que identifican a SoloDiscos como origen de la visita. Las consultas y los clics registrados no acreditan por sí solos una compra.',
                 ]],
-                ['title' => 'Analítica, conservación y derechos', 'paragraphs' => [
-                    'Medimos consultas de fichas y clics hacia las tiendas mediante contadores diarios por álbum, formato, publicación y tienda, para conocer el interés por los discos y ofrecer estadísticas agregadas. Esta medición de consultas y clics no confirma ventas y no se utiliza para publicidad comportamental. Las tiendas que instalan la integración pueden comunicar por separado pedidos atribuidos a SoloDiscos. El proveedor de alojamiento puede incorporar su propia medición técnica de tráfico.',
-                    'El almacenamiento de sesión del navegador es temporal. Para reducir repeticiones utilizamos identificadores temporales obtenidos mediante hash con clave en la caché, durante hasta 30 minutos, y un límite temporal de solicitudes; no guardamos direcciones IP, agentes de navegador ni identificadores de visitantes en los contadores estadísticos. Las estadísticas diarias se conservan como historial agregado, sin fichas individuales de visitantes. Los plazos de los registros del alojamiento y de la aplicación dependen de su configuración; esta página no fija un plazo que no haya sido verificado. El historial de precios y stock describe publicaciones de tiendas y no acredita la identidad de compradores.',
-                    'El acceso, la rectificación, la eliminación y los demás derechos sobre datos personales se rigen por la normativa aplicable. El responsable informado es Articulos Musicales Juan Fica Sepulveda EIRL, RUT 76.879.846-K. El representante legal, domicilio, canal específico para ejercer estos derechos y plazos de conservación están pendientes de incorporación; esta página no los sustituye.',
+                ['title' => 'Imágenes y enlaces externos', 'paragraphs' => [
+                    'Las portadas y los logos pueden cargarse desde servidores externos. Para entregar una imagen, esos servidores reciben información técnica de la conexión, como la dirección IP y el navegador.',
+                    'Al seguir un enlace externo sales de SoloDiscos. El sitio de destino aplica sus propias condiciones, cookies y política de privacidad. Revisa esa información antes de ingresar datos personales o realizar un pago.',
                 ]],
+                ['title' => 'Cuando nos contactas', 'paragraphs' => [
+                    'El formulario de contacto solicita tu nombre, correo electrónico, motivo y mensaje. Usamos esos datos para atender tu consulta y responderte. El mensaje se envía a contacto@solodiscos.cl y no se publica en el catálogo.',
+                    'Las consultas y sus respuestas se gestionan en el correo de contacto como parte de la conversación. No incluyas contraseñas, información bancaria ni números de tarjetas en tu mensaje.',
+                ], 'contact'=>true],
+                ['title' => 'Tus opciones de privacidad', 'paragraphs' => [
+                    'Puedes bloquear o eliminar las cookies y el almacenamiento desde la configuración de tu navegador. Al hacerlo, algunas funciones, como los formularios o el regreso al catálogo, pueden dejar de recordar tu navegación.',
+                    'Para consultar por el uso de tus datos o solicitar su acceso, rectificación o eliminación, utiliza el formulario de contacto y selecciona Privacidad y datos personales. Explica tu solicitud sin enviar claves ni información bancaria.',
+                ], 'contact'=>true],
+                ['title' => 'Responsable del sitio', 'paragraphs' => [
+                    'SoloDiscos.cl es operado por Articulos Musicales Juan Fica Sepulveda EIRL, RUT 76.879.846-K. Las consultas relacionadas con esta política se reciben mediante el formulario de contacto, dirigido a contacto@solodiscos.cl.',
+                ], 'contact'=>true],
             ],
         ],
         'seguridad' => [
             'title' => 'Seguridad de la información',
             'label' => 'Seguridad de la información',
-            'intro' => 'Describimos las medidas del servicio sin prometer seguridad absoluta ni certificaciones que no se hayan acreditado.',
+            'intro' => 'Cómo protegemos la navegación en SoloDiscos y cómo comunicar un problema de seguridad.',
             'sections' => [
-                ['title' => 'Protección del acceso', 'paragraphs' => [
-                    'SoloDiscos.cl utiliza HTTPS para proteger la comunicación con el sitio. La administración requiere autenticación y sus formularios incorporan protección contra solicitudes entre sitios. El acceso de inicio de sesión dispone de límites de intentos.',
-                    'Estas medidas reducen riesgos, pero no eliminan todos los posibles incidentes. Esta página no afirma que existan auditorías externas, certificaciones de seguridad o una frecuencia de respaldos que no se haya verificado.',
+                ['title' => 'Protección del sitio', 'paragraphs' => [
+                    'SoloDiscos.cl utiliza HTTPS para proteger la comunicación con el sitio. Los formularios incorporan protección frente a envíos no autorizados y límites de solicitudes para reducir abusos.',
+                    'Las funciones privadas requieren autenticación y controles de acceso. Las medidas de protección reducen riesgos, pero no garantizan la ausencia de incidentes.',
                 ]],
-                ['title' => 'Pagos y enlaces a tiendas', 'paragraphs' => [
-                    'SoloDiscos no solicita ni almacena números de tarjetas, claves bancarias o credenciales de pago para comprar discos. El pago se realiza en el sitio del vendedor.',
-                    'Comprueba el dominio y las condiciones del vendedor antes de pagar. Aparecer en el comparador no constituye una certificación de seguridad de los sistemas de una tienda externa.',
-                ]],
-                ['title' => 'Uso responsable y comunicación de incidentes', 'paragraphs' => [
-                    'No intentes acceder a cuentas ajenas, extraer credenciales, alterar datos ni interrumpir el servicio. Si detectas un problema, conserva solo la información mínima necesaria y evita difundir datos personales o detalles que faciliten un abuso.',
-                    'El canal específico para comunicar vulnerabilidades está pendiente de incorporación. Nunca envíes contraseñas ni información de pago para demostrar un problema.',
-                    'Las incidencias deberán evaluarse según su alcance para corregirlas y, cuando corresponda, comunicar lo exigido por la normativa aplicable. No anunciamos tiempos de respuesta que todavía no estén establecidos.',
-                ]],
+                ['title' => 'Compras y pagos', 'paragraphs' => [
+                    'SoloDiscos no solicita ni almacena números de tarjetas, claves bancarias o credenciales de pago para comprar discos. La compra y el pago se realizan en el sitio del vendedor.',
+                    'Comprueba el dominio y las condiciones del vendedor antes de pagar. Si detectas un enlace incorrecto o sospechoso en el comparador, comunícalo mediante el formulario de contacto.',
+                ], 'contact'=>true],
+                ['title' => 'Comunicar un problema de seguridad', 'paragraphs' => [
+                    'Utiliza el formulario de contacto y selecciona Seguridad del sitio. Los mensajes se reciben en contacto@solodiscos.cl. Indica la página afectada, lo ocurrido y los pasos necesarios para reproducir el problema.',
+                    'No envíes contraseñas, datos bancarios ni información de otras personas. Evita difundir detalles que permitan explotar el problema o realizar acciones que interrumpan el servicio.',
+                    'Revisamos los reportes para determinar su alcance y aplicar las medidas que correspondan. Si necesitamos información adicional, te contactaremos al correo que indiques.',
+                ], 'contact'=>true],
             ],
         ],
         'tiendas' => [
@@ -125,9 +133,21 @@ return [
                 ]],
                 ['title' => 'Correcciones desde el portal de tiendas', 'paragraphs' => [
                     'Las tiendas activas incorporadas a SoloDiscos pueden registrar una cuenta con un correo del dominio exacto de su sitio. Para acceder deben confirmar la recepción de un enlace de verificación. Un correo de un dominio parecido o un correo personal no habilita el acceso.',
-                    'Desde el portal, cada tienda puede consultar su catálogo, sus estadísticas y solicitar la revisión de artista, álbum, formato, condición u otra clasificación. La solicitud debe indicar el producto y el dato correcto; no modifica automáticamente las publicaciones. El administrador revisa y responde, y la tienda puede consultar el estado y la respuesta en su cuenta.',
+                    'Desde el portal, cada tienda puede consultar su catálogo y sus estadísticas. Las solicitudes de corrección están disponibles para las tiendas asociadas al programa. Deben indicar el producto y el dato correcto; no modifican automáticamente las publicaciones. El administrador revisa y responde, y la tienda puede consultar el estado y la respuesta en su cuenta.',
                     'Para corregir precio o stock, la tienda debe actualizar la publicación de origen. SoloDiscos recogerá los cambios cuando vuelva a consultar el catálogo. El acceso al portal no permite editar otras tiendas ni alterar la posición calculada en el ranking.',
                 ]],
+                ['title' => 'Datos del portal y del programa', 'paragraphs' => [
+                    'Al registrar una cuenta guardamos el nombre, correo del dominio, contraseña protegida mediante hash, verificación y solicitudes. Estos datos permiten autenticar el acceso, enviar mensajes de verificación o recuperación y gestionar las comunicaciones de la cuenta.',
+                    'La adhesión al programa conserva la razón social y RUT declarados de la tienda, el nombre y RUT declarados del representante, la cuenta con correo verificado, la fecha y una copia de la versión aceptada con sus huellas de integridad. La contraseña confirma la aceptación y no se incorpora al comprobante. Estos documentos son privados y solo están disponibles para la tienda y la administración.',
+                    'La firma simple del portal registra los datos y la aceptación declarados por el representante. No acredita verificación con un proveedor externo ni intervención notarial.',
+                ]],
+                ['title' => 'Integración y finalidad de los datos', 'paragraphs' => [
+                    'La integración para WooCommerce comunica pedidos atribuidos al origen exacto SoloDiscos según los metadatos de atribución. Envía identificador técnico, estado, fechas, moneda, importes, devoluciones y cantidades; no nombres, correos, domicilios, tarjetas ni contraseñas de compradores. La tienda puede revisar el código del plugin y revocar la conexión.',
+                    'Los datos privados de pedidos no se publican ni se muestran a otras tiendas. Se utilizan para medición, revisión de atribución y conciliación del programa. La integración es independiente de la consulta de los catálogos públicos. La desconexión detiene nuevos envíos; los registros recibidos y los acuerdos firmados se conservan para la gestión de operaciones y solicitudes que correspondan.',
+                ]],
+                ['title' => 'Consultas y correcciones', 'paragraphs' => [
+                    'Para consultas sobre incorporación, retiro, contenidos o datos de la cuenta, utiliza el formulario de contacto. Los mensajes se reciben en contacto@solodiscos.cl. Incluye el dominio de tu sitio y el enlace de la publicación si corresponde; no envíes datos de compradores ni contraseñas.',
+                ], 'contact'=>true],
             ],
         ],
     ],
