@@ -63,4 +63,20 @@ class ClickDetailsTest extends TestCase {
         $this->assertDatabaseCount('outbound_clicks',1);
         $this->assertSame('203.0.113.42',$click->fresh()->ip);
     }
+    public function test_aggregate_failure_does_not_prevent_saving_click_details(): void {
+        $offer=$this->offer();Schema::drop('engagement_days');
+        $this->withHeader('User-Agent','Mozilla/5.0 Chrome/130.0')->get(route('offers.visit',$offer))->assertRedirect($offer->url);
+        $this->assertDatabaseHas('outbound_clicks',['offer_id'=>$offer->id,'store_id'=>$offer->store_id]);
+    }
+    public function test_diagnostics_do_not_create_clicks_and_trace_staff_exclusion_without_personal_data(): void {
+        $offer=$this->offer();
+        $this->artisan('clicks:diagnose',['--store'=>$offer->store->name,'--watch'=>true])
+            ->expectsOutput('Detalles guardados: 0')->assertExitCode(0);
+        \Illuminate\Support\Facades\Log::spy();
+        $this->actingAs(User::factory()->create(),'web')->withHeader('User-Agent','Mozilla/5.0')->get(route('offers.visit',$offer))->assertRedirect();
+        \Illuminate\Support\Facades\Log::shouldHaveReceived('info')->with('Outbound click diagnostic',[
+            'store_id'=>$offer->store_id,'offer_id'=>$offer->id,'status'=>'excluded_authenticated_admin',
+        ])->once();
+        $this->assertDatabaseCount('outbound_clicks',0);
+    }
 }
