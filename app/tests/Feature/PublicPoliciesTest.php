@@ -15,6 +15,15 @@ class PublicPoliciesTest extends TestCase {
         $this->get('/login')->assertOk();
         $this->get('/politicas/compras')->assertNotFound();
     }
+    public function test_tag_manager_is_initialized_once_on_public_pages_and_absent_from_login(): void {
+        $html=$this->get('/')->assertOk()->getContent();
+        $this->assertSame(1,substr_count($html,"'dataLayer','GTM-PCXC77FS'"));
+        $this->assertSame(1,substr_count($html,'ns.html?id=GTM-PCXC77FS'));
+        $this->assertStringContainsString("event:'gtm.js'",$html);
+        $this->get('/login')->assertOk()->assertDontSee('GTM-PCXC77FS');
+        $this->get(route('portal.login'))->assertOk()->assertDontSee('GTM-PCXC77FS');
+        $this->get(route('policies.show','privacidad'))->assertOk()->assertSee('Google Tag Manager');
+    }
 
     public function test_policies_are_public_and_linked_from_the_footer(): void {
         foreach(config('policies.pages') as $slug=>$policy){

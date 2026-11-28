@@ -76,6 +76,7 @@ return [
                     'Este almacenamiento permanece en tu navegador durante la sesión de la pestaña. Puedes eliminarlo con las opciones de privacidad del navegador.',
                 ]],
                 ['title' => 'Estadísticas de uso', 'paragraphs' => [
+                    'Las páginas públicas incorporan Google Tag Manager para gestionar etiquetas de medición. Según las etiquetas publicadas, Google puede recibir información técnica de la navegación, las páginas visitadas y las interacciones; las etiquetas de Analytics pueden utilizar cookies propias para medir visitas. Puedes limitar esta medición mediante las opciones de privacidad, cookies y bloqueo de contenido de tu navegador.',
                     'Registramos contadores diarios de consultas de fichas y clics en enlaces de productos para conocer el interés por los discos y mejorar el comparador. Estos contadores no contienen nombres, correos, números de tarjetas ni perfiles individuales de compradores.',
                     'Para evitar repeticiones usamos identificadores temporales protegidos con hash en la caché, durante un máximo de 30 minutos. Las estadísticas se conservan como series históricas agregadas. No usamos estos contadores para publicidad personalizada.',
                     'Algunos enlaces incluyen etiquetas que identifican a SoloDiscos como origen de la visita. Las consultas y los clics registrados no acreditan por sí solos una compra.',
