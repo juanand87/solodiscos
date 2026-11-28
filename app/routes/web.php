@@ -3,6 +3,14 @@
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\{AdminController,CatalogController,CoverController};
 Route::get('/',[CatalogController::class,'index'])->name('catalog');
+Route::get('/opiniones',[\App\Http\Controllers\FeedbackController::class,'index'])->name('feedback.index');
+Route::get('/opiniones/invitacion',[\App\Http\Controllers\FeedbackController::class,'invitation'])->middleware('throttle:60,1')->name('feedback.invitation');
+Route::post('/opiniones',[\App\Http\Controllers\FeedbackController::class,'submit'])->middleware('throttle:5,10')->name('feedback.submit');
+Route::post('/opiniones/no-gracias',[\App\Http\Controllers\FeedbackController::class,'dismiss'])->middleware('throttle:20,1')->name('feedback.dismiss');
+Route::match(['get','post'],'/novedades/baja/{subscriber}',function(\Illuminate\Http\Request $request,\App\Models\NewsletterSubscriber $subscriber){
+    $controller=app(\App\Http\Controllers\FeedbackController::class);
+    return $request->isMethod('post')?$controller->unsubscribe($subscriber):$controller->unsubscribeForm($subscriber);
+})->middleware(['signed','throttle:20,1'])->whereNumber('subscriber')->name('newsletter.unsubscribe');
 Route::get('/contacto',[\App\Http\Controllers\ContactController::class,'show'])->name('contact');
 Route::post('/contacto',[\App\Http\Controllers\ContactController::class,'send'])->middleware('throttle:public-contact')->name('contact.send');
 Route::get('/artistas',[\App\Http\Controllers\DiscoveryController::class,'artists'])->name('artists.index');
@@ -68,6 +76,11 @@ Route::prefix('tiendas')->name('portal.')->group(function(){
     });
 });
 Route::middleware('auth:web')->prefix('admin')->group(function() {
+    Route::get('/opiniones',[\App\Http\Controllers\FeedbackController::class,'admin'])->name('admin.feedback');
+    Route::put('/opiniones/{feedback}',[\App\Http\Controllers\FeedbackController::class,'moderate'])->whereNumber('feedback')->name('feedback.moderate');
+    Route::get('/suscriptores',[\App\Http\Controllers\FeedbackController::class,'subscribers'])->name('admin.subscribers');
+    Route::get('/suscriptores/exportar',[\App\Http\Controllers\FeedbackController::class,'exportSubscribers'])->name('admin.subscribers.export');
+    Route::put('/suscriptores/{subscriber}/baja',[\App\Http\Controllers\FeedbackController::class,'deactivate'])->whereNumber('subscriber')->name('admin.subscribers.deactivate');
     Route::get('/tiendas/{store}/acuerdos/{signature}',[\App\Http\Controllers\PartnerPlanController::class,'adminReceipt'])->whereNumber('signature')->name('admin.partner.receipt');
     Route::get('/ventas-integradas',[\App\Http\Controllers\StoreIntegrationController::class,'admin'])->name('admin.integration.sales');
     Route::get('/correo', [\App\Http\Controllers\PortalAdminController::class,'smtp'])->name('admin.smtp');

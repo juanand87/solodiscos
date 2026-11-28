@@ -1,5 +1,15 @@
 # SoloDiscos
 
+### Opiniones y suscriptores de novedades
+
+La ficha de cada disco invita a opinar tras 4,5 segundos: valoración de 1 a 5 y comentario. La casilla opcional «Avísame cuando haya nuevos discos, descuentos y ofertas» muestra el correo y permite también «Solo suscribirme», sin valoración ni comentario. Rechazar o cerrar no guarda una opinión ni una suscripción. Se recuerda que la invitación se mostró mediante `localStorage`; al responder o rechazar también se establece una cookie cifrada. No se vuelve a solicitar en ese navegador mientras se conserve ese estado; otro dispositivo o borrar el almacenamiento puede mostrarla de nuevo. Administradores y sesiones del portal no reciben la invitación.
+
+En teléfono, al responder, suscribirse o rechazar se sustituye el formulario por «Comparte SoloDiscos con tus amigos», con WhatsApp, Facebook, Instagram y copiar enlace. Instagram utiliza el menú nativo `navigator.share` porque no hay un enlace web equivalente que garantice publicar allí; si no está disponible, se copia el enlace o se ofrece seleccionarlo manualmente. El visitante elige la aplicación y confirma el envío. Los enlaces comparten únicamente la portada del sitio, sin comentarios ni correos. «Seguir buscando discos» o cerrar finaliza el cuadro sin insistir.
+
+El pie enlaza a `/opiniones`, que publica únicamente comentarios aprobados, anónimos y escapados como texto. `/admin/opiniones` permite publicar u ocultar. `/admin/suscriptores` lista activos y bajas, exporta activos a CSV y permite dar de baja. Los correos de suscriptores se cifran con `APP_KEY`; su hash evita duplicados. La fecha y versión del consentimiento se guardan por separado de las opiniones. No se inventan valoraciones, no se reutilizan correos del portal y no se envían campañas automáticamente.
+
+Despliegue: ejecutar `php artisan migrate --force`, `php artisan route:clear` y `php artisan view:clear` tras actualizar todos los archivos. La migración `2026_11_28_230000_create_community_feedback` crea las dos tablas nuevas. Conservar `.env` y `APP_KEY`. Las futuras campañas deben incluir el enlace firmado de baja generado con `URL::signedRoute('newsletter.unsubscribe', $subscriber)`; también está disponible en administración. Abrir el enlace presenta una confirmación y el POST firmado hace efectiva la baja. Si se usa un servicio externo para campañas, sus bajas deben sincronizarse antes de volver a exportar o enviar; todavía no existe esa integración.
+
 ## Integración de tiendas con WooCommerce
 
 Cada cuenta verificada dispone de **Integración** en `/tiendas/integracion`: descarga del plugin, generación de clave mostrada una sola vez, reemplazo, revocación y ventas por período. La clave se guarda en SoloDiscos únicamente como SHA-256, queda vinculada a la tienda y su dominio y deja de funcionar si la tienda se desactiva o cambia de dominio. Cada tienda solo ve sus datos. El administrador dispone de **Ventas integradas** en `/admin/ventas-integradas`.
