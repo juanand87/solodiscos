@@ -8,7 +8,7 @@ use App\Notifications\StorePortalNotification;
 
 class StorePortalTest extends TestCase {
     use RefreshDatabase;
-    private function store(string $host='shop.example'): Store {return Store::create(['name'=>$host,'url'=>'https://www.'.$host,'platform'=>'shopify','active'=>true,'currency'=>'CLP']);}
+    private function store(string $host='shop.example'): Store {return Store::create(['name'=>$host,'url'=>'https://www.'.$host,'platform'=>'shopify','active'=>true,'currency'=>'CLP','commercial_agreement_active'=>true]);}
     private function account(Store $store,bool $verified=true): StoreAccount {
         $account=new StoreAccount(['name'=>'Store manager','email'=>'manager@'.preg_replace('/^www\./','',parse_url($store->url,PHP_URL_HOST)),'password'=>'ExamplePassword123']);
         $account->store_id=$store->id;$account->email_verified_at=$verified?now():null;$account->save();return $account;
@@ -98,12 +98,12 @@ class StorePortalTest extends TestCase {
         $this->assertSame(0,$this->get(route('portal.statistics',['format'=>'vinyl']))->viewData('metrics')['clicks']);
         $this->assertSame([],$this->get(route('portal.statistics',['from'=>now()->subDays(10)->toDateString(),'to'=>now()->subDays(5)->toDateString()]))->viewData('metrics')['series']);
     }
-    public function test_price_preview_is_limited_to_five_stable_daily_results_without_pagination_bypass(): void {
-        $store=$this->store();$other=$this->store('competitor.example');
+    public function test_limited_preview_is_stable_during_a_visit_without_filter_or_pagination_bypass(): void {
+        $store=$this->store();$store->update(['commercial_agreement_active'=>false,'portal_limited'=>true]);$other=$this->store('competitor.example');
         for($i=0;$i<14;$i++){$own=$this->offer($store,'Preview '.$i,10000);$this->offer($other,'Competitor '.$i,9000,$own->album);}
         $this->actingAs($this->account($store),'store');
-        $first=$this->get(route('portal.prices'))->assertOk()->assertSee('Muestra gratuita:')->assertSee('Programa de Tiendas Asociadas SoloDiscos')->assertSee(route('portal.integration'));
-        $products=$first->viewData('products');$this->assertCount(5,$products);$this->assertSame(14,$products->total());
+        $first=$this->get(route('portal.prices'))->assertOk()->assertSee('Muestra por visita:')->assertSee('Programa de Tiendas Asociadas')->assertDontSee(route('portal.integration'));
+        $products=$first->viewData('products');$this->assertCount(5,$products);$this->assertSame(5,$products->total());
         $ids=$products->pluck('album_id')->all();
         $again=$this->get(route('portal.prices',['page'=>2]))->assertOk()->viewData('products');
         $this->assertSame($ids,$again->pluck('album_id')->all());

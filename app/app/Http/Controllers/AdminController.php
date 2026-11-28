@@ -44,7 +44,7 @@ class AdminController extends Controller {
     }
     public function form(?Store $store=null) {
         $store??=new Store(['interval_hours'=>48,'active'=>true,'currency'=>'CLP','default_condition'=>'unknown']);
-        return view('store-form',['store'=>$store,'partnerAccess'=>$store->exists?app(\App\Services\StorePartnerAccess::class)->status($store):null]);
+        return view('store-form',['store'=>$store,'partnerAccess'=>$store->exists?app(\App\Services\StorePartnerAccess::class)->status($store):null,'signatures'=>$store->exists?\App\Models\PartnerAgreementSignature::where('store_id',$store->id)->latest('id')->get():collect()]);
     }
     public function save(Request $r,StoreClient $client,?Store $store=null) {
         $url=rtrim(trim((string)$r->input('url')),'/');
@@ -62,7 +62,8 @@ class AdminController extends Controller {
             'new_condition_categories'=>'nullable|string|max:5000','used_condition_categories'=>'nullable|string|max:5000',
             'category_condition_fallback'=>['sometimes','required',Rule::in(['unknown','new','used'])],
             'interval_hours'=>'required|integer|min:6|max:168','active'=>'sometimes|boolean','logo_url'=>'nullable|url:http,https|max:2000','commercial_agreement_active'=>'sometimes|boolean',
-            'commercial_agreement_reference'=>'nullable|string|max:255','commercial_agreement_signed_at'=>'nullable|date_format:Y-m-d|before_or_equal:today'],
+            'commercial_agreement_reference'=>'nullable|string|max:255','commercial_agreement_signed_at'=>'nullable|date_format:Y-m-d|before_or_equal:today',
+            'portal_limited'=>'sometimes|boolean','catalog_visibility_percent'=>'sometimes|required|integer|between:0,100'],
             ['url.unique'=>'Esta tienda ya está registrada. Usa el registro existente para actualizar su catálogo.']);
         if($data['default_condition']==='category'){
             $categories=app(\App\Services\CategoryConditions::class);
@@ -76,6 +77,10 @@ class AdminController extends Controller {
             throw ValidationException::withMessages(['url'=>'Para cambiar el dominio o la plataforma de una tienda con productos, pausa esta fuente y agrega una tienda nueva.']);
         }
         $data['url']=rtrim($data['url'],'/'); $data['active']=$r->boolean('active');
+        if($r->has('portal_limited')){
+            $data['portal_limited']=$r->boolean('portal_limited');
+            if($data['portal_limited'])$r->validate(['catalog_visibility_percent'=>'required|integer|between:0,100']);
+        }
         if($r->has('commercial_agreement_active')){
             $data['commercial_agreement_active']=$r->boolean('commercial_agreement_active');
             if($data['commercial_agreement_active']){

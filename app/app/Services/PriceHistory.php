@@ -16,7 +16,7 @@ class PriceHistory {
     public function record(Offer $offer): void {
         DB::transaction(fn()=>$this->recordCurrent($offer));
     }
-    public static function invalidate(): void {Cache::forever('store-rankings:revision',bin2hex(random_bytes(12)));}
+    public static function invalidate(): void {Cache::forever('store-rankings:revision',bin2hex(random_bytes(12)));Cache::forget('seo:discovery:artists:v2');Cache::forget('seo:sitemap:count');}
     private function recordCurrent(Offer $offer): void {
         $at=$offer->checked_at??now();$stamp=$at->format('Y-m-d H:i:s');$identity=self::identity($offer);$available=$this->available($offer);
         $state=DB::table('offer_price_tracking')->where('offer_id',$offer->id)->lockForUpdate()->first();

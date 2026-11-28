@@ -43,7 +43,7 @@ Route::prefix('tiendas')->name('portal.')->group(function(){
         Route::get('/verificar/{id}/{hash}',[$auth,'verify'])->middleware(['signed','throttle:portal-verify'])->name('verify');
     });
     Route::post('/salir',[$auth,'logout'])->middleware('throttle:portal-logout')->name('logout');
-    Route::middleware(\App\Http\Middleware\StorePortalAccess::class)->group(function()use($portal){
+    Route::middleware([\App\Http\Middleware\StorePortalAccess::class,\App\Http\Middleware\StorePortalFeature::class])->group(function()use($portal){
         Route::get('/',[$portal,'dashboard'])->name('dashboard');
         Route::get('/integracion',[\App\Http\Controllers\StoreIntegrationController::class,'index'])->name('integration');
         Route::post('/integracion/clave',[\App\Http\Controllers\StoreIntegrationController::class,'rotate'])->middleware('throttle:portal-integration-key')->name('integration.rotate');
@@ -54,6 +54,9 @@ Route::prefix('tiendas')->name('portal.')->group(function(){
         Route::get('/estadisticas/discos/{album}/{format}',\App\Http\Controllers\EngagementDetailController::class)->whereNumber('album')->where('format','cd|vinyl')->name('statistics.disc');
         Route::get('/precios',[$portal,'prices'])->name('prices');
         Route::get('/plan',[\App\Http\Controllers\PartnerPlanController::class,'show'])->name('plan');
+        Route::post('/plan/firmar',[\App\Http\Controllers\PartnerPlanController::class,'sign'])->middleware('throttle:portal-plan-sign')->name('plan.sign');
+        Route::get('/plan/comprobantes/{signature}',[\App\Http\Controllers\PartnerPlanController::class,'receipt'])->whereNumber('signature')->name('plan.receipt');
+        Route::get('/plan/plugin',[\App\Http\Controllers\StoreIntegrationController::class,'download'])->name('plan.plugin');
         Route::post('/plan/solicitar',[\App\Http\Controllers\PartnerPlanController::class,'request'])->middleware('throttle:portal-plan-request')->name('plan.request');
         Route::post('/plan/terminar',[\App\Http\Controllers\PartnerPlanController::class,'terminate'])->name('plan.terminate');
         Route::get('/solicitudes',[$portal,'corrections'])->name('corrections');
@@ -62,6 +65,7 @@ Route::prefix('tiendas')->name('portal.')->group(function(){
     });
 });
 Route::middleware('auth:web')->prefix('admin')->group(function() {
+    Route::get('/tiendas/{store}/acuerdos/{signature}',[\App\Http\Controllers\PartnerPlanController::class,'adminReceipt'])->whereNumber('signature')->name('admin.partner.receipt');
     Route::get('/ventas-integradas',[\App\Http\Controllers\StoreIntegrationController::class,'admin'])->name('admin.integration.sales');
     Route::get('/correo', [\App\Http\Controllers\PortalAdminController::class,'smtp'])->name('admin.smtp');
     Route::put('/correo', [\App\Http\Controllers\PortalAdminController::class,'saveSmtp'])->middleware('throttle:10,1')->name('admin.smtp.save');

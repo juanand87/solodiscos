@@ -35,6 +35,7 @@ return [
             'sections' => [
                 ['title' => 'Qué incluye el catálogo', 'paragraphs' => [
                     'Mostramos publicaciones de las tiendas incorporadas al comparador. La cobertura no representa necesariamente a todas las tiendas ni a todos los discos del mercado. La incorporación de una tienda no certifica su calidad de servicio ni implica una alianza comercial.',
+                    'La cobertura de una tienda puede estar sujeta a una cuota de publicaciones configurada por SoloDiscos. Las tiendas limitadas conocen ese porcentaje en su portal y recuperan la publicación de todos sus productos aptos al incorporarse al Programa de Tiendas Asociadas. Esta cuota puede reducir las alternativas visibles; no altera los precios ni agrega puntos al ranking.',
                     'La identificación de artista, álbum, formato y condición utiliza reglas automáticas y puede recibir correcciones manuales. La comparación de portadas ayuda a proponer agrupaciones; una portada parecida no prueba que dos ediciones sean idénticas.',
                 ]],
                 ['title' => 'Cómo calculamos el Top 10', 'items' => [
@@ -77,6 +78,7 @@ return [
                     'Cuando visitas una tienda externa, esa tienda aplica su propia política de privacidad y sus cookies. SoloDiscos no recibe por ese hecho los datos de tu pedido, tu tarjeta ni una confirmación de compra.',
                 ]],
                 ['title' => 'Integración voluntaria de tiendas asociadas', 'paragraphs' => [
+                    'Para registrar la adhesión al programa conservamos la razón social y RUT declarados de la tienda, el nombre y RUT declarados de su representante, la cuenta con correo verificado, la fecha y una copia de la versión aceptada con sus huellas de integridad. La contraseña solo se usa para confirmar la firma y no se incorpora al comprobante. Estos documentos privados están disponibles para la tienda y la administración; no se publican con el catálogo. La firma simple del portal no acredita verificación con ClaveÚnica ni intervención notarial.',
                     'El plugin 1.2.0 para WooCommerce permite medir pedidos atribuidos al origen exacto SoloDiscos según los metadatos nativos de la tienda. Envía identificador técnico, estado, fechas, moneda, importes, devoluciones y cantidades de esos pedidos; no nombres, correos, domicilios, tarjetas o contraseñas de compradores. No exporta pedidos de otras fuentes. La tienda puede revisar el código incluido en el paquete y revocar la conexión.',
                     'Los datos privados de pedidos no se publican ni se comparten con otras tiendas. Se utilizan para medición, revisión de atribución y conciliación del programa. La integración es separada de la consulta de catálogos públicos. Las instalaciones anteriores deben actualizarse: las versiones antiguas podían enviar resúmenes de pedidos sin atribución. Los registros anteriores no se borran automáticamente; su conservación y eliminación deben revisarse con la tienda y las obligaciones aplicables.',
                 ]],

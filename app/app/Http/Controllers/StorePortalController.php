@@ -2,7 +2,7 @@
 namespace App\Http\Controllers;
 use App\Models\{Offer,StoreCorrection};
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\{Auth,Cache,DB};
+use Illuminate\Support\Facades\{Auth,DB};
 use Illuminate\Validation\Rule;
 
 class StorePortalController extends Controller {
@@ -19,7 +19,7 @@ class StorePortalController extends Controller {
     public function catalog(Request $r){
         $filters=$r->validate(['q'=>'nullable|string|max:150','format'=>['nullable',Rule::in(['cd','vinyl','unknown'])],
             'condition'=>['nullable',Rule::in(['new','used','unknown'])],'state'=>['nullable',Rule::in(['published','out_of_stock','pending','excluded','unpublished'])]]);
-        $store=$this->store();$query=Offer::with('album')->where('store_id',$store->id);
+        $store=$this->store();$query=Offer::with('album','store')->where('store_id',$store->id);
         if(!empty($filters['q'])){$term='%'.addcslashes($filters['q'],'%_\\').'%';$query->where(fn($q)=>$q->where('title','like',$term)->orWhereHas('album',fn($a)=>$a->where('artist','like',$term)->orWhere('title','like',$term)));}
         foreach(['format','condition'] as $field)if(!empty($filters[$field]))$query->where($field,$filters[$field]);
         switch($filters['state']??''){
@@ -29,7 +29,10 @@ class StorePortalController extends Controller {
             case 'excluded':$query->whereNotNull('excluded_reason');break;
             case 'unpublished':$query->whereNotIn('id',Offer::available()->where('store_id',$store->id)->select('id'));break;
         }
-        return view('portal.catalog',compact('store','filters')+['offers'=>$query->orderBy('title')->orderBy('id')->paginate(25)->withQueryString()]);
+        $offers=$query->orderBy('title')->orderBy('id')->paginate(25)->withQueryString();
+        $visible=Offer::available()->whereIn('id',$offers->pluck('id'))->pluck('id')->flip();
+        foreach($offers as $offer)$offer->visibleInCatalog=$visible->has($offer->id);
+        return view('portal.catalog',compact('store','filters','offers'));
     }
     public function statistics(Request $r){
         $r->merge(['from'=>$r->input('from')?:now()->subDays(29)->toDateString(),'to'=>$r->input('to')?:now()->toDateString()]);
@@ -38,6 +41,7 @@ class StorePortalController extends Controller {
         return view('portal.statistics',compact('store','filters')+['metrics'=>app(\App\Services\EngagementReports::class)->report($filters)]);
     }
     public function corrections(){
+        if($this->store()->isLimited())return view('portal.requests-locked',['store'=>$this->store()]);
         $store=$this->store();return view('portal.corrections',compact('store')+['corrections'=>StoreCorrection::with('offer')->where('store_id',$store->id)->latest()->paginate(20)]);
     }
     public function prices(Request $r){
@@ -45,25 +49,31 @@ class StorePortalController extends Controller {
         $store=$this->store();
         $eligible=DB::table('offers as o')->join('stores as s','s.id','=','o.store_id')->where('s.active',true)->whereNull('o.excluded_reason')->whereNull('o.missing_since')
             ->whereNotNull('o.album_id')->where('o.availability','in_stock')->where('o.currency','CLP')->where('o.price','>',0)->whereIn('o.format',['cd','vinyl'])->whereIn('o.condition',['new','used'])->where('o.checked_at','>=',now()->subHours(72));
-        foreach(['format','condition'] as $field)if(!empty($filters[$field]))$eligible->where('o.'.$field,$filters[$field]);
         $own=(clone $eligible)->where('o.store_id',$store->id)->select('o.album_id','o.format','o.condition')->selectRaw('MIN(o.price) as price')->groupBy('o.album_id','o.format','o.condition');
         $others=(clone $eligible)->where('o.store_id','!=',$store->id)->select('o.album_id','o.format','o.condition')->selectRaw('MIN(o.price) as other_price, COUNT(DISTINCT o.store_id) as other_stores')->groupBy('o.album_id','o.format','o.condition');
         $query=DB::query()->fromSub($own,'own')->joinSub($others,'other',fn($j)=>$j->on('own.album_id','=','other.album_id')->on('own.format','=','other.format')->on('own.condition','=','other.condition'))
             ->join('albums as a','a.id','=','own.album_id')->select('own.*','other.other_price','other.other_stores','a.artist','a.title');
-        if(($filters['mode']??'opportunities')==='best')$query->whereColumn('own.price','<=','other.other_price');else $query->whereColumn('own.price','>','other.other_price');
         $partnerAccess=app(\App\Services\StorePartnerAccess::class)->status($store);
+        if(!$partnerAccess['full_access']){
+            $sessionKey='portal-opportunities.'.$store->id;
+            $sample=$r->session()->get($sessionKey);
+            if(!$sample || !$r->hasAny(['format','condition','mode','page','visit'])){
+                $sample=['visit'=>bin2hex(random_bytes(16)),'groups'=>(clone $query)->inRandomOrder()->limit(5)->get()->map(fn($p)=>['album_id'=>$p->album_id,'format'=>$p->format,'condition'=>$p->condition])->all()];
+                $r->session()->put($sessionKey,$sample);
+            }
+            $visit=$sample['visit'];
+            $query->where(function($q)use($sample){
+                if(!$sample['groups']){$q->whereRaw('1=0');return;}
+                foreach($sample['groups'] as $group)$q->orWhere(fn($row)=>$row->where('own.album_id',$group['album_id'])->where('own.format',$group['format'])->where('own.condition',$group['condition']));
+            });
+        }
+        foreach(['format','condition'] as $field)if(!empty($filters[$field]))$query->where('own.'.$field,$filters[$field]);
+        if(($filters['mode']??'opportunities')==='best')$query->whereColumn('own.price','<=','other.other_price');else $query->whereColumn('own.price','>','other.other_price');
         if($partnerAccess['full_access']){
             $products=(clone $query)->orderBy('a.artist')->orderBy('a.title')->orderBy('own.album_id')->orderBy('own.format')->orderBy('own.condition')->paginate(25)->withQueryString();
         }else{
-            $total=(clone $query)->count();
-            $sampleFilters=['format'=>$filters['format']??'','condition'=>$filters['condition']??'','mode'=>($filters['mode']??'opportunities')==='best'?'best':'opportunities'];
-            $sampleKey='portal-price-preview:'.$store->id.':'.now()->toDateString().':'.hash('sha256',json_encode($sampleFilters));
-            $sample=Cache::remember($sampleKey,now()->endOfDay(),fn()=>(clone $query)->inRandomOrder()->limit(5)->get()->map(fn($p)=>['album_id'=>$p->album_id,'format'=>$p->format,'condition'=>$p->condition])->all());
-            $query->where(function($q)use($sample){
-                if(!$sample){$q->whereRaw('1=0');return;}
-                foreach($sample as $group)$q->orWhere(fn($row)=>$row->where('own.album_id',$group['album_id'])->where('own.format',$group['format'])->where('own.condition',$group['condition']));
-            });
-            $products=new \Illuminate\Pagination\LengthAwarePaginator($query->orderBy('a.artist')->orderBy('a.title')->orderBy('own.album_id')->orderBy('own.format')->orderBy('own.condition')->limit(5)->get(),$total,5,1);
+            $rows=$query->orderBy('a.artist')->orderBy('a.title')->orderBy('own.album_id')->orderBy('own.format')->orderBy('own.condition')->limit(5)->get();
+            $products=new \Illuminate\Pagination\LengthAwarePaginator($rows,$rows->count(),5,1);
         }
         $groups=[];
         if($products->isNotEmpty()){
@@ -81,7 +91,7 @@ class StorePortalController extends Controller {
             unset($group[$store->id]);
             $product->competitors=array_slice(array_values($group),0,3);
         }
-        return view('portal.prices',compact('store','filters','products','partnerAccess'));
+        return view('portal.prices',compact('store','filters','products','partnerAccess')+['visit'=>$visit??null]);
     }
     public function correctionForm(int $offer){
         $store=$this->store();$offer=Offer::where('store_id',$store->id)->findOrFail($offer);

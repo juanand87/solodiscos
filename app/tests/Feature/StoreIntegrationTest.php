@@ -7,7 +7,7 @@ use App\Models\{Store,StoreAccount,User};
 class StoreIntegrationTest extends TestCase {
     use RefreshDatabase;
     private function account(string $domain='shop.example'): StoreAccount {
-        $store=Store::create(['name'=>$domain,'url'=>'https://'.$domain,'platform'=>'woocommerce','active'=>true,'currency'=>'CLP']);
+        $store=Store::create(['name'=>$domain,'url'=>'https://'.$domain,'platform'=>'woocommerce','active'=>true,'currency'=>'CLP','commercial_agreement_active'=>true]);
         $account=new StoreAccount(['name'=>'Manager','email'=>'manager@'.$domain,'password'=>'ExamplePassword123']);
         $account->store_id=$store->id;$account->email_verified_at=now();$account->save();return $account;
     }

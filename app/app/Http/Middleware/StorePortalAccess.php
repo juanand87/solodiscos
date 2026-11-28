@@ -9,6 +9,7 @@ class StorePortalAccess {
     public function handle(Request $request,Closure $next,string $verified='yes'){
         $account=Auth::guard('store')->user();
         if(!$account)return redirect()->route('portal.login');
+        $account->load('store');
         abort_unless($account->store && app(StoreDomain::class)->matches($account->store,$account->email),403,'La tienda está desactivada o su dominio cambió. Consulta al administrador.');
         if($verified==='yes' && !$account->hasVerifiedEmail())return redirect()->route('portal.verification');
         $response=$next($request);$response->headers->set('Cache-Control','no-store, private');return $response;

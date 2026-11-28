@@ -1,4 +1,4 @@
-<link rel="stylesheet" href="{{ asset('record-loader.css') }}?v=1">
+<link rel="stylesheet" href="{{ asset('record-loader.css') }}?v=2">
 <script src="{{ asset('record-loader.js') }}?v=1" defer></script>
 <div class="record-loader" id="record-loader" role="status" aria-live="polite" aria-hidden="true" hidden>
     <div class="record-loader-card">

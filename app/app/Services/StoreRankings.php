@@ -21,7 +21,7 @@ class StoreRankings {
             ->where('o.checked_at','>=',now()->subHours(PriceHistory::MAX_GAP_HOURS))->where('o.currency',$filters['currency']??'CLP');
         if(!empty($filters['format']))$query->where('o.format',$filters['format']);
         if(!empty($filters['condition']))$query->where('o.condition',$filters['condition']);
-        return $query;
+        return app(CatalogVisibility::class)->apply($query,'o');
     }
     public function comparisonSample(int $store,array $filters,int $page=1,int $perPage=12): \Illuminate\Pagination\LengthAwarePaginator {
         $query=$this->eligibleQuery($filters);

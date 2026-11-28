@@ -9,6 +9,6 @@ class StorePartnerAccess {
         $connected=$store->active && $integration && $integration->token_hash && $integration->connected_token_hash && $integration->last_connected_at
             && hash_equals($integration->token_hash,$integration->connected_token_hash) && $integration->domain===app(StoreDomain::class)->host($store);
         return ['agreement_active'=>(bool)$store->commercial_agreement_active,'plugin_connected'=>(bool)$connected,
-            'full_access'=>(bool)$store->commercial_agreement_active && (bool)$connected,'last_connected_at'=>$integration?->last_connected_at];
+            'state'=>$store->portalState(),'full_access'=>!$store->isLimited(),'last_connected_at'=>$integration?->last_connected_at];
     }
 }
