@@ -54,9 +54,11 @@ test('submitting continues only after a successful save, retaining tracked produ
     const invalid=visitor({saveOk:false});await invalid.click();await invalid.send();assert.equal(invalid.navigations.length,0);assert.equal(invalid.dialog.open,true);
     invalid.decline.events.click();assert.equal(invalid.navigations.length,1);
 });
-test('sharing waits until returning from the store on a phone',async()=>{
-    const v=visitor({mobile:true});await v.click();v.decline.events.click();assert.equal(v.dialog.open,false);assert.equal(v.elements['[data-feedback-share]'].hidden,true);
-    v.windowEvents.pageshow();assert.equal(v.dialog.open,true);assert.equal(v.elements['[data-feedback-share]'].hidden,false);assert.equal(v.session.size,0);
+test('finishing or rejecting feedback on a phone never schedules an automatic share dialog',async()=>{
+    for(const submit of [true,false]){
+        const v=visitor({mobile:true});await v.click();if(submit)await v.send();else v.decline.events.click();
+        assert.equal(v.dialog.open,false);assert.equal(v.navigations.length,1);assert.equal(v.session.size,0);assert.equal(v.windowEvents.pageshow,undefined);
+    }
 });
 test('staff and unavailable invitation service never block visiting the seller',async()=>{
     for(const options of [{eligible:false},{unavailable:true}]){const v=visitor(options);await v.click();assert.equal(v.dialog.shows,0);assert.equal(v.navigations.length,1);}

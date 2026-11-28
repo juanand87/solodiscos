@@ -11,9 +11,9 @@ class CommunityFeedbackTest extends TestCase {
         $store=Store::create(['name'=>'Shop','url'=>'https://shop.example','platform'=>'shopify','currency'=>'CLP','active'=>true]);
         $album=Album::create(['match_key'=>hash('sha256','feedback-disc'),'artist'=>'Soda Stereo','title'=>'Canción Animal']);
         Offer::create(['store_id'=>$store->id,'album_id'=>$album->id,'external_id'=>'feedback-disc','title'=>'Soda Stereo - Canción Animal','format'=>'vinyl','condition'=>'new','price'=>25500,'currency'=>'CLP','availability'=>'in_stock','checked_at'=>now(),'url'=>'https://shop.example/disc']);
-        $this->get(\App\Services\AlbumUrl::route([$album,'vinyl']))->assertOk()->assertSee('id="feedback-dialog"',false)->assertSee('Enviar y ver producto')->assertSee('No opinar y ver producto')->assertSee('data-share-instagram',false)->assertSee('https://wa.me/?text=',false)->assertSee('https://www.facebook.com/sharer/sharer.php?u=',false)->assertSee('Seguir buscando discos');
+        $this->get(\App\Services\AlbumUrl::route([$album,'vinyl']))->assertOk()->assertSee('id="feedback-dialog"',false)->assertSee('Enviar y ver producto')->assertSee('No opinar y ver producto')->assertSee('data-share-instagram',false)->assertSee('https://wa.me/?text=',false)->assertSee('https://www.facebook.com/sharer/sharer.php?u=',false)->assertSee('data-mobile-share',false)->assertDontSee('data-feedback-share',false);
         $this->get('/')->assertOk()->assertSee('id="feedback-dialog"',false)->assertSee(route('feedback.index'));
-        $this->get('/login')->assertOk()->assertDontSee('id="feedback-dialog"',false);
+        $this->get('/login')->assertOk()->assertDontSee('id="feedback-dialog"',false)->assertDontSee('data-mobile-share',false);
     }
     public function test_opinion_does_not_subscribe_without_explicit_opt_in():void{
         $this->postJson(route('feedback.submit'),$this->opinion(['email'=>'private@example.com']))->assertOk()->assertCookie('sd_feedback_done');
