@@ -85,6 +85,11 @@
     };
     const advancedPosition = rememberPosition(advanced);
     const stripPosition = rememberPosition(storeStrip);
+    const alternatives = document.querySelector('.album-alternatives');
+    const albumHeading = alternatives && document.querySelector('.publication-heading');
+    const purchaseNotice = alternatives && document.querySelector('.purchase-notice');
+    const artistLinks = alternatives && document.querySelector('.album-discovery-links');
+    const albumPositions = [albumHeading, purchaseNotice, artistLinks].map(rememberPosition);
     function arrangeMobileNavigation() {
         if (advanced && advancedSlot) {
             if (mobileNavigation.matches) advancedSlot.append(advanced);
@@ -94,6 +99,17 @@
         if (storeStrip) {
             if (mobileNavigation.matches) document.querySelector('main').append(storeStrip);
             else stripPosition.after(storeStrip);
+        }
+        if (alternatives && albumHeading) {
+            if (mobileNavigation.matches) {
+                alternatives.querySelector('.section-heading').after(albumHeading);
+                if (purchaseNotice) alternatives.after(purchaseNotice);
+                if (artistLinks) (purchaseNotice || alternatives).after(artistLinks);
+            } else {
+                [albumHeading, purchaseNotice, artistLinks].forEach((element, index) => {
+                    if (element) albumPositions[index].after(element);
+                });
+            }
         }
     }
     advanced?.addEventListener('toggle', () => {
