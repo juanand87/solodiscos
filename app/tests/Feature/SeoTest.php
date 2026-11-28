@@ -13,6 +13,20 @@ class SeoTest extends TestCase {
         return Offer::create(['store_id'=>$store->id,'album_id'=>$album->id,'external_id'=>uniqid(),'title'=>'Disc','format'=>$format,'condition'=>'new','currency'=>'CLP','price'=>12000,'availability'=>'in_stock','checked_at'=>now(),'url'=>'https://shop.example/disc','image'=>'https://shop.example/cover.jpg']);
     }
     private function xpath($response): \DOMXPath {$dom=new \DOMDocument();@$dom->loadHTML('<?xml encoding="UTF-8">'.$response->getContent());return new \DOMXPath($dom);}
+    public function test_home_declares_real_bitmap_favicons_and_an_organization_logo(): void {
+        config(['app.url'=>'https://www.solodiscos.cl']);
+        $xp=$this->xpath($this->get('/')->assertOk());
+        $this->assertSame(1,$xp->query('//link[@rel="icon" and @type="image/png" and @sizes="96x96"]')->length);
+        $this->assertStringEndsWith('/favicon.png',$xp->evaluate('string(//link[@rel="icon" and @type="image/png"]/@href)'));
+        $this->assertSame(1,$xp->query('//link[@rel="icon" and @type="image/x-icon"]')->length);
+        $this->assertSame(1,$xp->query('//link[@rel="apple-touch-icon" and @sizes="180x180"]')->length);
+        foreach(['favicon.png'=>96,'apple-touch-icon.png'=>180,'images/solodiscos-logo.png'=>512] as $file=>$size){
+            $dimensions=getimagesize(public_path($file));$this->assertSame($size,$dimensions[0]);$this->assertSame($size,$dimensions[1]);$this->assertSame('image/png',$dimensions['mime']);
+        }
+        $ico=file_get_contents(public_path('favicon.ico'));$this->assertSame("\x00\x00\x01\x00",substr($ico,0,4));$this->assertGreaterThan(1000,strlen($ico));
+        $graph=json_decode($xp->evaluate('string(//script[@type="application/ld+json"])'),true,512,JSON_THROW_ON_ERROR);
+        $organization=collect($graph['@graph'])->firstWhere('@type','Organization');$this->assertSame('https://www.solodiscos.cl/images/solodiscos-logo.png',$organization['logo']['url']);
+    }
     public function test_unique_metadata_canonicals_and_safe_structured_data_for_public_album(): void {
         config(['app.url'=>'https://www.solodiscos.cl']);$offer=$this->offer();
         $response=$this->get(\App\Services\AlbumUrl::route([$offer->album_id,'cd']).'?return_to=%2F%3Fpage%3D2&utm_source=test')->assertOk();$xp=$this->xpath($response);
@@ -23,7 +37,9 @@ class SeoTest extends TestCase {
         $graph=json_decode($xp->evaluate('string(//script[@type="application/ld+json"])'),true,512,JSON_THROW_ON_ERROR);
         $this->assertSame('MusicAlbum',$graph['@graph'][0]['@type']);$this->assertSame($offer->album->title,$graph['@graph'][0]['name']);
         $this->assertStringNotContainsString('aggregateRating',json_encode($graph));$this->assertStringNotContainsString('AggregateOffer',json_encode($graph));
-        $this->assertSame(0,$xp->query('//script[not(@src) and not(@type)]')->length);
+        // The intentional Tag Manager bootstrap is the only permitted inline script.
+        $inline=$xp->query('//script[not(@src) and not(@type)]');$this->assertSame(1,$inline->length);
+        $this->assertStringContainsString('https://www.googletagmanager.com/gtm.js',$inline->item(0)->textContent);
         $offer->album->update(['title'=>str_repeat('Álbum de nombre largo ',10)]);
         $long=$this->xpath($this->get(\App\Services\AlbumUrl::route([$offer->album_id,'cd']))->assertOk());
         $this->assertLessThanOrEqual(73,mb_strlen($long->evaluate('string(//title)')));

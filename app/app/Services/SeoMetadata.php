@@ -78,7 +78,7 @@ class SeoMetadata {
         }
         $public=$r->routeIs('catalog','album','discounts','rankings','contact','contact.send','policies.show','discounts.history','rankings.*','artists.*','public-stores.*');
         if($index){
-            $graph[]=['@type'=>'Organization','@id'=>self::url().'#organization','name'=>'SoloDiscos','url'=>self::url()];
+            $graph[]=['@type'=>'Organization','@id'=>self::url().'#organization','name'=>'SoloDiscos','url'=>self::url(),'logo'=>['@type'=>'ImageObject','url'=>self::url('/images/solodiscos-logo.png'),'width'=>512,'height'=>512]];
             $graph[]=['@type'=>'WebSite','@id'=>self::url().'#website','name'=>'SoloDiscos','url'=>self::url(),'inLanguage'=>'es-CL','publisher'=>['@id'=>self::url().'#organization']];
         }
         return ['title'=>$title,'description'=>Str::limit(preg_replace('/\s+/u',' ',strip_tags($description)),165,'…'),'canonical'=>$canonical,'robots'=>$index?'index, follow, max-image-preview:large':($public?'noindex, follow':'noindex, nofollow'),'image'=>$image,'graph'=>$graph];
