@@ -6,7 +6,8 @@ class CoverImages {
     public function __construct(private StoreClient $client,private PerceptualHash $hash) {}
     public function cached(string $url): ?CoverFingerprint {
         return CoverFingerprint::where('url_hash',hash('sha256',$url))->where('algorithm',PerceptualHash::VERSION)
-            ->where('checked_at','>=',now()->subDays(7))->first();
+            ->where(fn($q)=>$q->where(fn($ready)=>$ready->where('status','ready')->where('checked_at','>=',now()->subDays(7)))
+                ->orWhere(fn($failed)=>$failed->where('status','failed')->where('checked_at','>=',now()->subHour())))->first();
     }
     public function fetch(string $url): CoverFingerprint {
         if ($cached=$this->cached($url)) return $cached;

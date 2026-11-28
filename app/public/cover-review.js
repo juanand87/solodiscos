@@ -22,7 +22,7 @@
       if(scan){
         const active=['queued','running'].includes(scan.status);
         box.replaceChildren();
-        const title=document.createElement('strong');title.textContent='Última comparación: '+({queued:'En cola',running:'En ejecución',success:'Completada',failed:'Interrumpida'}[scan.status]||scan.status);
+        const title=document.createElement('strong');title.textContent='Última comparación ('+(scan.artist||'Todo el catálogo')+'): '+({queued:'En cola',running:'En ejecución',success:'Completada',failed:'Interrumpida'}[scan.status]||scan.status);
         const counts=document.createElement('p');counts.textContent=`${scan.processed} / ${scan.total_images} imágenes revisadas · ${Number(scan.compared_pairs)+Number(scan.skipped_pairs)} / ${scan.total_pairs} pares resueltos · ${scan.batch_count} lotes completados · ${scan.suggestions} propuestas nuevas · ${scan.errors} imágenes no utilizables.`;
         const message=document.createElement('small');message.textContent=scan.message||'';box.append(title,counts,message);
         if((running&&!active)||pending>document.querySelectorAll('.cover-match').length)document.getElementById('cover-refresh').hidden=false;

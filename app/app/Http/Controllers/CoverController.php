@@ -19,7 +19,7 @@ class CoverController extends Controller {
     public function scan(Request $r,CoverScanDispatcher $dispatcher) {
         $data=$r->validate(['artist'=>'nullable|string|max:100','limit'=>'required|integer|min:1|max:500']);
         $created=$dispatcher->start($data['artist']??null,(int)$data['limit']);
-        return redirect()->route('covers.index',['artist'=>$data['artist']??null])->with('status',$created?'Recorrido en cola. Los lotes continuarán automáticamente hasta terminar, sin IA.':'Ya hay una comparación pendiente o en curso.');
+        return redirect()->route('covers.index',['artist'=>$data['artist']??null])->with('status',$created?'Recorrido en cola. Los lotes continuarán automáticamente hasta terminar, sin IA.':'Ya hay una comparación de ese alcance pendiente o en curso.');
     }
     public function progress() {
         return response()->json(['scan'=>CoverScan::latest('id')->first(),'pending'=>CoverMatch::where('status','pending')->count()])->header('Cache-Control','no-store, private');

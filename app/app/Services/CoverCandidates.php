@@ -6,8 +6,21 @@ use Illuminate\Support\Str;
 class CoverCandidates {
     public const MIN_TITLE_SIMILARITY=0.30;
     public function __construct(private ProductNormalizer $normalizer,private PerceptualHash $hash) {}
-    public function artistKey(string $artist): string { return $this->normalizer->key($artist,'__artist__'); }
-    public function titleKey(string $title): string { return Str::slug($this->normalizer->albumTitle($title)); }
+    public function artistKey(string $artist): string {
+        $artist=trim(preg_replace('/\p{Cf}/u','',html_entity_decode($artist,ENT_QUOTES|ENT_HTML5,'UTF-8')));
+        // Some stores prepend the physical format to the artist; this is only a review-candidate alias.
+        $artist=preg_replace('/^(?:\[(?:vinilos?|vinyl|cd|lp)\]|(?:vinilos?|vinyl|cd|lp))\s*[:–-]?\s+(?=\S)/iu','',$artist);
+        return $this->normalizer->key($artist,'__artist__');
+    }
+    public function titleKey(string $title): string {
+        $title=$this->normalizer->albumTitle($title);
+        // Strip explicit edition metadata, never bare numeric album titles or volume numbers.
+        $title=preg_replace('/\s*\[(?:19|20)\d{2}\]\s*(?:ed\.|edici[oó]n\b|edition\b).*$/iu','',$title);
+        $title=preg_replace('/\s*[\[(]\s*(?:ed\.|edici[oó]n\b|edition\b|ltd\.?\s+edition\b|limited\s+edition\b)[^\])]*[\])]\s*/iu',' ',$title);
+        $title=preg_replace('/\s*\((?:clear|white|red|blue|black|green|yellow|pink|purple|orange|silver|gold|colou?red)\s+(?:wax|vinyl|vinilo)\)\s*/iu',' ',$title);
+        $title=str_replace('&',' and ',$title);
+        return Str::slug(trim(preg_replace('/\s+/u',' ',$title)));
+    }
     public function numericConflict(string $a,string $b): bool {
         preg_match_all('/\b\d+\b/',$this->titleKey($a),$left);preg_match_all('/\b\d+\b/',$this->titleKey($b),$right);
         return $left[0] && $right[0] && $left[0]!==$right[0];
