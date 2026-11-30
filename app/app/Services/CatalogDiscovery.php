@@ -31,8 +31,12 @@ class CatalogDiscovery {
     public function stores(bool $onlyAvailable=true){
         $query=Store::where('active',true)->select(['id','name','url','logo_url']);
         if($onlyAvailable)$query->whereHas('offers',fn($q)=>$q->available());
-        else $query->withExists(['offers as has_publications'=>fn($q)=>$q->available()]);
-        return $query->orderBy('name')->get();
+        $stores=$query->orderBy('name')->get();
+        if(!$onlyAvailable){
+            $counts=Offer::available()->whereIn('store_id',$stores->modelKeys())->select('store_id','format')->selectRaw('COUNT(DISTINCT album_id) as total')->groupBy('store_id','format')->get()->groupBy('store_id');
+            foreach($stores as $store){$formats=($counts->get($store->id)??collect())->pluck('total','format');$store->setAttribute('cd_count',(int)($formats['cd']??0));$store->setAttribute('vinyl_count',(int)($formats['vinyl']??0));$store->setAttribute('publication_count',$store->cd_count+$store->vinyl_count);$store->setAttribute('has_publications',$store->publication_count>0);}
+        }
+        return $stores;
     }
     public function related(Album $album,string $format){
         $profile=$this->artists()[$this->artistKey($album->artist)]??null;

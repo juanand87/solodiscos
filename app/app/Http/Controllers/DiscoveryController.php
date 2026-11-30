@@ -24,7 +24,13 @@ class DiscoveryController extends Controller {
         $medium=match($r->input('format')){'cd'=>'CD','vinyl'=>'vinilo',default=>'CD y vinilo'};
         return view('discovery.catalog',['artistProfile'=>$artist,'publications'=>$publications,'hubTitle'=>$artist['name'].' en '.$medium,'hubPath'=>$artist['path'],'hubType'=>'artist']);
     }
-    public function stores(Request $r,CatalogDiscovery $discovery){$this->filters($r);abort_if((int)$r->input('page',1)>1,404);return view('discovery.stores',['publicStores'=>$discovery->stores(false)]);}
+    public function stores(Request $r,CatalogDiscovery $discovery){
+        $r->validate(['page'=>'nullable|integer|min:1|max:100000','q'=>'nullable|string|max:150','sort'=>'nullable|in:name,products']);abort_if((int)$r->input('page',1)>1,404);
+        $stores=$discovery->stores(false);
+        if($r->filled('q'))$stores=$stores->filter(fn($s)=>mb_stripos($s->name,trim($r->input('q')))!==false)->values();
+        if($r->input('sort')==='products')$stores=$stores->sortByDesc('publication_count')->values();
+        return view('discovery.stores',['publicStores'=>$stores]);
+    }
     public function store(Request $r,Store $store,CatalogDiscovery $discovery,?string $slug=null){
         $this->filters($r);abort_unless($store->active,404);$path=$discovery->storePath($store);
         if($r->getPathInfo()!==$path)return redirect($path.($r->getQueryString()?'?'.$r->getQueryString():''),301);

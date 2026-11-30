@@ -30,7 +30,7 @@ class SeoMetadata {
                 $description=$isArtist?'Explora artistas con CDs y vinilos disponibles en tiendas de Chile. Encuentra sus álbumes y compara precios, condición y alternativas de compra.':'Descubre las tiendas de discos que reúne SoloDiscos. Consulta sus catálogos de CDs y vinilos y compara las alternativas de cada álbum.';
                 $index=!$r->filled('q')&&!$r->filled('format')&&!$r->filled('condition');
                 if($isArtist&&isset($data['artists'])&&$data['artists']->isEmpty())$index=false;
-                if(!$isArtist&&isset($data['publicStores'])&&$data['publicStores']->isEmpty())$index=false;
+                if(!$isArtist&&($r->filled('sort')||(isset($data['publicStores'])&&$data['publicStores']->isEmpty())))$index=false;
             }else{
                 $path=$data['hubPath'];$name=$isArtist?$data['artistProfile']['name']:$data['publicStore']->name;
                 $medium=match($r->query('format')){'cd'=>'CDs','vinyl'=>'vinilos',default=>'CDs y vinilos'};
