@@ -3,6 +3,7 @@
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\{AdminController,CatalogController,CoverController};
 Route::get('/',[CatalogController::class,'index'])->name('catalog');
+Route::get('/logos/tiendas/{filename}',\App\Http\Controllers\StoreLogoController::class)->where('filename','[a-f0-9]{32}\\.png')->name('stores.logo.asset');
 Route::get('/opiniones',[\App\Http\Controllers\FeedbackController::class,'index'])->name('feedback.index');
 Route::get('/opiniones/invitacion',[\App\Http\Controllers\FeedbackController::class,'invitation'])->middleware('throttle:60,1')->name('feedback.invitation');
 Route::post('/opiniones',[\App\Http\Controllers\FeedbackController::class,'submit'])->middleware('throttle:5,10')->name('feedback.submit');

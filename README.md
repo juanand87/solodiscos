@@ -525,3 +525,10 @@ Las páginas `/tiendas-de-discos/{id}/{slug}` utilizan `discovery/store.blade.ph
 Las tarjetas conservan el precio y portada de la tienda visitada y cuentan las otras tiendas con ofertas públicas del mismo álbum/formato, aplicando la condición seleccionada. Varias publicaciones de una misma tienda cuentan una vez. «Precio único» significa que solo se encontró una tienda disponible en el catálogo monitoreado; no afirma exclusividad nacional. Cada tarjeta abre la ficha comparativa y conserva filtros, orden y página en `return_to`. Las publicaciones ocultas por cuota, inactivas o agotadas no inflan los contadores públicos. Los órdenes alternativos se marcan `noindex, follow`; las URLs principales y filtros de formato mantienen su canónica según la política SEO existente.
 
 Se verificó localmente con Punto Musical en Chrome de escritorio y vista móvil de 400 px, incluidos filtro CD y ordenación ascendente. La comprobación utilizó datos locales (7.793 álbumes/formatos: 4.163 CD y 3.630 vinilos), no afirma que coincidan con la extracción más reciente de producción. No requiere migración.
+
+
+### Subir logos desde administración
+
+El formulario de creación/edición de tiendas admite «Subir logo desde el equipo» (PNG, JPG o WebP, hasta 2 MB y 3000 × 3000 píxeles). El archivo se aplica al guardar y tiene prioridad sobre la URL escrita. Sin archivo nuevo, se mantiene el comportamiento de la URL y del botón Extraer logo del sitio.
+
+Se decodifica y vuelve a generar como PNG de hasta 600 píxeles, manteniendo proporciones y transparencia y eliminando los metadatos y bytes originales. Se guarda con un nombre aleatorio en `storage/app/private/store-logos`; una ruta pública restringida a esos PNG los sirve con tipo fijo, `nosniff` y caché larga. La subida requiere administración autenticada. No requiere `storage:link`, migración ni cambios en `.env`. Los archivos subidos quedan fuera de Git y deben incluirse en los respaldos del almacenamiento. Los logos anteriores se conservan para no romper referencias ya publicadas.

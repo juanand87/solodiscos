@@ -1,6 +1,6 @@
 @extends('layout')
 @section('content')<a class="back" href="{{ route('admin') }}">Volver a tiendas</a><div class="heading"><div><span class="eyebrow">FUENTES DEL CATÁLOGO</span><h1>{{ $store->exists?'Editar tienda':'Una nueva conexión.' }}</h1><p>Configura el sitio y cómo quieres actualizar sus publicaciones.</p></div></div>
-<form class="panel form-grid" method="post" action="{{ $store->exists?route('stores.update',$store):route('stores.store') }}">@csrf @if($store->exists) @method('PUT') @endif
+<form class="panel form-grid" method="post" enctype="multipart/form-data" action="{{ $store->exists?route('stores.update',$store):route('stores.store') }}">@csrf @if($store->exists) @method('PUT') @endif
 <label>Nombre de la tienda<input name="name" required maxlength="150" placeholder="Nombre de la tienda" value="{{ old('name',$store->name) }}"></label>
 <label>Dirección del sitio<input name="url" type="url" required placeholder="https://www.tienda.cl" value="{{ old('url',$store->url) }}"><small>Usa el dominio final, sin la ruta de un producto.</small></label>
 <label>Plataforma<select name="platform" required><option value="">Selecciona una plataforma</option>@foreach(['shopify'=>'Shopify','woocommerce'=>'WooCommerce','bsale'=>'Bsale','cdmania'=>'CDManía · Next.js / NestJS'] as $value=>$label)<option value="{{ $value }}" @selected(old('platform',$store->platform)===$value)>{{ $label }}</option>@endforeach</select><small>CDManía usa un conector específico, compatible solo con cdmania.cl. Bsale: compatible con el catálogo público de Plaza Música; otras tiendas pueden requerir adaptación.</small></label>
@@ -36,6 +36,7 @@
 @if($store->commercial_agreement_activated_at)<small>Última activación del acuerdo: {{ $store->commercial_agreement_activated_at->format('d/m/Y H:i') }}.</small>@endif
 @endif
 </fieldset>
+<label class="full">Subir logo desde el equipo<input type="file" name="logo_file" accept="image/png,image/jpeg,image/webp"><small>PNG, JPG o WebP. Máximo 2 MB y 3000 × 3000 píxeles. Se conserva la transparencia y se optimiza hasta 600 píxeles. El archivo elegido se aplica al guardar y tiene prioridad sobre la URL del logo.</small>@error('logo_file')<span class="errors">{{ $message }}</span>@enderror</label>
 <label class="full">URL del logo (opcional)<input type="url" name="logo_url" value="{{ old('logo_url',$store->logo_url) }}" placeholder="https://tienda.cl/logo.png"><small>Se intenta extraer automáticamente al importar por primera vez. Puedes reemplazarlo aquí.</small></label>
 <div class="notice full">El conector usa el catálogo público. Algunas tiendas requieren adaptaciones. Los productos variables de WooCommerce se omiten con una observación para evitar precios incorrectos.</div><div class="full"><button class="button">Guardar tienda</button></div></form>
 @if($store->exists)<section class="panel"><h2>Logo de la tienda</h2>@if($store->logo_url)<img class="store-logo-preview" src="{{ $store->logo_url }}" alt="{{ $store->name }}" referrerpolicy="no-referrer">@endif<form method="post" action="{{ route('stores.logo',$store) }}">@csrf<button class="button secondary">Extraer logo del sitio</button></form></section>@endif

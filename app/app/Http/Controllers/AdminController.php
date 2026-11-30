@@ -62,7 +62,7 @@ class AdminController extends Controller {
             'currency'=>['required',Rule::in(['CLP','USD','EUR'])],'default_condition'=>['required',Rule::in(['unknown','new','used','category'])],
             'new_condition_categories'=>'nullable|string|max:5000','used_condition_categories'=>'nullable|string|max:5000',
             'category_condition_fallback'=>['sometimes','required',Rule::in(['unknown','new','used'])],
-            'interval_hours'=>'required|integer|min:6|max:168','active'=>'sometimes|boolean','logo_url'=>'nullable|url:http,https|max:2000','commercial_agreement_active'=>'sometimes|boolean',
+            'interval_hours'=>'required|integer|min:6|max:168','active'=>'sometimes|boolean','logo_url'=>[Rule::excludeIf(fn()=>$r->hasFile('logo_file')),'nullable','url:http,https','max:2000'],'logo_file'=>'nullable|image|mimes:png,jpg,jpeg,webp|max:2048|dimensions:max_width=3000,max_height=3000','commercial_agreement_active'=>'sometimes|boolean',
             'commercial_agreement_reference'=>'nullable|string|max:255','commercial_agreement_signed_at'=>'nullable|date_format:Y-m-d|before_or_equal:today',
             'contact_email'=>'nullable|email:rfc|max:254','portal_limited'=>'sometimes|boolean','catalog_visibility_percent'=>'sometimes|required|integer|between:0,100'],
             ['url.unique'=>'Esta tienda ya está registrada. Usa el registro existente para actualizar su catálogo.']);
@@ -99,7 +99,13 @@ class AdminController extends Controller {
                 $data['commercial_agreement_activated_at']=now();$data['commercial_agreement_activated_by']=$r->user('web')->id;
             }
         }
-        $updated=app(\App\Services\StoreConditions::class)->configure($store??new Store,$data);
+        unset($data['logo_file']);$upload=null;
+        if($r->hasFile('logo_file')){
+            $upload=app(\App\Services\StoreLogoUploads::class)->store($r->file('logo_file'));
+            $data['logo_url']=$upload['url'];$data['logo_checked_at']=now();
+        }
+        try {$updated=app(\App\Services\StoreConditions::class)->configure($store??new Store,$data);}
+        catch(\Throwable $e){if($upload&&!Store::where('logo_url',$upload['url'])->exists())\Illuminate\Support\Facades\Storage::disk('local')->delete($upload['path']);throw $e;}
         if(!empty($data['commercial_agreement_terminated_at']) && $store?->exists)\Illuminate\Support\Facades\DB::table('store_integrations')->where('store_id',$store->id)->update(['token_hash'=>null,'connected_token_hash'=>null,'updated_at'=>now()]);
         return redirect()->route('admin')->with('status',"Tienda guardada. Condición actualizada en $updated publicaciones; los rankings se recalcularán automáticamente.");
     }
