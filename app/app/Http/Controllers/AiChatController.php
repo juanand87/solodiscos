@@ -6,13 +6,36 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 class AiChatController extends Controller {
     public function ask(Request $r,AiDiscSearch $search){
-        $data=$r->validate(['message'=>'required|string|max:600','reset'=>'sometimes|boolean']);
+        $data=$r->validate(['message'=>'required_without:choice|nullable|string|max:600','choice'=>'nullable|integer|min:0|max:4','reset'=>'sometimes|boolean']);
         try{
+            if($r->boolean('reset')||$r->session()->get('disc_chat.expires',0)<time())$r->session()->forget('disc_chat');
             $previous=$r->boolean('reset')?[]:$r->session()->get('disc_chat.filters',[]);
             if($r->session()->get('disc_chat.expires',0)<time())$previous=[];
-            $intent=$search->interpret($data['message'],$previous);$results=$search->results($intent);
+            $pending=$r->session()->get('disc_chat.choices',[]);
+            if(!$r->filled('choice')&&$pending){
+                $typed=mb_strtolower(trim($data['message']??''));
+                foreach($pending as $index=>$option)if($typed===mb_strtolower($option['label'])||$typed===(string)($index+1)){$data['choice']=$index;$r->merge(['choice'=>$index]);break;}
+            }
+            if($r->filled('choice')){
+                if(!$search->ready())throw new \App\Services\AiChatUnavailable('El asistente no está disponible. Puedes usar el buscador del catálogo.');
+                $pending=$r->session()->get('disc_chat.choices',[]);if(!isset($pending[$data['choice']]))return response()->json(['message'=>'Esa opción ya no está disponible. Cuéntame otra vez qué disco buscas.'],422);
+                $intent=$pending[$data['choice']]['filters'];
+            }else $intent=$search->interpret($data['message'],$previous);
+            // Resolve known title aliases before conservative spelling suggestions.
+            $results=$search->results($intent);$corrections=[];
+            if(!$results){
+                $resolved=app(\App\Services\DiscSearchSpelling::class)->resolve($intent);$intent=$resolved['filters'];$corrections=$resolved['corrections'];
+                if($resolved['choices']){
+                    $r->session()->put(['disc_chat.filters'=>$intent,'disc_chat.choices'=>$resolved['choices'],'disc_chat.expires'=>time()+1800]);
+                    return response()->json(['message'=>$resolved['question'],'filters'=>$intent,'results'=>[],'choices'=>array_map(fn($i,$c)=>['id'=>$i,'label'=>$c['label']],array_keys($resolved['choices']),$resolved['choices'])]);
+                }
+                $results=$search->results($intent);
+            }
+            $r->session()->forget('disc_chat.choices');
             $r->session()->put(['disc_chat.filters'=>$intent,'disc_chat.expires'=>time()+1800]);
-            return response()->json(['message'=>$results?'Estas son las opciones más baratas registradas para tu búsqueda.':((!$intent['artist']&&!$intent['album'])?'Dime qué artista o álbum buscas y si prefieres CD o vinilo.':'No encontré discos disponibles con esos filtros. Prueba con otro nombre, formato o presupuesto.'),'filters'=>$intent,'results'=>$results]);
+            $message=$results?'¡Encontré opciones para ti! Te muestro los mejores precios registrados.':((!$intent['artist']&&!$intent['album'])?'¡Hola! Cuéntame qué artista o álbum buscas. También puedes decirme si prefieres CD o vinilo.':'No encontré coincidencias con esos filtros. ¿Probamos otro formato o buscamos solo por artista?');
+            if($corrections&&$results)$message.=' Interpreté: '.implode('; ',$corrections).'.';
+            return response()->json(['message'=>$message,'filters'=>$intent,'results'=>$results,'choices'=>[]]);
         }catch(\Throwable $e){return response()->json(['message'=>$e instanceof \App\Services\AiChatUnavailable?$e->getMessage():'No pude completar la búsqueda. Prueba otra vez o usa el catálogo.'],503);}
     }
     public function settings(){

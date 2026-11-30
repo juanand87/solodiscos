@@ -12,7 +12,7 @@ class AiChatTest extends TestCase {
     private function enable(array $extra=[]):AiChatSetting {return AiChatSetting::create($extra+['id'=>1,'enabled'=>true,'api_key'=>$this->key,'monthly_budget_cents'=>1000,'daily_limit'=>100]);}
     private function intent(array $extra=[]):array {return $extra+['artist'=>'Soda Stereo','album'=>'Canción Animal','format'=>'vinyl','condition'=>'new','max_price'=>null,'store'=>null];}
     private function answer(array $intent):array {return ['status'=>'completed','usage'=>['input_tokens'=>1000,'output_tokens'=>100],'output'=>[['type'=>'message','content'=>[['type'=>'output_text','text'=>json_encode($intent)]]]]];}
-    private function fake(array $extra=[]):void {Http::fake(['api.openai.com/*'=>Http::response($this->answer($this->intent($extra)))]);}
+    private function fake(array $extra=[]):void {Http::swap(new \Illuminate\Http\Client\Factory);Http::preventStrayRequests();Http::fake(['api.openai.com/*'=>Http::response($this->answer($this->intent($extra)))]);}
     private function product(int $price,array $storeExtra=[],array $offerExtra=[],?Store $store=null):Offer {
         $store??=Store::create($storeExtra+['name'=>'Tienda '.uniqid(),'url'=>'https://'.uniqid().'.example','platform'=>'woocommerce','active'=>true]);
         $album=Album::firstOrCreate(['match_key'=>'soda-animal'],['artist'=>'Soda Stereo','title'=>'Canción Animal']);
@@ -47,7 +47,7 @@ class AiChatTest extends TestCase {
         Http::fake(['api.openai.com/*'=>Http::response($this->answer($this->intent(['format'=>'dvd'])))]);$this->postJson('/asistente/buscar',['message'=>'Queen'])->assertStatus(503)->assertJsonMissingPath('results');
     }
     public function test_non_search_and_no_match_respond_without_fake_prices():void {
-        $this->enable();$this->fake(['artist'=>null,'album'=>null]);$this->postJson('/asistente/buscar',['message'=>'Hola'])->assertOk()->assertJsonCount(0,'results')->assertJsonFragment(['message'=>'Dime qué artista o álbum buscas y si prefieres CD o vinilo.']);
+        $this->enable();$this->fake(['artist'=>null,'album'=>null]);$this->postJson('/asistente/buscar',['message'=>'Hola'])->assertOk()->assertJsonCount(0,'results')->assertJsonFragment(['message'=>'¡Hola! Cuéntame qué artista o álbum buscas. También puedes decirme si prefieres CD o vinilo.']);
         $this->fake();$this->postJson('/asistente/buscar',['message'=>'Soda Stereo'])->assertOk()->assertJsonCount(0,'results');
     }
     public function test_settings_require_admin_encrypt_the_key_and_never_echo_or_flash_it():void {
@@ -63,5 +63,31 @@ class AiChatTest extends TestCase {
         $this->get('/tiendas-de-discos')->assertOk()->assertDontSee('id="disc-chat"',false);$this->enable();
         $this->get('/tiendas-de-discos')->assertOk()->assertSee('id="disc-chat"',false)->assertDontSee($this->key);
         $this->actingAs(User::factory()->create());$this->get('/admin/chatbot')->assertOk()->assertDontSee('id="disc-chat"',false);
+    }
+    public function test_misspelled_artist_and_translated_or_joined_hits_titles_find_the_real_disc():void {
+        $this->enable();$offer=$this->product(12000,[],['format'=>'cd']);$offer->album->update(['artist'=>'Queen','title'=>'Greatest Hits']);
+        foreach(['Grandes éxitos','Great Hits','greathits','greatesthits'] as $title){
+            $this->fake(['artist'=>'queeen','album'=>$title,'format'=>'cd']);
+            $this->postJson('/asistente/buscar',['message'=>'quiero un cd de queeen '.$title,'reset'=>true])->assertOk()->assertJsonPath('results.0.artist','Queen')->assertJsonPath('results.0.title','Greatest Hits')->assertJsonPath('results.0.format','cd')->assertJsonPath('filters.artist','Queen');
+        }
+        // The correct title must never silently relax a requested format or budget.
+        $this->fake(['artist'=>'queeen','album'=>'greathits','format'=>'vinyl']);$this->postJson('/asistente/buscar',['message'=>'queeen greathits vinilo','reset'=>true])->assertOk()->assertJsonCount(0,'results');
+        $this->fake(['artist'=>'queeen','album'=>'greathits','format'=>'cd','max_price'=>10000]);$this->postJson('/asistente/buscar',['message'=>'queeen greathits hasta 10 mil','reset'=>true])->assertOk()->assertJsonCount(0,'results');
+    }
+    public function test_ambiguous_artist_asks_then_uses_a_server_validated_choice_without_another_api_call():void {
+        $this->enable();$a=$this->product(12000);$a->album->update(['artist'=>'Blur','title'=>'Parklife']);
+        $album=Album::create(['match_key'=>'blue','artist'=>'Blue','title'=>'All Rise']);$this->product(14000,[],['album_id'=>$album->id]);
+        $hidden=Album::create(['match_key'=>'blut','artist'=>'Blut','title'=>'Private']);$this->product(100,['portal_limited'=>true,'catalog_visibility_percent'=>0],['album_id'=>$hidden->id]);
+        $this->fake(['artist'=>'Blux','album'=>null]);
+        $this->postJson('/asistente/buscar',['message'=>'Busco Blux'])->assertOk()->assertJsonCount(0,'results')->assertJsonCount(2,'choices')->assertJsonPath('choices.0.label','Blue')->assertJsonPath('choices.1.label','Blur')->assertDontSee('Blut');
+        $this->postJson('/asistente/buscar',['choice'=>1])->assertOk()->assertJsonPath('results.0.artist','Blur');Http::assertSentCount(1);
+        $this->postJson('/asistente/buscar',['choice'=>1])->assertUnprocessable();Http::assertSentCount(1);
+    }
+    public function test_ambiguous_album_can_be_clarified_by_typing_its_name_and_expired_choices_are_rejected():void {
+        $this->enable();$first=$this->product(12000);$first->album->update(['artist'=>'Queen','title'=>'Test A']);
+        $album=Album::create(['match_key'=>'test-b','artist'=>'Queen','title'=>'Test B']);$this->product(14000,[],['album_id'=>$album->id]);
+        $this->fake(['artist'=>'Queen','album'=>'Test C']);$this->postJson('/asistente/buscar',['message'=>'Queen Test C'])->assertOk()->assertJsonCount(2,'choices');
+        $this->postJson('/asistente/buscar',['message'=>'Test B'])->assertOk()->assertJsonPath('results.0.title','Test B');Http::assertSentCount(1);
+        $this->withSession(['disc_chat'=>['expires'=>time()-5,'choices'=>[['label'=>'Private','filters'=>$this->intent()]]]])->postJson('/asistente/buscar',['choice'=>0])->assertUnprocessable();
     }
 }
