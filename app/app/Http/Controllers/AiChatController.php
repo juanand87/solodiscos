@@ -11,6 +11,7 @@ class AiChatController extends Controller {
             if($r->boolean('reset')||$r->session()->get('disc_chat.expires',0)<time())$r->session()->forget('disc_chat');
             $previous=$r->boolean('reset')?[]:$r->session()->get('disc_chat.filters',[]);
             if($r->session()->get('disc_chat.expires',0)<time())$previous=[];
+            if($previous&&$r->session()->get('disc_chat.needs_artist'))$previous['_clarification']='artist';
             $pending=$r->session()->get('disc_chat.choices',[]);
             if(!$r->filled('choice')&&$pending){
                 $typed=mb_strtolower(trim($data['message']??''));
@@ -21,6 +22,7 @@ class AiChatController extends Controller {
                 $pending=$r->session()->get('disc_chat.choices',[]);if(!isset($pending[$data['choice']]))return response()->json(['message'=>'Esa opción ya no está disponible. Cuéntame otra vez qué disco buscas.'],422);
                 $intent=$pending[$data['choice']]['filters'];
             }else $intent=$search->interpret($data['message'],$previous);
+            if(($previous['_clarification']??null)==='artist'&&!empty($intent['artist'])&&empty($intent['album']))$intent['album']=$previous['album'];
             // Resolve known title aliases before conservative spelling suggestions.
             $results=$search->results($intent);$corrections=[];
             if(!$results){
@@ -33,6 +35,11 @@ class AiChatController extends Controller {
             }
             $r->session()->forget('disc_chat.choices');
             $r->session()->put(['disc_chat.filters'=>$intent,'disc_chat.expires'=>time()+1800]);
+            if(empty($intent['artist'])&&!empty($intent['album'])&&count(array_unique(array_map(fn($result)=>mb_strtolower($result['artist']),$results)))>1){
+                $r->session()->put('disc_chat.needs_artist',true);
+                return response()->json(['message'=>'Hay discos llamados «'.$intent['album'].'» de distintos artistas. ¿De qué artista lo buscas?','filters'=>$intent,'results'=>[],'choices'=>[]]);
+            }
+            $r->session()->forget('disc_chat.needs_artist');
             $message=$results?'¡Encontré opciones para ti! Te muestro los mejores precios registrados.':((!$intent['artist']&&!$intent['album'])?'¡Hola! Cuéntame qué artista o álbum buscas. También puedes decirme si prefieres CD o vinilo.':'No encontré coincidencias con esos filtros. ¿Probamos otro formato o buscamos solo por artista?');
             if($corrections&&$results)$message.=' Interpreté: '.implode('; ',$corrections).'.';
             return response()->json(['message'=>$message,'filters'=>$intent,'results'=>$results,'choices'=>[]]);

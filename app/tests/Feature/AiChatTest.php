@@ -90,4 +90,12 @@ class AiChatTest extends TestCase {
         $this->postJson('/asistente/buscar',['message'=>'Test B'])->assertOk()->assertJsonPath('results.0.title','Test B');Http::assertSentCount(1);
         $this->withSession(['disc_chat'=>['expires'=>time()-5,'choices'=>[['label'=>'Private','filters'=>$this->intent()]]]])->postJson('/asistente/buscar',['choice'=>0])->assertUnprocessable();
     }
+    public function test_shared_album_title_asks_for_artist_and_keeps_the_album_after_the_reply():void {
+        $this->enable();$first=$this->product(12000,[],['format'=>'cd']);$first->album->update(['artist'=>'Queen','title'=>'Greatest Hits']);
+        $album=Album::create(['match_key'=>'other-hits','artist'=>'ABBA','title'=>'Greatest Hits']);$this->product(10000,[],['album_id'=>$album->id,'format'=>'cd']);
+        Http::fakeSequence()->push($this->answer($this->intent(['artist'=>null,'album'=>'Greatest Hits','format'=>'cd'])))->push($this->answer($this->intent(['artist'=>'Queen','album'=>null,'format'=>'cd'])));
+        $this->postJson('/asistente/buscar',['message'=>'Busco greatest hits en cd'])->assertOk()->assertJsonCount(0,'results')->assertJsonFragment(['message'=>'Hay discos llamados «Greatest Hits» de distintos artistas. ¿De qué artista lo buscas?']);
+        $this->postJson('/asistente/buscar',['message'=>'Queen'])->assertOk()->assertJsonPath('results.0.artist','Queen')->assertJsonPath('results.0.title','Greatest Hits')->assertJsonPath('filters.format','cd');
+        $requests=Http::recorded();$this->assertSame('artist',json_decode($requests[1][0]['input'],true)['previous_filters']['_clarification']);
+    }
 }
