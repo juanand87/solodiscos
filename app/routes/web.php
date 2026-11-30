@@ -3,6 +3,7 @@
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\{AdminController,CatalogController,CoverController};
 Route::get('/',[CatalogController::class,'index'])->name('catalog');
+Route::post('/asistente/buscar',[\App\Http\Controllers\AiChatController::class,'ask'])->middleware('throttle:10,1')->name('chat.ask');
 Route::get('/logos/tiendas/{filename}',\App\Http\Controllers\StoreLogoController::class)->where('filename','[a-f0-9]{32}\\.png')->name('stores.logo.asset');
 Route::get('/opiniones',[\App\Http\Controllers\FeedbackController::class,'index'])->name('feedback.index');
 Route::get('/opiniones/invitacion',[\App\Http\Controllers\FeedbackController::class,'invitation'])->middleware('throttle:60,1')->name('feedback.invitation');
@@ -78,6 +79,8 @@ Route::prefix('tiendas')->name('portal.')->group(function(){
     });
 });
 Route::middleware('auth:web')->prefix('admin')->group(function() {
+    Route::get('/chatbot',[\App\Http\Controllers\AiChatController::class,'settings'])->name('admin.chatbot');
+    Route::put('/chatbot',[\App\Http\Controllers\AiChatController::class,'save'])->middleware('throttle:10,1')->name('admin.chatbot.save');
     Route::get('/tiendas/{store}/avisos/{notice}',[\App\Http\Controllers\StoreVisibilityNoticeController::class,'preview'])->name('admin.visibility.preview');
     Route::post('/tiendas/{store}/avisos/{notice}/reenviar',[\App\Http\Controllers\StoreVisibilityNoticeController::class,'retry'])->middleware('throttle:3,1')->name('admin.visibility.retry');
 

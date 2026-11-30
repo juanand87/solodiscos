@@ -9,7 +9,7 @@
  ['covers.index','Portadas',['covers.*']],['statistics.index','Estadísticas',['statistics.*']],
  ['admin.rankings','Rankings',['admin.rankings*']],['admin.corrections','Solicitudes de tiendas',['admin.corrections*']],
  ['admin.feedback','Opiniones',['admin.feedback','feedback.moderate']],['admin.subscribers','Suscriptores',['admin.subscribers*']],
- ['admin.smtp','Correo SMTP',['admin.smtp*']],['admin.integration.sales','Ventas integradas',['admin.integration.*']]
+ ['admin.smtp','Correo SMTP',['admin.smtp*']],['admin.chatbot','Chatbot IA',['admin.chatbot*']],['admin.integration.sales','Ventas integradas',['admin.integration.*']]
 ])
 <nav class="admin-navigation" aria-label="Administración"><div class="admin-navigation-inner">@foreach($adminLinks as [$route,$label,$patterns])<a href="{{ route($route) }}" @class(['admin-nav-active'=>request()->routeIs(...$patterns)]) @if(request()->routeIs(...$patterns)) aria-current="page" @endif>{{ $label }}</a>@endforeach</div></nav>
 @endauth
