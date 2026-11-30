@@ -49,6 +49,7 @@ class AdminController extends Controller {
     public function save(Request $r,StoreClient $client,?Store $store=null) {
         $url=rtrim(trim((string)$r->input('url')),'/');
         if($r->input('platform')==='cdmania'&&in_array(strtolower(parse_url($url,PHP_URL_HOST)??''),['cdmania.cl','www.cdmania.cl'],true)&&in_array(parse_url($url,PHP_URL_PATH)??'',['','/'],true))$url=\App\Services\CdmaniaCatalog::URL;
+        if($r->input('platform')==='prestashop'&&in_array(strtolower(parse_url($url,PHP_URL_HOST)??''),['elevenstore.cl','www.elevenstore.cl'],true))$url=\App\Services\PrestashopCatalog::URL;
         if($r->input('platform')==='woocommerce')$url=preg_replace('~/(?:tienda|shop)$~i','',$url);
         $r->merge(['url'=>$url]);
         $duplicateRule=function($attribute,$value,$fail)use($store){
@@ -58,7 +59,7 @@ class AdminController extends Controller {
                 $fail('Esta tienda ya está registrada como «'.$duplicate->name.'» ('.$duplicate->url.'), '.$state.'. Usa su registro existente para actualizar el catálogo.');
             }
         };
-        $data=$r->validate(['name'=>'required|string|max:150','url'=>['bail','required','url:http,https','max:255',$duplicateRule],'platform'=>['required',Rule::in(['shopify','woocommerce','bsale','cdmania'])],
+        $data=$r->validate(['name'=>'required|string|max:150','url'=>['bail','required','url:http,https','max:255',$duplicateRule],'platform'=>['required',Rule::in(['shopify','woocommerce','bsale','cdmania','prestashop'])],
             'currency'=>['required',Rule::in(['CLP','USD','EUR'])],'default_condition'=>['required',Rule::in(['unknown','new','used','category'])],
             'new_condition_categories'=>'nullable|string|max:5000','used_condition_categories'=>'nullable|string|max:5000',
             'category_condition_fallback'=>['sometimes','required',Rule::in(['unknown','new','used'])],
@@ -66,6 +67,7 @@ class AdminController extends Controller {
             'commercial_agreement_reference'=>'nullable|string|max:255','commercial_agreement_signed_at'=>'nullable|date_format:Y-m-d|before_or_equal:today',
             'contact_email'=>'nullable|email:rfc|max:254','portal_limited'=>'sometimes|boolean','catalog_visibility_percent'=>'sometimes|required|integer|between:0,100'],
             ['url.unique'=>'Esta tienda ya está registrada. Usa el registro existente para actualizar su catálogo.']);
+        if($data['platform']==='prestashop'&&$data['url']!==\App\Services\PrestashopCatalog::URL)throw ValidationException::withMessages(['url'=>'El conector PrestaShop está adaptado para https://elevenstore.cl/elevenstore.']);
         if($data['platform']==='cdmania'&&$data['url']!==\App\Services\CdmaniaCatalog::URL)throw ValidationException::withMessages(['url'=>'El conector CDManía es específico para https://cdmania.cl.']);
         if($data['default_condition']==='category'){
             $categories=app(\App\Services\CategoryConditions::class);

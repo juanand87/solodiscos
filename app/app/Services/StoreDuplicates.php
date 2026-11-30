@@ -9,6 +9,7 @@ class StoreDuplicates {
         $host=preg_replace('/^www\./i','',strtolower($parts['host']));
         $path=rtrim($parts['path']??'','/');
         $path=preg_replace('~/(?:tienda|shop)$~i','',$path);
+        if($host==='elevenstore.cl'&&($path===''||$path==='/elevenstore'||str_starts_with($path,'/elevenstore/')))$path='/elevenstore';
         $port=$parts['port']??null;
         return $host.($port && !in_array($port,[80,443])?':'.$port:'').$path;
     }

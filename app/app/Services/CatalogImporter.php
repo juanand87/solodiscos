@@ -14,6 +14,7 @@ class CatalogImporter {
         $store=$run->store;
         $this->knownExternalIds=array_fill_keys($store->offers()->pluck('external_id')->all(),true);$this->ignoredUnavailable=(int)($state['ignored_unavailable']??0);
         if (!$store->active) { $run->update(['status'=>'cancelled','message'=>'Tienda pausada.','finished_at'=>now()]); return; }
+        if($store->platform==='prestashop'&&!$run->started_at&&!$state)$store->update(['next_page'=>1,'cycle_started_at'=>null]);
         $run->update(['status'=>'running','started_at'=>$run->started_at??now(),'heartbeat_at'=>now()]); $store->update(['last_attempt_at'=>now()]);
         $previousImported=(int)$run->imported;$seen=[]; $skipped=(int)($state['skipped']??0);$invalidBsale=0; $started=$store->cycle_started_at??now()->startOfSecond();
         $store->update(['cycle_started_at'=>$started]);
@@ -24,12 +25,20 @@ class CatalogImporter {
             $shopifyCollections=$store->platform==='shopify'?(config('scraping.shopify_collections',[])[parse_url($store->url,PHP_URL_HOST)]??[]):[];
             $reported=0;$cdmaniaTotal=null;$cdmaniaIds=[];
             $wooSettings=$store->platform==='woocommerce'?(config('scraping.woocommerce_catalogs',[])[parse_url($store->url,PHP_URL_HOST)]??[]):[];
-            $pageSize=max(1,min(100,(int)($wooSettings['page_size']??100)));
+            $pageSize=$store->platform==='prestashop'?60:max(1,min(100,(int)($wooSettings['page_size']??100)));
             $maxPages=(int)ceil(20000/$pageSize);$firstPage=(int)($store->next_page??1);
             for ($page=$firstPage;$page<=$maxPages;$page++) {
                 $run->update(['current_page'=>$page,'heartbeat_at'=>now()]);
                 $batch=null;
-                if ($store->platform==='cdmania') {
+                if($store->platform==='prestashop'){
+                    $collection=(int)($state['prestashop_collection']??0);$sourcePage=(int)($state['prestashop_page']??1);
+                    $batch=app(PrestashopCatalog::class)->page($store->url,$collection,$sourcePage,$this->knownExternalIds);$products=$batch['products'];
+                    if(isset($state['prestashop_total'])&&(int)$state['prestashop_total']!==$batch['total'])throw new RuntimeException('El total de Elevenstore cambió durante el recorrido; vuelve a extraer para confirmar el catálogo completo.');
+                    if(in_array($batch['fingerprint'],$state['prestashop_pages']??[],true))throw new RuntimeException('Elevenstore repitió una página; se conservan las publicaciones ausentes.');
+                    $state['prestashop_pages'][]=$batch['fingerprint'];$state['prestashop_total']=$batch['total'];
+                    foreach($products as $product){if(isset($state['prestashop_ids'][$product['id']]))throw new RuntimeException('Elevenstore repitió productos entre páginas o categorías; se conserva el catálogo para revisión.');$state['prestashop_ids'][$product['id']]=true;}
+                    $run->update(['message'=>'Elevenstore · '.$batch['category'].' · página '.$sourcePage.' de '.max(1,(int)ceil($batch['total']/60)).'.']);
+                } elseif ($store->platform==='cdmania') {
                     $batch=app(CdmaniaCatalog::class)->page($store->url,$page);$products=$batch['products'];
                     if($cdmaniaTotal!==null&&$cdmaniaTotal!==$batch['total'])throw new RuntimeException('El total de CDManía cambió durante el recorrido; se conservan las publicaciones ausentes.');
                     $cdmaniaTotal=$batch['total'];
@@ -65,7 +74,7 @@ class CatalogImporter {
                                 $product['images'][0]['src']??null,$variant['price']??null,array_key_exists('available',$variant)?($variant['available']?'in_stock':'out_of_stock'):'unknown',$store->currency,
                             ['product_type'=>$product['product_type']??'','vendor'=>$product['vendor']??'','reported_stock_quantity'=>(!array_key_exists('inventory_management',$variant) || $variant['inventory_management'])?($variant['inventory_quantity']??null):null,'tags'=>is_array($product['tags']??null)?$product['tags']:explode(',',$product['tags']??''),'sku'=>$variant['sku']??null,'barcode'=>$variant['barcode']??null,'variant_title'=>($variant['title']??'')==='Default Title'?'':($variant['title']??'')]);
                         }
-                    } elseif ($store->platform==='bsale'||$store->platform==='cdmania') {
+                    } elseif (in_array($store->platform,['bsale','cdmania','prestashop'],true)) {
                         if($store->platform==='cdmania'){
                             if(isset($cdmaniaIds[$product['id']]))throw new RuntimeException('CDManía repitió una página del catálogo; recorrido detenido.');
                             $cdmaniaIds[$product['id']]=true;
@@ -94,6 +103,15 @@ class CatalogImporter {
                     if (count($seen)>=$reported+10) { $reported=count($seen); $run->update(['imported'=>$previousImported+$reported,'heartbeat_at'=>now()]); }
                 }
                 $run->update(['imported'=>$previousImported+count($seen),'heartbeat_at'=>now()]);
+                if($store->platform==='prestashop'){
+                    if(!$batch['has_next']&&$collection+1>=count(PrestashopCatalog::COLLECTIONS))break;
+                    if($batch['has_next'])$state['prestashop_page']=$sourcePage+1;
+                    else {$state['prestashop_collection']=$collection+1;$state['prestashop_page']=1;unset($state['prestashop_total']);$state['prestashop_pages']=[];}
+                    if($page===$maxPages)throw new RuntimeException('Límite de catálogo PrestaShop alcanzado; se conserva el recorrido anterior.');
+                    $store->update(['next_page'=>$page+1]);
+                    $run->update(['continuation_state'=>array_replace($state,['skipped'=>$skipped,'invalid_prices'=>$this->invalidPrices,'ignored_unavailable'=>$this->ignoredUnavailable]),
+                        'status'=>'queued','message'=>'Elevenstore · '.$batch['category'].' página '.$sourcePage.' procesada. El siguiente lote continuará automáticamente.']);return;
+                }
                 if($store->platform==='cdmania'&&!$batch['has_next'])break;
                 if ($shopifyCollections && count($products)<100) {
                     if ((int)$store->shopify_collection+1<count($shopifyCollections)) {
