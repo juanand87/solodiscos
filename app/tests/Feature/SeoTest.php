@@ -25,6 +25,8 @@ class SeoTest extends TestCase {
         }
         $ico=file_get_contents(public_path('favicon.ico'));$this->assertSame("\x00\x00\x01\x00",substr($ico,0,4));$this->assertGreaterThan(1000,strlen($ico));
         $graph=json_decode($xp->evaluate('string(//script[@type="application/ld+json"])'),true,512,JSON_THROW_ON_ERROR);
+        $this->assertSame('https://schema.org',$graph['@context']??null);
+        $this->assertStringNotContainsString('<?php',json_encode($graph,JSON_THROW_ON_ERROR));
         $organization=collect($graph['@graph'])->firstWhere('@type','Organization');$this->assertSame('https://www.solodiscos.cl/images/solodiscos-logo.png',$organization['logo']['url']);
     }
     public function test_unique_metadata_canonicals_and_safe_structured_data_for_public_album(): void {
@@ -35,6 +37,8 @@ class SeoTest extends TestCase {
         $this->assertStringContainsString('CD',$xp->evaluate('string(//title)'));$this->assertStringContainsString('$12.000',$xp->evaluate('string(//meta[@name="description"]/@content)'));
         $this->assertSame('https://shop.example/cover.jpg',$xp->evaluate('string(//meta[@property="og:image"]/@content)'));
         $graph=json_decode($xp->evaluate('string(//script[@type="application/ld+json"])'),true,512,JSON_THROW_ON_ERROR);
+        $this->assertSame('https://schema.org',$graph['@context']??null);
+        $this->assertStringNotContainsString('<?php',json_encode($graph,JSON_THROW_ON_ERROR));
         $this->assertSame('MusicAlbum',$graph['@graph'][0]['@type']);$this->assertSame($offer->album->title,$graph['@graph'][0]['name']);
         $this->assertStringNotContainsString('aggregateRating',json_encode($graph));$this->assertStringNotContainsString('AggregateOffer',json_encode($graph));
         // The intentional Tag Manager bootstrap is the only permitted inline script.
