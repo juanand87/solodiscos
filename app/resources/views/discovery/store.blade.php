@@ -32,7 +32,7 @@
 </form></div>
 <div class="shop-products" data-catalog-page>
 @forelse($publications as $publication)@include('discovery.store-card')
-@empty<section class="panel shop-empty"><h2>No hay discos disponibles con estos filtros</h2><p>Prueba con otro artista, álbum, formato o condición.</p><a class="button secondary" href="{{ url($hubPath) }}">Ver todo el catálogo</a></section>@endforelse
+@empty<section class="panel shop-empty">@if($storeSummary['total']===0)<h2>Sin discos disponibles por ahora</h2><p>El catálogo de esta tienda aparecerá aquí cuando haya publicaciones disponibles en SoloDiscos.</p><a class="button secondary" href="{{ route('public-stores.index') }}">Explorar otras tiendas</a>@else<h2>No hay discos disponibles con estos filtros</h2><p>Prueba con otro artista, álbum, formato o condición.</p><a class="button secondary" href="{{ url($hubPath) }}">Ver todo el catálogo</a>@endif</section>@endforelse
 </div>
 {{ $publications->links('pagination') }}
 <p class="shop-buy-note">La compra se realiza directamente en {{ $publicStore->name }}. Precios + envío.</p>

@@ -28,7 +28,12 @@ class CatalogDiscovery {
         });
         return $this->artistIndex=json_decode(gzdecode(base64_decode($packed,true)),true,512,JSON_THROW_ON_ERROR);
     }
-    public function stores(){return Store::where('active',true)->whereHas('offers',fn($q)=>$q->available())->orderBy('name')->get(['id','name','url','logo_url']);}
+    public function stores(bool $onlyAvailable=true){
+        $query=Store::where('active',true)->select(['id','name','url','logo_url']);
+        if($onlyAvailable)$query->whereHas('offers',fn($q)=>$q->available());
+        else $query->withExists(['offers as has_publications'=>fn($q)=>$q->available()]);
+        return $query->orderBy('name')->get();
+    }
     public function related(Album $album,string $format){
         $profile=$this->artists()[$this->artistKey($album->artist)]??null;
         $rows=Offer::available()->where('album_id','!=',$album->id)->where('format',$format)

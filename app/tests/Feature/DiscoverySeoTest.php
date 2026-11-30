@@ -62,4 +62,23 @@ class DiscoverySeoTest extends TestCase {
         $this->get('/sitemap-artistas-2.xml')->assertNotFound();
         $this->get('/')->assertOk()->assertSee('Explorar artistas')->assertSee('Tiendas de discos');
     }
+    public function test_directory_keeps_active_stores_without_public_stock_and_empty_hubs_are_not_indexed(): void {
+        $available=$this->offer();$make=fn($name,$extra=[])=>Store::create($extra+['name'=>$name,'url'=>'https://'.uniqid().'.example','platform'=>'woocommerce','active'=>true]);
+        $pending=$make('Pendiente');$soldOut=$make('Agotada');$stale=$make('Desactualizada');$limited=$make('Limitada',['portal_limited'=>true,'catalog_visibility_percent'=>0]);$paused=$make('Pausada',['active'=>false]);
+        $this->offer('Artist','Sold out','cd',$soldOut)->update(['availability'=>'out_of_stock']);
+        $this->offer('Artist','Old','cd',$stale)->update(['checked_at'=>now()->subDays(8)]);
+        $this->offer('Artist','PRIVATE-HIDDEN-TITLE','cd',$limited);$this->offer('Artist','Paused','cd',$paused);
+        $directory=$this->get('/tiendas-de-discos')->assertOk();$this->assertCount(5,$directory->viewData('publicStores'));
+        $this->assertTrue($directory->viewData('publicStores')->firstWhere('id',$available->store_id)->has_publications);
+        $d=app(CatalogDiscovery::class);
+        foreach([$pending,$soldOut,$stale,$limited] as $store){
+            $directory->assertSee($store->name);$this->assertFalse($directory->viewData('publicStores')->firstWhere('id',$store->id)->has_publications);
+            $response=$this->get($d->storePath($store))->assertOk()->assertSee('Sin discos disponibles por ahora')->assertDontSee('PRIVATE-HIDDEN-TITLE');
+            $this->assertSame(0,$response->viewData('publications')->total());
+            $this->assertSame('noindex, follow',$this->xpath($response)->evaluate('string(//meta[@name="robots"]/@content)'));
+            $this->get('/sitemap-tiendas.xml')->assertOk()->assertDontSee($d->storePath($store));
+        }
+        $directory->assertDontSee('Pausada');$this->get($d->storePath($paused))->assertNotFound();
+        $this->assertCount(1,$d->stores());$this->get($d->storePath($pending).'?page=2')->assertNotFound();
+    }
 }
