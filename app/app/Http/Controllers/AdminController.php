@@ -59,7 +59,7 @@ class AdminController extends Controller {
                 $fail('Esta tienda ya está registrada como «'.$duplicate->name.'» ('.$duplicate->url.'), '.$state.'. Usa su registro existente para actualizar el catálogo.');
             }
         };
-        $data=$r->validate(['name'=>'required|string|max:150','url'=>['bail','required','url:http,https','max:255',$duplicateRule],'platform'=>['required',Rule::in(['shopify','woocommerce','bsale','cdmania','prestashop'])],
+        $data=$r->validate([...app(\App\Services\StoreSocialLinks::class)->rules(),'name'=>'required|string|max:150','url'=>['bail','required','url:http,https','max:255',$duplicateRule],'platform'=>['required',Rule::in(['shopify','woocommerce','bsale','cdmania','prestashop'])],
             'currency'=>['required',Rule::in(['CLP','USD','EUR'])],'default_condition'=>['required',Rule::in(['unknown','new','used','category'])],
             'new_condition_categories'=>'nullable|string|max:5000','used_condition_categories'=>'nullable|string|max:5000',
             'category_condition_fallback'=>['sometimes','required',Rule::in(['unknown','new','used'])],

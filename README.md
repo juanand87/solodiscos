@@ -531,6 +531,10 @@ Se verificó localmente con Punto Musical en Chrome de escritorio y vista móvil
 
 ### Subir logos desde administración
 
+En Editar tienda → Redes sociales se pueden guardar enlaces HTTPS de Instagram, Facebook, TikTok y YouTube. Solo se muestran los configurados, con iconos junto al nombre en el catálogo de la tienda y apertura en otra pestaña. Se valida el dominio de cada red; vaciar el campo elimina el enlace. Requiere `2026_11_30_200000_add_store_social_links` (`php artisan migrate --force`).
+
+Los contadores de CD y vinilo del encabezado enlazan al filtro correspondiente; Productos disponibles elimina el filtro de formato. Conservan búsqueda, condición y orden, reiniciando la página. Los contadores mantienen el total público de la tienda. Pruebas: `StoreSocialLinksTest` y `StoreCatalogueDesignTest`.
+
 El formulario de creación/edición de tiendas admite «Subir logo desde el equipo» (PNG, JPG o WebP, hasta 2 MB y 3000 × 3000 píxeles). El archivo se aplica al guardar y tiene prioridad sobre la URL escrita. Sin archivo nuevo, se mantiene el comportamiento de la URL y del botón Extraer logo del sitio.
 
 Se decodifica y vuelve a generar como PNG de hasta 600 píxeles, manteniendo proporciones y transparencia y eliminando los metadatos y bytes originales. Se guarda con un nombre aleatorio en `storage/app/private/store-logos`; una ruta pública restringida a esos PNG los sirve con tipo fijo, `nosniff` y caché larga. La subida requiere administración autenticada. No requiere `storage:link`, migración ni cambios en `.env`. Los archivos subidos quedan fuera de Git y deben incluirse en los respaldos del almacenamiento. Los logos anteriores se conservan para no romper referencias ya publicadas.

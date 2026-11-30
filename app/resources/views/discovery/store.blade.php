@@ -1,21 +1,22 @@
 @extends('layout')
 @section('content')
-<link rel="stylesheet" href="{{ asset('store-catalog.css') }}?v=1">
+<link rel="stylesheet" href="{{ asset('store-catalog.css') }}?v=2">
 <div class="store-catalog">
 <section class="shop-hero" aria-labelledby="shop-title">
 <div class="shop-identity">
 <div class="shop-logo">@if($publicStore->logo_url)<img src="{{ $publicStore->logo_url }}" alt="Logo de {{ $publicStore->name }}" referrerpolicy="no-referrer">@else<span aria-hidden="true">{{ mb_substr($publicStore->name,0,1) }}</span>@endif</div>
 <div class="shop-intro"><nav class="shop-breadcrumb" aria-label="Ruta de navegación"><a href="{{ route('public-stores.index') }}">Tiendas</a><span aria-hidden="true">›</span><span>{{ $publicStore->name }}</span></nav>
-<h1 id="shop-title">{{ $publicStore->name }}</h1><h2>Catálogo de CDs y vinilos</h2>
+<div class="shop-title-row"><h1 id="shop-title">{{ $publicStore->name }}</h1>@include('discovery.store-socials')</div><h2>Catálogo de CDs y vinilos</h2>
 <p>Consulta las publicaciones disponibles de {{ $publicStore->name }}.<br>En cada producto puedes comparar el disco con las alternativas de otras tiendas.</p></div>
 </div>
 <div class="shop-summary" aria-label="Catálogo disponible de la tienda">
 @foreach([['total','Productos disponibles'],['cd','CDs'],['vinyl','Vinilos']] as [$key,$label])
-<div @class(['shop-stat','shop-stat-total'=>$key==='total'])>
+@php($statQuery=array_merge(request()->only('q','condition','sort'),$key==='total'?[]:['format'=>$key]))
+<a @class(['shop-stat','shop-stat-total'=>$key==='total']) href="{{ url($hubPath).($statQuery?'?'.http_build_query($statQuery):'') }}" aria-label="{{ $key==='total'?'Ver todos los discos':'Filtrar por '.$label }}" @if(($key==='total'&&!request()->filled('format'))||request('format')===$key) aria-current="true" @endif>
 @if($key==='total')<svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><ellipse cx="20" cy="10" rx="15" ry="6"/><path d="M5 10v7c0 3.3 6.7 6 15 6s15-2.7 15-6v-7M5 17v7c0 3.3 6.7 6 15 6s15-2.7 15-6v-7M5 24v6c0 3.3 6.7 6 15 6s15-2.7 15-6v-6"/></svg>
 @else<svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="20" cy="20" r="16"/><circle cx="20" cy="20" r="3"/><path d="M9 17a12 12 0 0 1 8-8m6 22a12 12 0 0 0 8-8"/></svg>@endif
 <div><strong>{{ number_format($storeSummary[$key],0,',','.') }}</strong><span>{{ $label }}</span></div>
-</div>@endforeach
+</a>@endforeach
 </div>
 </section>
 <form class="shop-filters" method="get" action="{{ url($hubPath) }}" role="search" aria-label="Buscar en el catálogo de {{ $publicStore->name }}">
