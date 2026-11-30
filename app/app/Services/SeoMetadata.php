@@ -37,7 +37,7 @@ class SeoMetadata {
                 $suffix=': '.$medium.' | SoloDiscos';$title=Str::limit($name,72-mb_strlen($suffix),'…').$suffix;
                 $total=$data['publications']->total();
                 $description=$isArtist?'Encuentra '.$total.' discos y formatos de '.$name.' disponibles. Compara sus '.$medium.' entre tiendas de Chile y revisa precios, condición y edición.':'Explora '.$total.' discos y formatos disponibles de '.$name.'. Consulta sus '.$medium.' y compara cada álbum con las alternativas de otras tiendas en SoloDiscos.';
-                $index=!$r->filled('q')&&!$r->filled('condition')&&$data['publications']->isNotEmpty();
+                $index=!$r->filled('q')&&!$r->filled('condition')&&!$r->filled('sort')&&$data['publications']->isNotEmpty();
                 if($r->filled('format'))$query['format']=$r->query('format');
                 if(!$isArtist&&$data['publicStore']->logo_url)$image=$data['publicStore']->logo_url;
             }

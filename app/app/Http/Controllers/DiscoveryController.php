@@ -7,7 +7,7 @@ use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 
 class DiscoveryController extends Controller {
-    private function filters(Request $r): void {$r->validate(['page'=>'nullable|integer|min:1|max:100000','format'=>'nullable|in:cd,vinyl','condition'=>'nullable|in:new,used,unknown','q'=>'nullable|string|max:150']);}
+    private function filters(Request $r): void {$r->validate(['page'=>'nullable|integer|min:1|max:100000','format'=>'nullable|in:cd,vinyl','condition'=>'nullable|in:new,used,unknown','q'=>'nullable|string|max:150','sort'=>'nullable|in:recent,price_asc,price_desc,artist,title']);}
     public function artists(Request $r,CatalogDiscovery $discovery){
         $this->filters($r);$all=collect($discovery->artists())->values();
         if($r->filled('q'))$all=$all->filter(fn($a)=>mb_stripos($a['name'],$r->input('q'))!==false)->values();
@@ -31,6 +31,6 @@ class DiscoveryController extends Controller {
         $publications=$discovery->publications($r,null,$store->id);
         abort_if((int)$r->input('page',1)>1&&$publications->isEmpty(),404);
         $medium=match($r->input('format')){'cd'=>'CDs','vinyl'=>'vinilos',default=>'CDs y vinilos'};
-        return view('discovery.catalog',['publicStore'=>$store,'publications'=>$publications,'hubTitle'=>$store->name.': '.$medium,'hubPath'=>$path,'hubType'=>'store']);
+        return view('discovery.store',['storeSummary'=>$discovery->storeSummary($store),'publicStore'=>$store,'publications'=>$publications,'hubTitle'=>$store->name.': '.$medium,'hubPath'=>$path,'hubType'=>'store']);
     }
 }

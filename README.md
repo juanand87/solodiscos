@@ -516,3 +516,12 @@ La copia conserva porcentaje, nombre, período de 60 días hasta la fecha, inici
 En Editar tienda → Avisos de visibilidad se puede consultar la copia, el destinatario, la fecha y el estado, y reintentar avisos pendientes o fallidos. Un aviso ya enviado no se reenvía desde ese control; los trabajos duplicados se omiten y los avisos superados por un cambio de estado se cancelan antes de enviarse. Un fallo SMTP queda registrado sin revertir la configuración de la tienda. Si se interrumpe un envío, hay que comprobar la recepción antes de reintentar. «Enviado» significa aceptación por SMTP, no entrega en bandeja ni lectura.
 
 Despliegue: ejecutar `php artisan migrate --force`, limpiar vistas/rutas, reconstruir la configuración y `php artisan queue:restart`. Mantener el trabajador automático o usar Procesar pendientes. La migración añade `stores.contact_email` y la tabla de avisos; no modifica `.env` ni envía mensajes por sí sola.
+
+
+### Diseño de catálogos públicos por tienda
+
+Las páginas `/tiendas-de-discos/{id}/{slug}` utilizan `discovery/store.blade.php`, sus tarjetas específicas y `store-catalog.css`. Incluyen logo real, fondo de tocadiscos existente, contadores públicos de álbum/formato distintos, filtros de artista/álbum, formato y condición, y orden por reciente incorporación, precio de la propia tienda, artista o álbum. El encabezado resume el catálogo público completo; el listado y su contador respetan los filtros. En escritorio amplio se muestran cinco columnas; en teléfono, dos.
+
+Las tarjetas conservan el precio y portada de la tienda visitada y cuentan las otras tiendas con ofertas públicas del mismo álbum/formato, aplicando la condición seleccionada. Varias publicaciones de una misma tienda cuentan una vez. «Precio único» significa que solo se encontró una tienda disponible en el catálogo monitoreado; no afirma exclusividad nacional. Cada tarjeta abre la ficha comparativa y conserva filtros, orden y página en `return_to`. Las publicaciones ocultas por cuota, inactivas o agotadas no inflan los contadores públicos. Los órdenes alternativos se marcan `noindex, follow`; las URLs principales y filtros de formato mantienen su canónica según la política SEO existente.
+
+Se verificó localmente con Punto Musical en Chrome de escritorio y vista móvil de 400 px, incluidos filtro CD y ordenación ascendente. La comprobación utilizó datos locales (7.793 álbumes/formatos: 4.163 CD y 3.630 vinilos), no afirma que coincidan con la extracción más reciente de producción. No requiere migración.

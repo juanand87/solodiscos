@@ -38,6 +38,11 @@ class CatalogDiscovery {
         app(InitialPriceDiscounts::class)->attach($rows->flatMap(fn($p)=>$p->album->offers)->unique('id')->values());
         return $rows;
     }
+    public function storeSummary(Store $store):array {
+        $published=Offer::available()->where('store_id',$store->id)->select('album_id','format')->groupBy('album_id','format');
+        $counts=DB::query()->fromSub($published->toBase(),'published')->select('format')->selectRaw('COUNT(*) as total')->groupBy('format')->pluck('total','format');
+        return ['total'=>(int)($counts['cd']??0)+(int)($counts['vinyl']??0),'cd'=>(int)($counts['cd']??0),'vinyl'=>(int)($counts['vinyl']??0)];
+    }
     public function publications(Request $r,?array $artists=null,?int $store=null,int $size=25){
         $filter=function($q)use($r,$artists,$store){
             $q->available();if($store)$q->where('store_id',$store);
@@ -47,8 +52,19 @@ class CatalogDiscovery {
         };
         $query=Offer::select('album_id','format');$filter($query);
         if($r->filled('q'))$query->whereHas('album',fn($q)=>$q->where(fn($q)=>$q->where('title','like','%'.$r->input('q').'%')->orWhere('artist','like','%'.$r->input('q').'%')));
-        $page=$query->groupBy('album_id','format')->orderBy(Album::select('title')->whereColumn('albums.id','offers.album_id')->limit(1))->orderBy('album_id')->orderBy('format')->paginate($size)->withQueryString();
-        $page->load(['album.offers'=>function($q)use($filter){$filter($q);$q->with('store');}]);
+        $query->groupBy('album_id','format');
+        $sort=$r->input('sort',$store!==null?'recent':'title');
+        if($sort==='recent')$query->orderByRaw('MAX(offers.created_at) DESC')->orderByRaw('MAX(offers.id) DESC');
+        elseif($sort==='price_asc')$query->orderByRaw('MIN(offers.price) ASC');
+        elseif($sort==='price_desc')$query->orderByRaw('MIN(offers.price) DESC');
+        elseif($sort==='artist')$query->orderBy(Album::select('artist')->whereColumn('albums.id','offers.album_id')->limit(1));
+        $page=$query->orderBy(Album::select('title')->whereColumn('albums.id','offers.album_id')->limit(1))->orderBy('album_id')->orderBy('format')->paginate($size)->withQueryString();
+        // Keep store membership/prices in the result query; load public competitors for the comparison count.
+        $page->load(['album.offers'=>function($q)use($r){
+            $q->available()->with('store');
+            if($r->filled('format'))$q->where('format',$r->input('format'));
+            if($r->filled('condition'))$q->where('condition',$r->input('condition'));
+        }]);
         app(InitialPriceDiscounts::class)->attach($page->getCollection()->flatMap(fn($p)=>$p->album->offers)->unique('id')->values());
         return $page;
     }
