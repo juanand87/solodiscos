@@ -9,12 +9,13 @@ class CatalogImporter {
     private int $ignoredUnavailable=0;
     public function __construct(private StoreClient $client, private ProductNormalizer $normalizer, private BillboardIdentityResolver $billboard,private PuntoMusicalReview $punto,private AlToqueReview $altoque,private NeedleIdentityResolver $needle) {}
     public function run(ScrapeRun $run): void {
-        $this->invalidPrices=0;
+        $state=$run->continuation_state??[];
+        $this->invalidPrices=(int)($state['invalid_prices']??0);
         $store=$run->store;
-        $this->knownExternalIds=array_fill_keys($store->offers()->pluck('external_id')->all(),true);$this->ignoredUnavailable=0;
+        $this->knownExternalIds=array_fill_keys($store->offers()->pluck('external_id')->all(),true);$this->ignoredUnavailable=(int)($state['ignored_unavailable']??0);
         if (!$store->active) { $run->update(['status'=>'cancelled','message'=>'Tienda pausada.','finished_at'=>now()]); return; }
-        $run->update(['status'=>'running','started_at'=>now(),'heartbeat_at'=>now()]); $store->update(['last_attempt_at'=>now()]);
-        $seen=[]; $skipped=0;$invalidBsale=0; $started=$store->cycle_started_at??now()->startOfSecond();
+        $run->update(['status'=>'running','started_at'=>$run->started_at??now(),'heartbeat_at'=>now()]); $store->update(['last_attempt_at'=>now()]);
+        $previousImported=(int)$run->imported;$seen=[]; $skipped=(int)($state['skipped']??0);$invalidBsale=0; $started=$store->cycle_started_at??now()->startOfSecond();
         $store->update(['cycle_started_at'=>$started]);
         if (!$store->logo_url && !$store->logo_checked_at) {
             try { app(StoreBranding::class)->discover($store); } catch (\Throwable) { /* Branding never prevents a catalogue update. */ }
@@ -22,7 +23,10 @@ class CatalogImporter {
         try {
             $shopifyCollections=$store->platform==='shopify'?(config('scraping.shopify_collections',[])[parse_url($store->url,PHP_URL_HOST)]??[]):[];
             $reported=0;$cdmaniaTotal=null;$cdmaniaIds=[];
-            for ($page=$store->next_page??1;$page<=200;$page++) {
+            $wooSettings=$store->platform==='woocommerce'?(config('scraping.woocommerce_catalogs',[])[parse_url($store->url,PHP_URL_HOST)]??[]):[];
+            $pageSize=max(1,min(100,(int)($wooSettings['page_size']??100)));
+            $maxPages=(int)ceil(20000/$pageSize);$firstPage=(int)($store->next_page??1);
+            for ($page=$firstPage;$page<=$maxPages;$page++) {
                 $run->update(['current_page'=>$page,'heartbeat_at'=>now()]);
                 $batch=null;
                 if ($store->platform==='cdmania') {
@@ -41,8 +45,9 @@ class CatalogImporter {
                         $path='/collections/'.$slug.'/products.json';
                         $run->update(['message'=>'Colección '.$slug.' · consultando página '.$page.'.']);
                     }
-                    $data=$this->client->get($store->url,$path,
-                        $store->platform==='shopify'?['limit'=>100,'page'=>$page]:['per_page'=>100,'page'=>$page,'stock_status'=>['instock','outofstock','onbackorder']]);
+                    $query=$store->platform==='shopify'?['limit'=>100,'page'=>$page]:['per_page'=>$pageSize,'page'=>$page,'stock_status'=>['instock','outofstock','onbackorder']];
+                    if($store->platform==='woocommerce'&&($wooSettings['send_per_page']??true)===false)unset($query['per_page']);
+                    $data=$this->client->get($store->url,$path,$query);
                     $products=$store->platform==='shopify'?($data['products']??null):$data;
                 }
                 if (!is_array($products) || !array_is_list($products)) throw new RuntimeException('Formato de catálogo inesperado.');
@@ -86,9 +91,9 @@ class CatalogImporter {
                         $seen[]=$this->save($store,(string)$product['id'],$product['name']??'',$metadata,($product['short_description']??'')."\n".($product['description']??''),$product['permalink']??$store->url,$product['images'][0]['src']??null,$price,$stock,$prices['currency_code']??$store->currency,
                             ['categories'=>array_column($product['categories']??[],'name'),'category_slugs'=>array_column($product['categories']??[],'slug'),'tags'=>array_column($product['tags']??[],'name'),'attributes'=>$attributeHints,'sku'=>$product['sku']??null,'barcode'=>$product['global_unique_id']??null,'reported_price'=>$raw,'reported_stock_quantity'=>app(StockQuantities::class)->wooReported($product)]);
                     }
-                    if (count($seen)>=$reported+10) { $reported=count($seen); $run->update(['imported'=>$reported,'heartbeat_at'=>now()]); }
+                    if (count($seen)>=$reported+10) { $reported=count($seen); $run->update(['imported'=>$previousImported+$reported,'heartbeat_at'=>now()]); }
                 }
-                $run->update(['imported'=>count($seen),'heartbeat_at'=>now()]);
+                $run->update(['imported'=>$previousImported+count($seen),'heartbeat_at'=>now()]);
                 if($store->platform==='cdmania'&&!$batch['has_next'])break;
                 if ($shopifyCollections && count($products)<100) {
                     if ((int)$store->shopify_collection+1<count($shopifyCollections)) {
@@ -102,9 +107,13 @@ class CatalogImporter {
                     }
                     break;
                 }
-                if ($store->platform!=='bsale' && count($products)<100) break;
-                if ($page===200) throw new RuntimeException('Límite de 20.000 publicaciones alcanzado; catálogo incompleto.');
+                if ($store->platform!=='bsale' && count($products)<$pageSize) break;
+                if ($page===$maxPages) throw new RuntimeException('Límite de 20.000 publicaciones alcanzado; catálogo incompleto.');
                 $store->update(['next_page'=>$page+1]);
+                if($store->platform==='woocommerce'&&!empty($wooSettings['pages_per_batch'])&&$page-$firstPage+1>=(int)$wooSettings['pages_per_batch']){
+                    $run->update(['continuation_state'=>['skipped'=>$skipped,'invalid_prices'=>$this->invalidPrices,'ignored_unavailable'=>$this->ignoredUnavailable],'status'=>'queued','message'=>'Avance guardado hasta la página '.$page.'. El siguiente lote continuará automáticamente.','heartbeat_at'=>now()]);
+                    return;
+                }
                 sleep(2);
             }
             $previous=$store->offers()->count();
@@ -120,13 +129,13 @@ class CatalogImporter {
             if ($invalidBsale) $message.=" Se omitieron $invalidBsale registros Bsale sin identificador, título o enlace válido.";
             if ($this->invalidPrices) $message.=" Se dejaron {$this->invalidPrices} publicaciones sin precio válido y despublicadas para revisión.";
             if ($this->ignoredUnavailable) $message.=' Se omitieron '.$this->ignoredUnavailable.' productos sin stock confirmado que nunca se habían registrado en SoloDiscos.';
-            DB::transaction(function()use($store,$run,$started,$skipped,$invalidBsale,$seen,$message){
+            DB::transaction(function()use($store,$run,$started,$skipped,$invalidBsale,$seen,$message,$previousImported){
                 if(!$skipped && !$invalidBsale)app(StockQuantities::class)->missingSales($store,$started);
-                $run->update(['status'=>($skipped || $invalidBsale || $this->invalidPrices)?'warning':'success','imported'=>count($seen),'message'=>$message,'finished_at'=>now()]);
+                $run->update(['status'=>($skipped || $invalidBsale || $this->invalidPrices)?'warning':'success','imported'=>$previousImported+count($seen),'message'=>$message,'finished_at'=>now()]);
                 $store->update(['last_success_at'=>now(),'next_page'=>1,'cycle_started_at'=>null,'bsale_collection'=>0,'shopify_collection'=>0]);
             });
         } catch (\Throwable $e) {
-            $run->update(['status'=>'failed','imported'=>count($seen),'message'=>mb_substr($e->getMessage(),0,2000),'finished_at'=>now()]);
+            $run->update(['status'=>'failed','imported'=>$previousImported+count($seen),'message'=>mb_substr($e->getMessage(),0,2000),'finished_at'=>now()]);
         }
     }
     private function save(Store $store,string $external,string $title,string $metadata,string $description,string $url,?string $image,mixed $price,string $stock,string $currency,array $source=[]): int {

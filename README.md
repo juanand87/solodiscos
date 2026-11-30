@@ -494,3 +494,12 @@ El formulario requiere nombre, correo válido, mensaje de 10 a 6.000 caracteres 
 Contacto se enlaza en el pie de página, las políticas de privacidad, seguridad e información para tiendas, y el sitemap. Las páginas públicas no contienen notas editoriales de tareas pendientes. Las cookies de sesión se describen con el plazo configurado mediante SESSION_LIFETIME. Validación con ContactTest, PublicPoliciesTest y SeoTest; Mail::fake comprueba destinatario y Reply-To sin enviar correos reales. La entrega final requiere que el SMTP del servidor esté habilitado y que exista el buzón de destino.
 
 Despliegue: actualizar desde GitHub y ejecutar desde app/: `php artisan config:clear`, `php artisan route:clear`, `php artisan view:clear`, `php artisan config:cache`. No requiere migraciones ni cambios en el plugin WooCommerce.
+
+
+### Tocadiscos
+
+`php artisan stores:add-tocadiscos --scrape` registra `https://tocadiscos.cl` como WooCommerce y encola su extracción sin duplicar el dominio ni sobrescribir una condición configurada manualmente. Usa su logo público; la condición queda sin especificar si no hay evidencia. El clasificador conserva solo CD/vinilo y excluye formatos y artículos ajenos al catálogo.
+
+Su Store API pública acepta `page` y `stock_status`, pero responde HTTP 403 al parámetro `per_page`. La configuración por dominio omite ese parámetro, utiliza sus páginas predeterminadas de diez productos y permite hasta 2.000 páginas, con el mismo límite de 20.000 productos de origen. Cada lote procesa hasta 50 páginas y encola la continuación del mismo recorrido, conservando el cursor, el comienzo del ciclo, el contador y las observaciones. Los ausentes solo se concilian al terminar todo el recorrido; una interrupción o un lote intermedio no convierte ausencias en ventas. Los demás dominios mantienen sus peticiones habituales.
+
+Requiere la migración `2026_11_30_160000_add_scrape_continuation_state`, recargar la configuración y reiniciar los trabajadores. La primera comprobación local importó 30 productos reales de tres páginas (28 publicados y dos pendientes de identificar artista/álbum), verificó precios CLP y formatos CD/vinilo, y dejó la continuación desde la página 4 en cola. Esto no equivale a una extracción completa de los 10.122 productos informados por la tienda en esa consulta.

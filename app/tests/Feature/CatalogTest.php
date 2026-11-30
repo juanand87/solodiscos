@@ -28,13 +28,13 @@ class CatalogTest extends TestCase {
         $this->assertEquals('Pink Floyd',$offer->album->artist);
         $run=ScrapeRun::latest('id')->first();
         $this->assertEquals(1,$run->current_page);$this->assertNotNull($run->started_at);$this->assertNotNull($run->heartbeat_at);
-        $this->get('/')->assertOk()->assertSee('The Wall'); $this->get(\App\Services\AlbumUrl::route([$offer->album_id,'vinyl']))->assertOk()->assertSee('Ver en tienda');
+        $this->get('/')->assertOk()->assertSee('The Wall'); $this->get(\App\Services\AlbumUrl::route([$offer->album_id,'vinyl']))->assertOk()->assertSee('Ver tienda');
         app(CatalogImporter::class)->run(ScrapeRun::create(['store_id'=>$store->id]));
         $this->assertDatabaseCount('offers',1); $this->assertDatabaseCount('offer_observations',1);
         $this->client([$this->product(false)]);
         app(CatalogImporter::class)->run(ScrapeRun::create(['store_id'=>$store->id]));
         $this->assertEquals(0,Offer::available()->count()); $this->assertDatabaseCount('offer_observations',2);
-        $this->get(\App\Services\AlbumUrl::route([$offer->album_id,'vinyl']))->assertOk()->assertSee('Sin ofertas disponibles')->assertDontSee('Ver en tienda');
+        $this->get(\App\Services\AlbumUrl::route([$offer->album_id,'vinyl']))->assertOk()->assertSee('Sin ofertas disponibles')->assertDontSee('Ver tienda');
         $this->client([$this->product(true)]);app(CatalogImporter::class)->run(ScrapeRun::create(['store_id'=>$store->id]));
         $this->get(\App\Services\AlbumUrl::route([$offer->album_id,'vinyl']))->assertOk()->assertSee('Vendido por:')->assertDontSee('Disponible');
     }

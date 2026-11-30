@@ -10,6 +10,6 @@ class ScrapeStore implements ShouldQueue {
     public int $timeout=1800;
     public int $tries=1;
     public function __construct(public int $runId) {}
-    public function handle(CatalogImporter $importer): void { $run=ScrapeRun::findOrFail($this->runId); if ($run->status==='queued') $importer->run($run); }
+    public function handle(CatalogImporter $importer): void { $run=ScrapeRun::findOrFail($this->runId); if ($run->status==='queued') { $importer->run($run); if($run->fresh()->status==='queued')self::dispatch($run->id)->delay(now()->addSeconds(3)); } }
     public function failed(?Throwable $e): void { ScrapeRun::whereKey($this->runId)->update(['status'=>'failed','finished_at'=>now(),'message'=>'Trabajo interrumpido o tiempo máximo excedido. Puedes volver a ejecutarlo.']); }
 }
