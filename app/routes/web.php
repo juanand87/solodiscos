@@ -77,6 +77,9 @@ Route::prefix('tiendas')->name('portal.')->group(function(){
     });
 });
 Route::middleware('auth:web')->prefix('admin')->group(function() {
+    Route::get('/tiendas/{store}/avisos/{notice}',[\App\Http\Controllers\StoreVisibilityNoticeController::class,'preview'])->name('admin.visibility.preview');
+    Route::post('/tiendas/{store}/avisos/{notice}/reenviar',[\App\Http\Controllers\StoreVisibilityNoticeController::class,'retry'])->middleware('throttle:3,1')->name('admin.visibility.retry');
+
     Route::get('/opiniones',[\App\Http\Controllers\FeedbackController::class,'admin'])->name('admin.feedback');
     Route::put('/opiniones/{feedback}',[\App\Http\Controllers\FeedbackController::class,'moderate'])->whereNumber('feedback')->name('feedback.moderate');
     Route::get('/suscriptores',[\App\Http\Controllers\FeedbackController::class,'subscribers'])->name('admin.subscribers');

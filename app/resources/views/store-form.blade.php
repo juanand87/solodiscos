@@ -19,6 +19,8 @@
 @if($store->exists)<p>Estado: <strong>{{ ['free'=>'Libre','limited'=>'Limitada','associated'=>'Asociada'][$store->portalState()] }}</strong> · Visibilidad efectiva: <strong>{{ $store->visibilityPercent() }}%</strong>.</p>@endif
 <input type="hidden" name="portal_limited" value="0">
 <label class="check"><input type="checkbox" name="portal_limited" value="1" @checked(old('portal_limited',$store->portal_limited))> Limitar tienda</label>
+<label>Correo para avisos de la tienda<input name="contact_email" type="email" maxlength="254" value="{{ old('contact_email',$store->contact_email) }}" placeholder="contacto@tienda.cl"><small>Destinatario de los avisos de visibilidad. Si lo dejas vacío, se usará una cuenta verificada del dominio de la tienda. No se inventan direcciones ni se envían avisos sin destinatario.</small></label>
+<p>Al reducir la visibilidad efectiva, se registra un aviso con la actividad de los últimos 60 días y el enlace al programa. Se enviará mediante el SMTP configurado al procesar la cola. Guardar de nuevo el mismo porcentaje no repite el aviso.</p>
 <label>Visibilidad del catálogo (%)<input type="number" name="catalog_visibility_percent" min="0" max="100" step="1" required value="{{ old('catalog_visibility_percent',$store->catalog_visibility_percent??100) }}"><small>Porcentaje de productos aptos que se publican: 100 = todos; 0 = ninguno. Se redondea hacia abajo. Los demás permanecen en el catálogo privado. La selección es estable por ID y se recalcula al cambiar el catálogo. El porcentaje solo se aplica al estado Limitada; una tienda asociada siempre recupera el 100%.</small></label>
 <p>Libre: oportunidades completas, sin solicitudes, plan ni integración. Limitada: hasta cinco oportunidades por visita, solicitudes bloqueadas y acceso al acuerdo. Asociada: todas las funciones, independientemente de la conexión del plugin.</p>
 <input type="hidden" name="commercial_agreement_active" value="0">
@@ -36,4 +38,18 @@
 </fieldset>
 <label class="full">URL del logo (opcional)<input type="url" name="logo_url" value="{{ old('logo_url',$store->logo_url) }}" placeholder="https://tienda.cl/logo.png"><small>Se intenta extraer automáticamente al importar por primera vez. Puedes reemplazarlo aquí.</small></label>
 <div class="notice full">El conector usa el catálogo público. Algunas tiendas requieren adaptaciones. Los productos variables de WooCommerce se omiten con una observación para evitar precios incorrectos.</div><div class="full"><button class="button">Guardar tienda</button></div></form>
-@if($store->exists)<section class="panel"><h2>Logo de la tienda</h2>@if($store->logo_url)<img class="store-logo-preview" src="{{ $store->logo_url }}" alt="{{ $store->name }}" referrerpolicy="no-referrer">@endif<form method="post" action="{{ route('stores.logo',$store) }}">@csrf<button class="button secondary">Extraer logo del sitio</button></form></section>@endif @endsection
+@if($store->exists)<section class="panel"><h2>Logo de la tienda</h2>@if($store->logo_url)<img class="store-logo-preview" src="{{ $store->logo_url }}" alt="{{ $store->name }}" referrerpolicy="no-referrer">@endif<form method="post" action="{{ route('stores.logo',$store) }}">@csrf<button class="button secondary">Extraer logo del sitio</button></form></section>@endif
+@if($store->exists)
+<section class="panel" id="avisos-visibilidad"><h2>Avisos de visibilidad</h2><p>Se conserva una copia de los datos de cada aviso. Un correo marcado como enviado fue aceptado por el servidor SMTP; no confirma su lectura ni la entrega en la bandeja de entrada.</p>
+@forelse($visibilityNotices as $notice)
+<div class="panel"><strong>{{ $notice->created_at->format('d/m/Y H:i') }} · {{ $notice->visibility_percent }}% de visibilidad</strong>
+<p>{{ $notice->recipient ?: 'Aviso pendiente: falta correo. Guarda un destinatario y pulsa Enviar aviso.' }} · {{ ['pending'=>'Pendiente / en cola','sending'=>'Enviando','sent'=>'Enviado','failed'=>'No se pudo confirmar el envío','cancelled'=>'Cancelado por cambio de estado'][$notice->status]??$notice->status }}</p>
+@if($notice->sent_at)<p>Enviado: {{ $notice->sent_at->format('d/m/Y H:i') }}</p>@endif
+@if($notice->last_error)<p>{{ $notice->last_error }}</p>@endif
+<a class="button secondary" href="{{ route('admin.visibility.preview',[$store,$notice]) }}" target="_blank" rel="noopener">Ver correo y estadísticas</a>
+@if(in_array($notice->status,['pending','failed']))<form method="post" action="{{ route('admin.visibility.retry',[$store,$notice]) }}">@csrf<button class="button secondary">{{ $notice->status==='failed'?'Reintentar envío':'Enviar aviso' }}</button></form>@endif
+</div>
+@empty<p>No hay avisos registrados. Se crearán al reducir la visibilidad efectiva; no se envían correos retroactivos automáticamente.</p>@endforelse
+</section>
+@endif
+@endsection

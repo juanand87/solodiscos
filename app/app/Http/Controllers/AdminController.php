@@ -44,7 +44,7 @@ class AdminController extends Controller {
     }
     public function form(?Store $store=null) {
         $store??=new Store(['interval_hours'=>48,'active'=>true,'currency'=>'CLP','default_condition'=>'unknown']);
-        return view('store-form',['store'=>$store,'partnerAccess'=>$store->exists?app(\App\Services\StorePartnerAccess::class)->status($store):null,'signatures'=>$store->exists?\App\Models\PartnerAgreementSignature::where('store_id',$store->id)->latest('id')->get():collect()]);
+        return view('store-form',['store'=>$store,'partnerAccess'=>$store->exists?app(\App\Services\StorePartnerAccess::class)->status($store):null,'visibilityNotices'=>$store->exists?\App\Models\StoreVisibilityNotice::where('store_id',$store->id)->latest('id')->limit(10)->get():collect(),'signatures'=>$store->exists?\App\Models\PartnerAgreementSignature::where('store_id',$store->id)->latest('id')->get():collect()]);
     }
     public function save(Request $r,StoreClient $client,?Store $store=null) {
         $url=rtrim(trim((string)$r->input('url')),'/');
@@ -64,7 +64,7 @@ class AdminController extends Controller {
             'category_condition_fallback'=>['sometimes','required',Rule::in(['unknown','new','used'])],
             'interval_hours'=>'required|integer|min:6|max:168','active'=>'sometimes|boolean','logo_url'=>'nullable|url:http,https|max:2000','commercial_agreement_active'=>'sometimes|boolean',
             'commercial_agreement_reference'=>'nullable|string|max:255','commercial_agreement_signed_at'=>'nullable|date_format:Y-m-d|before_or_equal:today',
-            'portal_limited'=>'sometimes|boolean','catalog_visibility_percent'=>'sometimes|required|integer|between:0,100'],
+            'contact_email'=>'nullable|email:rfc|max:254','portal_limited'=>'sometimes|boolean','catalog_visibility_percent'=>'sometimes|required|integer|between:0,100'],
             ['url.unique'=>'Esta tienda ya está registrada. Usa el registro existente para actualizar su catálogo.']);
         if($data['platform']==='cdmania'&&$data['url']!==\App\Services\CdmaniaCatalog::URL)throw ValidationException::withMessages(['url'=>'El conector CDManía es específico para https://cdmania.cl.']);
         if($data['default_condition']==='category'){

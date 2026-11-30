@@ -7,6 +7,7 @@ class StoreConditions {
     public function configure(Store $store,array $values,bool $reviewAutomatic=false): int {
         return DB::transaction(function()use($store,$values,$reviewAutomatic){
             if($store->exists)$store=Store::whereKey($store->id)->lockForUpdate()->firstOrFail();
+            $previousVisibility=$store->visibilityPercent();
             $before=$store->default_condition;$store->fill($values);
             $rulesChanged=$store->isDirty(['new_condition_categories','used_condition_categories','category_condition_fallback']);
             $store->save();$mode=$store->default_condition;$changed=[];
@@ -33,6 +34,7 @@ class StoreConditions {
             }
             foreach(array_chunk($changed,500) as $ids)DB::table('offer_price_tracking')->whereIn('offer_id',$ids)
                 ->update(['status'=>'closed','closed_at'=>now(),'close_reason'=>'condition_policy_changed']);
+            app(StoreVisibilityNotices::class)->changed($store,$previousVisibility);
             DB::afterCommit(fn()=>PriceHistory::invalidate());
             return count($changed);
         });

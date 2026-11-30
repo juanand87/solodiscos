@@ -38,7 +38,9 @@ class StorePortalAuthController extends Controller {
             throw ValidationException::withMessages(['email'=>'Correo o contraseña incorrectos.']);
         }
         RateLimiter::clear($key);
-        $r->session()->regenerate();return redirect()->route('portal.dashboard');
+        $r->session()->regenerate();
+        if($r->session()->get('portal.program-intended')&&Auth::guard('store')->user()->hasVerifiedEmail()){$r->session()->forget('portal.program-intended');return redirect()->route('portal.plan');}
+        return redirect()->route('portal.dashboard');
     }
     public function verification(){return view('portal.verify',['account'=>Auth::guard('store')->user()]);}
     private function sendVerification(StoreAccount $account,PortalMail $mail){
@@ -50,7 +52,8 @@ class StorePortalAuthController extends Controller {
         $account=Auth::guard('store')->user();
         abort_unless((string)$account->id===$id && hash_equals(sha1($account->email),$hash),403);
         if(!$account->hasVerifiedEmail())$account->markEmailAsVerified();
-        return redirect()->route('portal.dashboard')->with('status','Correo verificado. Ya puedes consultar tu tienda.');
+        $target=$r->session()->pull('portal.program-intended')?'portal.plan':'portal.dashboard';
+        return redirect()->route($target)->with('status','Correo verificado. Ya puedes consultar tu tienda.');
     }
     public function logout(Request $r){Auth::guard('store')->logout();$r->session()->regenerate();$r->session()->regenerateToken();return redirect()->route('portal.login');}
     public function forgot(){return view('portal.password',['reset'=>false]);}
