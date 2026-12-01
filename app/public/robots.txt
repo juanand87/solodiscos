@@ -1,6 +1,7 @@
 User-agent: *
 Disallow: /admin
-Disallow: /tiendas
+Disallow: /tiendas$
+Disallow: /tiendas/
 Disallow: /ir/
 Disallow: /up
 
