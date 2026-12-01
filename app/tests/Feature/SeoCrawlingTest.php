@@ -7,7 +7,7 @@ class SeoCrawlingTest extends TestCase {
     public function test_robots_allow_public_store_directories_and_block_private_store_portal():void {
         $rules=[];foreach(file(public_path('robots.txt'),FILE_IGNORE_NEW_LINES) as $line)if(preg_match('/^Disallow:\s*(\S+)/',$line,$m))$rules[]=$m[1];
         $blocked=function($path)use($rules){foreach($rules as $rule){$pattern=str_replace('\\*','.*',preg_quote($rule,'~'));$pattern=preg_replace('/\\\\\$$/','$',$pattern);if(preg_match('~^'.$pattern.'~',$path))return true;}return false;};
-        foreach(['/tiendas','/tiendas/ingresar','/tiendas/registro','/admin/estadisticas','/ir/123'] as $path)$this->assertTrue($blocked($path),$path);
+        foreach(['/tiendas','/tiendas?from=menu','/tiendas/ingresar','/tiendas/registro','/admin/estadisticas','/ir/123'] as $path)$this->assertTrue($blocked($path),$path);
         foreach(['/tiendas-de-discos','/tiendas-de-discos/10/punto-musical','/artistas','/album/queen-greatest-hits/cd'] as $path)$this->assertFalse($blocked($path),$path);
     }
     public function test_all_public_hubs_redirect_permanently_once_with_path_and_query_preserved():void {

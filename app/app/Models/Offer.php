@@ -3,6 +3,14 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 class Offer extends Model {
     protected $guarded = [];
+    protected static function booted():void {
+        static::saving(function(Offer $offer){
+            // Polling timestamps/quantity counts do not mean the public page changed.
+            $before=$offer->getOriginal('source_metadata')??[];$after=$offer->source_metadata??[];
+            $identifiersChanged=($before['barcode']??null)!==($after['barcode']??null)||($before['catalog_number']??null)!==($after['catalog_number']??null);
+            if(!$offer->exists||$identifiersChanged||$offer->isDirty(['title','description','url','image','price','currency','availability','missing_since','album_id','format','condition','excluded_reason']))$offer->seo_updated_at=now();
+        });
+    }
     protected function casts(): array { return ['checked_at'=>'datetime','stock_quantity_checked_at'=>'datetime','stock_quantity'=>'integer','reviewed'=>'boolean','source_metadata'=>'array']; }
     public function store() { return $this->belongsTo(Store::class); }
     public function album() { return $this->belongsTo(Album::class); }

@@ -13,7 +13,7 @@ class StoreConditions {
             $store->save();$mode=$store->default_condition;$changed=[];
             if(in_array($mode,['new','used'])){
                 $changed=$store->offers()->where('condition','!=',$mode)->lockForUpdate()->pluck('id')->all();
-                foreach(array_chunk($changed,500) as $ids)Offer::whereKey($ids)->update(['condition'=>$mode]);
+                foreach(array_chunk($changed,500) as $ids)Offer::whereKey($ids)->update(['condition'=>$mode,'seo_updated_at'=>now()]);
             }elseif($before!==$mode || $reviewAutomatic || ($mode==='category' && $rulesChanged)){
                 $normalizer=app(ProductNormalizer::class);
                 $store->offers()->where('reviewed',false)->orderBy('id')->lockForUpdate()->chunkById(200,function($offers)use($normalizer,$store,$mode,$before,$reviewAutomatic,&$changed){

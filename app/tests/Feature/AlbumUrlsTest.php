@@ -20,7 +20,7 @@ class AlbumUrlsTest extends TestCase {
         foreach(['/album/'.$offer->album_id.'/vinyl','/album/'.$offer->album_id.'/vinilo','/album/'.$offer->album_id,'/album/soda-stereo-sueno-stereo/vinyl','/album/soda-stereo-sueno-stereo'] as $old){
             $this->get($old.'?return_to=%2F&utm_source=test')->assertStatus(301)->assertRedirect('http://localhost'.$path.'?return_to=%2F&utm_source=test');
         }
-        $this->get($path)->assertOk()->assertSee('Sueño Stereo')->assertSee('Ver en tienda');
+        $this->get($path)->assertOk()->assertSee('Sueño Stereo')->assertSee('Ver tienda');
         $this->get($path.'?return_to=%2F')->assertSee('<link rel="canonical" href="http://localhost'.$path.'">',false);
         $this->get('/album/'.$offer->album_id.'/cd')->assertNotFound();
         $this->get('/album/no-existe/vinilo')->assertNotFound();
@@ -48,13 +48,13 @@ class AlbumUrlsTest extends TestCase {
             ['availability'=>'in_stock','missing_since'=>now(),'checked_at'=>now()],
         ] as $state){
             $offer->update($state);PriceHistory::invalidate();
-            $response=$this->get($url)->assertOk()->assertSee('Sin ofertas disponibles')->assertSee('Sueño Stereo')->assertSee('https://shop.example/cover.jpg')->assertDontSee('35.900')->assertDontSee('Ver en tienda');
+            $response=$this->get($url)->assertOk()->assertSee('Sin ofertas disponibles')->assertSee('Sueño Stereo')->assertSee('https://shop.example/cover.jpg')->assertDontSee('35.900')->assertDontSee('Ver tienda');
             $response->assertSee('index, follow, max-image-preview:large');
             $this->get('/album/'.$offer->album_id.'/vinyl')->assertStatus(301)->assertRedirect($url);
             $this->get('/sitemap-discos-1.xml')->assertOk()->assertSee('/album/soda-stereo-sueno-stereo/vinilo');
         }
         $offer->update(['availability'=>'in_stock','missing_since'=>null,'checked_at'=>now()]);
-        $this->get($url)->assertOk()->assertSee('35.900')->assertSee('Ver en tienda')->assertDontSee('Sin ofertas disponibles');
+        $this->get($url)->assertOk()->assertSee('35.900')->assertSee('Ver tienda')->assertDontSee('Sin ofertas disponibles');
         $this->get($url.'?condition=used')->assertOk()->assertSee('Sin ofertas disponibles')->assertSee('noindex, follow')->assertSee('Ver ficha sin filtros');
     }
     public function test_excluded_inactive_and_plan_hidden_offers_do_not_create_public_fallback_pages(): void {

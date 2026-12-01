@@ -4,7 +4,7 @@ use App\Models\{Album,Offer,Store};
 use Illuminate\Http\Request;
 class CatalogController extends Controller {
     public function index(Request $r) {
-        $settings=$r->validate(['per_page'=>'nullable|integer|in:25,50,100,250']);
+        $settings=$r->validate(['per_page'=>'nullable|integer|in:25,50,100,250','page'=>'nullable|integer|min:1|max:100000']);
         $perPage=(int)($settings['per_page']??25);
         $filter=function($q) use($r) {
             $q->available();
@@ -17,12 +17,15 @@ class CatalogController extends Controller {
         if ($r->input('sort','stores')==='stores') $query->orderByRaw('COUNT(DISTINCT store_id) DESC');
         elseif ($r->sort==='recent') $query->orderByRaw('MAX(updated_at) DESC');
         $publications=$query->orderBy(Album::select('artist')->whereColumn('albums.id','offers.album_id')->limit(1))->orderBy('album_id')->orderBy('format')->paginate($perPage)->withQueryString();
+        abort_if((int)$r->input('page',1)>1&&$publications->isEmpty(),404);
         $publications->load(['album.offers'=>function($q)use($filter){$q->with('store');$filter($q);}]);
         app(\App\Services\InitialPriceDiscounts::class)->attach($publications->getCollection()->flatMap(fn($publication)=>$publication->album->offers)->unique('id')->values());
-        $partnerStores=Store::where('active',true)->whereHas('offers',fn($q)=>$q->available())->orderBy('name')->get(['id','name','logo_url']);
-        $bannerCovers=Offer::available()->where('format','cd')->whereNotNull('image')->orderByDesc('checked_at')->limit(4)->get(['image','title']);
+        $landing=!$r->filled('q')&&!$r->filled('format')&&!$r->filled('condition')&&(int)$r->input('page',1)===1;
+        $partnerStores=$landing?Store::where('active',true)->whereIn('id',Offer::available()->select('store_id')->distinct())->orderBy('name')->get(['id','name','logo_url']):collect();
+        // Only the landing banner uses this one cover; do not sort the whole catalogue by polling time.
+        $bannerCovers=$landing?Offer::available()->where('format','cd')->whereNotNull('image')->orderByDesc('id')->limit(1)->get(['image','title']):collect();
         $featuredPublications=collect();
-        if(!$r->filled('q')&&!$r->filled('format')&&!$r->filled('condition')&&(int)$r->input('page',1)===1){
+        if($landing){
             $featuredPublications=Offer::available()->whereNotNull('image')->select('album_id','format')->groupBy('album_id','format')
                 ->orderByRaw('COUNT(DISTINCT store_id) DESC')->orderBy('album_id')->orderBy('format')->limit(10)->get();
             $featuredPublications->load(['album.offers'=>fn($q)=>$q->available()->with('store')]);
@@ -45,6 +48,9 @@ class CatalogController extends Controller {
             if(!empty($filters['comparison']))$q->where('checked_at','>=',now()->subHours(\App\Services\PriceHistory::MAX_GAP_HOURS));
         };
         $formats=$album->offers()->discoverable()->distinct()->orderBy('format')->pluck('format');
+        if($formats->isEmpty()||($format&&!$formats->contains($format))){
+            if($target=app(\App\Services\ReviewedAlbumRedirect::class)->target($album,$format))return redirect()->to(\App\Services\SeoMetadata::url(\App\Services\AlbumUrl::path($target[0],$target[1]),$r->query()),301);
+        }
         abort_if($formats->isEmpty(),404);
         if (!$format)$format=$formats->contains('vinyl')?'vinyl':$formats->first();
         abort_unless($formats->contains($format),404);

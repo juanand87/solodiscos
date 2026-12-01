@@ -13,6 +13,7 @@ class DiscountController extends Controller {
         if(!empty($filters['q']))$query->where(fn($q)=>$q->where('a.artist','like','%'.$filters['q'].'%')->orWhere('a.title','like','%'.$filters['q'].'%')->orWhere('o.title','like','%'.$filters['q'].'%'));
         match($filters['sort']??'percent'){'percent_asc'=>$query->orderByRaw('100.0*(initial.price-o.price)/initial.price ASC'),'recent'=>$query->orderByDesc('o.checked_at'),'price'=>$query->orderBy('o.price'),default=>$query->orderByRaw('100.0*(initial.price-o.price)/initial.price DESC')};
         $products=$query->orderBy('o.id')->paginate(12)->withQueryString();
+        abort_if((int)$r->input('page',1)>1&&$products->isEmpty(),404);
         return view('discounts',compact('products','filters')+['stores'=>Store::where('active',true)->orderBy('name')->get(['id','name']),'charts'=>$discounts->charts($products->items())]);
     }
     public function history(Request $r,Offer $offer,InitialPriceDiscounts $discounts){

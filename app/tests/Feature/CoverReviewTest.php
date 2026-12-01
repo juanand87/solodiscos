@@ -23,6 +23,14 @@ class CoverReviewTest extends TestCase {
         $this->app->instance(StoreClient::class,$client);$scan=CoverScan::create(['image_limit'=>20]);app(CoverScanner::class)->run($scan);return $scan->fresh();
     }
     private function pair(): array {$a=$this->offer('25');$b=$this->offer();$this->scanner([$a->image,$b->image]);return [$a,$b,CoverMatch::firstOrFail()];}
+    public function test_public_old_album_url_redirects_only_after_an_approved_merge_and_stops_after_undo():void {
+        [$a,$b,$match]=$this->pair();$user=User::factory()->create();$old=$b->album;$url=\App\Services\AlbumUrl::route([$old,'cd']);$target=\App\Services\AlbumUrl::route([$a->album,'cd']);
+        $this->get($url)->assertOk();app(CoverReview::class)->accept($match,'left',$user->id);
+        $this->get($url.'?return_to=%2F')->assertStatus(301)->assertRedirect($target.'?return_to=%2F');
+        $this->get('/album/'.$old->id.'/cd')->assertStatus(301)->assertRedirect($target);
+        $a->store->update(['active'=>false]);$this->get($url)->assertNotFound();$a->store->update(['active'=>true]);
+        app(CoverReview::class)->undo($match,$user->id);$this->get($url)->assertOk();
+    }
     public function test_scanner_only_suggests_same_artist_format_distinct_album_and_preserves_catalog(): void {
         $a=$this->offer('25');$b=$this->offer();$this->offer('30');$this->offer('25 CAN','vinyl');$this->offer('25','cd','Different Artist');
         $scan=$this->scanner([$a->image,$b->image]);$this->assertSame('success',$scan->status);$this->assertDatabaseCount('cover_matches',1);

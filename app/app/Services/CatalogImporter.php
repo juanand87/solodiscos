@@ -137,7 +137,7 @@ class CatalogImporter {
             $previous=$store->offers()->count();
             $total=$store->offers()->where('checked_at','>=',$started)->count();
             if ($previous>10 && $total<$previous*0.6) throw new RuntimeException('Caída anormal del catálogo: se conservaron las ofertas ausentes para revisión.');
-            $store->offers()->where('checked_at','<',$started)->whereNull('missing_since')->update(['missing_since'=>$started]);
+            $store->offers()->where('checked_at','<',$started)->whereNull('missing_since')->update(['missing_since'=>$started,'seo_updated_at'=>now()]);
             $run->update(['message'=>'Verificando el stock de publicaciones ausentes.','heartbeat_at'=>now()]);
             $missingStock=app(MissingStockReview::class)->review($store,20,fn($checked)=>$run->update(['heartbeat_at'=>now(),'message'=>'Verificando el stock de publicaciones ausentes: '.$checked.' revisadas.']));
             PriceHistory::invalidate();

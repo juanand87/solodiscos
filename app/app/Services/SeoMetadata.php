@@ -60,7 +60,10 @@ class SeoMetadata {
             $index=!$r->filled('condition')&&!$r->filled('currency')&&!$r->boolean('comparison');
             if($index)$canonical=self::url(AlbumUrl::path($album,$data['format']));
             $cover=$data['cover']??$album->offers->firstWhere('image','!=',null)?->image;if($cover)$image=$cover;
-            if($index)$graph[]=['@type'=>'MusicAlbum','@id'=>$canonical.'#album','name'=>$album->title,'description'=>$description,'url'=>$canonical,'image'=>$image];
+            if($index){
+                $graph[]=['@type'=>'MusicAlbum','@id'=>$canonical.'#album','name'=>$album->title,'byArtist'=>['@type'=>'MusicGroup','name'=>$artist],'description'=>$description,'url'=>$canonical,'image'=>$image];
+                if($product=app(ProductSeo::class)->build($album,$data['format'],$canonical,$image))$graph[]=$product;
+            }
             if($index)$graph[]=['@type'=>'BreadcrumbList','itemListElement'=>[['@type'=>'ListItem','position'=>1,'name'=>'SoloDiscos','item'=>self::url()],['@type'=>'ListItem','position'=>2,'name'=>$artist,'item'=>self::url($data['artistPath']??app(CatalogDiscovery::class)->artistPath($album->artist))],['@type'=>'ListItem','position'=>3,'name'=>$album->title.' · '.$format,'item'=>$canonical]]];
         }elseif($route==='discounts'){
             $title='Descuentos en CDs y vinilos en Chile | SoloDiscos';$description='Descubre discos cuyo precio ha bajado desde su primer registro en SoloDiscos. Compara descuentos por tienda y consulta el historial de precios.';

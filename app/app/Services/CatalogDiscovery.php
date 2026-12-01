@@ -30,7 +30,7 @@ class CatalogDiscovery {
     }
     public function stores(bool $onlyAvailable=true){
         $query=Store::where('active',true)->select(['id','name','url','logo_url']);
-        if($onlyAvailable)$query->whereHas('offers',fn($q)=>$q->available());
+        if($onlyAvailable)$query->whereIn('id',Offer::available()->select('store_id')->distinct());
         $stores=$query->orderBy('name')->get();
         if(!$onlyAvailable){
             $counts=Offer::available()->whereIn('store_id',$stores->modelKeys())->select('store_id','format')->selectRaw('COUNT(DISTINCT album_id) as total')->groupBy('store_id','format')->get()->groupBy('store_id');
