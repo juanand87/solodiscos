@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">SoloDiscos</string>
+    <string name="title_activity_main">SoloDiscos</string>
+    <string name="package_name">cl.solodiscos.app</string>
+    <string name="custom_url_scheme">cl.solodiscos.app</string>
+</resources>

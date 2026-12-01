@@ -1,7 +1,7 @@
 <?php
 
 return [
-    'updated_at' => '28 de noviembre de 2026',
+    'updated_at' => '1 de diciembre de 2026',
     'pages' => [
         'compras' => [
             'title' => 'Cómo funciona SoloDiscos y las compras',
@@ -65,6 +65,11 @@ return [
                     'Puedes explorar el catálogo, buscar artistas y álbumes y comparar precios sin crear una cuenta de comprador. SoloDiscos no solicita datos bancarios ni números de tarjetas para usar el buscador.',
                     'Para entregar las páginas y proteger el servicio se procesa información técnica de la conexión, como dirección IP, fecha, página solicitada y navegador. Las búsquedas y los filtros forman parte de las direcciones de las páginas; evita escribir datos personales o sensibles en el buscador.',
                     'La información técnica se utiliza para mantener el funcionamiento del sitio, detectar abusos y resolver errores. El proveedor de alojamiento interviene en la entrega de las páginas y en los registros del servidor.',
+                ]],
+                ['title' => 'Aplicación móvil SoloDiscos', 'paragraphs' => [
+                    'La aplicación permite buscar y comparar discos sin crear una cuenta. Guarda favoritos, historial reciente y algunos resultados públicos en el teléfono. Puedes borrarlos desde Información de SoloDiscos o al desinstalar la aplicación. Los datos guardados pueden estar desactualizados; las fichas consultan los precios y la disponibilidad al servidor.',
+                    'Para las estadísticas de consultas se utiliza un identificador aleatorio que cambia diariamente y sirve para filtrar repeticiones. No se utiliza el identificador publicitario del dispositivo. Al abrir un enlace externo se aplican las mismas mediciones de clics que en el sitio. La información técnica necesaria para atender y proteger las solicitudes se procesa como en la web.',
+                    'Los mensajes del asistente virtual se procesan con OpenAI mediante el servidor de SoloDiscos. No incluyas datos personales. La conversación de la aplicación permanece en memoria durante su uso y caduca tras treinta minutos de inactividad. Las compras y pagos se realizan en los sitios de los vendedores.',
                 ]],
                 ['title' => 'Asistente de búsqueda con IA', 'paragraphs' => [
                     'Si eliges usar el asistente, enviamos tu mensaje y los últimos filtros de esa conversación a la API de OpenAI para interpretar artista, álbum, formato, condición, vendedor y presupuesto. No incluyas nombres, correos, contraseñas ni datos sensibles. Puedes utilizar el buscador convencional sin enviar consultas al asistente.',
