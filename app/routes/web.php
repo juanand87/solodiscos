@@ -3,6 +3,7 @@
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\{AdminController,CatalogController,CoverController};
 Route::get('/',[CatalogController::class,'index'])->name('catalog');
+Route::get('/buscar/artistas', \App\Http\Controllers\ArtistSuggestionController::class)->middleware('throttle:90,1')->name('search.artists');
 Route::post('/asistente/buscar',[\App\Http\Controllers\AiChatController::class,'ask'])->middleware('throttle:10,1')->name('chat.ask');
 Route::get('/logos/tiendas/{filename}',\App\Http\Controllers\StoreLogoController::class)->where('filename','[a-f0-9]{32}\\.png')->name('stores.logo.asset');
 Route::get('/opiniones',[\App\Http\Controllers\FeedbackController::class,'index'])->name('feedback.index');
