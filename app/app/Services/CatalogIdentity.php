@@ -18,11 +18,21 @@ class CatalogIdentity {
                 DB::table('catalog_artists')->insertOrIgnore(['identity_key'=>$key,'discogs_id'=>(int)$artist['id'],'name'=>$name,'created_at'=>now(),'updated_at'=>now()]);
                 $id=DB::table('catalog_artists')->where('identity_key',$key)->value('id');$artistIds[]=$id;$names[]=$name;
                 $aliases=[$name,$artist['name'],$artist['anv']??''];
-                if(count($release['artists'])===1)$aliases[]=$offer->album?->artist??'';
+                if(count($release['artists'])===1&&!($decision['artist_only']??false))$aliases[]=$offer->album?->artist??'';
                 foreach($aliases as $alias){$alias=$matcher->cleanArtistMarkers($alias);if($alias==='')continue;DB::table('catalog_artist_aliases')->insertOrIgnore(['artist_id'=>$id,'name'=>mb_substr($alias,0,255),'name_key'=>hash('sha256',$matcher->text($alias))]);}
             }
             if(!$artistIds)throw new \RuntimeException('Discogs no identificó artistas válidos.');
             $artist=implode(' / ',$names);$title=$matcher->title($release['title']);
+            if($decision['artist_only']??false){
+                $localTitle=$offer->album?->title??$matcher->expected($offer)['title'];
+                $public=Album::firstOrCreate(['match_key'=>hash('sha256',json_encode(['discogs-artist-only',$artistIds,$localTitle],JSON_UNESCAPED_UNICODE))],['artist'=>mb_substr($artist,0,255),'title'=>mb_substr($localTitle,0,255)]);
+                $credit='https://www.discogs.com/artist/'.(int)$release['artists'][0]['id'];
+                if(!$public->identity_source_url)$public->update(['identity_source_url'=>$credit]);
+                // Explicit artist normalization changes only the artist's grouping.
+                // Album title, store format/condition and prices remain untouched.
+                $offer->update(['album_id'=>$public->id]);Cache::forget('seo:discovery:artists:v2');
+                return ['catalog_album_id'=>null,'catalog_edition_id'=>null,'resolved_album_id'=>$public->id];
+            }
             $workKey=!empty($release['master_id'])?'discogs-master:'.(int)$release['master_id']:'local:'.hash('sha256',json_encode([$artistIds,$matcher->text($title)]));
             $existingWork=DB::table('catalog_albums')->where('identity_key',$workKey)->first();
             $public=$existingWork?Album::findOrFail($existingWork->public_album_id):Album::firstOrCreate(['match_key'=>app(ProductNormalizer::class)->key($artist,$title)],['artist'=>mb_substr($artist,0,255),'title'=>mb_substr($title,0,255)]);

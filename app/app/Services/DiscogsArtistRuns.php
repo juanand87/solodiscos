@@ -12,15 +12,13 @@ class DiscogsArtistRuns {
         return $this->pending()->where(fn($q)=>$q->whereRaw("offers.title LIKE ? ESCAPE '!'",[$pattern])->orWhereHas('album',fn($a)=>$a->whereRaw("artist LIKE ? ESCAPE '!'",[$pattern])));
     }
     public function manual() {
-        return Offer::whereNull('excluded_reason')->whereIn('format',['cd','vinyl'])->whereIn('id',DB::table('discogs_identifications')->where(fn($q)=>$q->whereIn('status',['ambiguous','not_found','error','changed'])->orWhere(fn($q)=>$q->where('status','confirmed')->where('evidence->manual_review_required',true)))->select('offer_id'));
+        return Offer::whereNull('excluded_reason')->whereIn('format',['cd','vinyl'])->whereIn('id',DB::table('discogs_identifications')->whereIn('status',['ambiguous','not_found','error','changed'])->select('offer_id'));
     }
-    public function start(string $artist,int|string $minimum):DiscogsRun {
-        return DB::transaction(function()use($artist,$minimum){
+    public function start(string $artist,int|string|null $minimum=null):DiscogsRun {
+        return DB::transaction(function()use($artist){
             $setting=ApiIntegration::where('provider','discogs')->lockForUpdate()->firstOrFail();
             if(DiscogsRun::where('mode','artist')->whereIn('status',['running','paused'])->exists())throw new \RuntimeException('Ya hay un análisis por artista activo o pausado. Continúalo o finalízalo antes de iniciar otro.');
-            $level=is_int($minimum)?DiscogsVisualMatch::level(['cover_min'=>$minimum]):$minimum;
-            $setting->update(['options'=>array_merge($setting->options??[],['automatic_cover_level'=>$level],is_int($minimum)?['automatic_cover_min'=>$minimum]:[])]);
-            $run=DiscogsRun::create(['mode'=>'artist','status'=>'running','duration_days'=>0,'started_at'=>now(),'options'=>['artist'=>trim($artist),'cover_level'=>$level], 'message'=>'Análisis por artista preparado; solo se procesarán los productos de esta selección.']);
+            $run=DiscogsRun::create(['mode'=>'artist','status'=>'running','duration_days'=>0,'started_at'=>now(),'options'=>['artist'=>trim($artist),'scope'=>'artist_only'], 'message'=>'Clasificación por artista preparada; sin comparación de portadas ni selección de edición.']);
             DB::table('discogs_run_items')->insertUsing(['run_id','offer_id','status'],$this->matching($artist)->selectRaw('? as run_id, offers.id, ? as status',[$run->id,'pending'])->toBase());
             $run->update(['total'=>DB::table('discogs_run_items')->where('run_id',$run->id)->count()]);
             if(!$run->total)$run->update(['status'=>'completed','finished_at'=>now(),'message'=>'No hay productos sin confirmar para este artista.']);
@@ -34,9 +32,8 @@ class DiscogsArtistRuns {
             if(!$setting?->secret)return;
             $query=$this->pending()->whereIn('offers.id',$ids)->whereNotExists(fn($q)=>$q->selectRaw('1')->from('discogs_run_items')->whereColumn('offer_id','offers.id'));
             if(!(clone $query)->exists())return;
-            $level=$setting->options['automatic_cover_level']??DiscogsVisualMatch::level(['cover_min'=>$setting->options['automatic_cover_min']??85]);
-            $run=DiscogsRun::where('mode','incoming')->where('status','running')->where('options->cover_level',$level)->orderBy('id')->lockForUpdate()->first();
-            $run??=DiscogsRun::create(['mode'=>'incoming','status'=>'running','duration_days'=>0,'started_at'=>now(),'options'=>['cover_level'=>$level],'message'=>'Productos nuevos pendientes del trabajador de Discogs.']);
+            $run=DiscogsRun::where('mode','incoming')->where('status','running')->where('options->scope','artist_only')->orderBy('id')->lockForUpdate()->first();
+            $run??=DiscogsRun::create(['mode'=>'incoming','status'=>'running','duration_days'=>0,'started_at'=>now(),'options'=>['scope'=>'artist_only'],'message'=>'Productos nuevos pendientes de clasificación por artista.']);
             DB::table('discogs_run_items')->insertUsing(['run_id','offer_id','status'],$query->selectRaw('? as run_id, offers.id, ? as status',[$run->id,'pending'])->toBase());
             $run->update(['total'=>DB::table('discogs_run_items')->where('run_id',$run->id)->count()]);
         });

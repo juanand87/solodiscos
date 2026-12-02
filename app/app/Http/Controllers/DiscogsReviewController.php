@@ -24,10 +24,10 @@ class DiscogsReviewController extends Controller {
         return view('discogs.artist',compact('artist','count','integration','run'));
     }
     public function startArtist(Request $request,DiscogsArtistRuns $service,DiscogsEnrichment $enrichment) {
-        $data=$request->validate(['artist'=>'required|string|min:2|max:100','cover_min'=>'required_without:cover_level|integer|min:0|max:100','cover_level'=>'required_without:cover_min|in:high,low']);
+        $data=$request->validate(['artist'=>'required|string|min:2|max:100','cover_min'=>'sometimes|integer|min:0|max:100','cover_level'=>'sometimes|in:high,low']);
         $setting=ApiIntegration::discogs();
         if(!$setting->enabled||!$setting->secret||!($setting->options['usage_authorized']??false))return response()->json(['message'=>'Configura y activa Discogs en Integraciones antes de procesar.'],422);
-        try{return response()->json($enrichment->directState($service->start(trim($data['artist']),$data['cover_level']??(int)$data['cover_min'])))->header('Cache-Control','no-store, private');}
+        try{return response()->json($enrichment->directState($service->start(trim($data['artist']))))->header('Cache-Control','no-store, private');}
         catch(\RuntimeException $e){return response()->json(['message'=>$e->getMessage()],422);}
     }
     public function logs() {

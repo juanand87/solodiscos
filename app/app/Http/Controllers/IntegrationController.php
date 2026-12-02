@@ -114,23 +114,20 @@ class IntegrationController extends Controller {
         finally{flock($file,LOCK_UN);fclose($file);}
     }
     public function searchReview(Request $request,Offer $offer,\App\Services\DiscogsReview $review) {
-        $request->validate(['fallback'=>'sometimes|boolean','search_step'=>'sometimes|integer|min:0|max:3']);
-        return $this->reviewAction(fn()=>$review->search($offer,$request->boolean('fallback'),(int)$request->input('search_step',0)));
+        $request->validate(['fallback'=>'sometimes|boolean','search_step'=>'sometimes|integer|min:0|max:4']);
+        return $this->reviewAction(fn()=>$review->search($offer,$request->boolean('fallback'),(int)$request->input('search_step',0),null,true));
     }
     public function confirmReview(Request $request,Offer $offer,\App\Services\DiscogsReview $review) {
         $data=$request->validate(['review_token'=>'required|string|size:40','release_id'=>'required|integer|min:1']);
         return $this->reviewAction(fn()=>$review->confirm($offer,$data['review_token'],(int)$data['release_id'],(int)$request->user()->id));
-    }
-    public function compareReview(Request $request,Offer $offer,\App\Services\DiscogsCoverComparison $comparison) {
-        $data=$request->validate(['review_token'=>'required|string|size:40']);
-        return $this->reviewAction(fn()=>$comparison->advance($offer,$data['review_token']));
     }
     public function revert(Offer $offer) {
         DB::transaction(function()use($offer){
             $offer=Offer::whereKey($offer->id)->lockForUpdate()->firstOrFail();
             $match=DB::table('discogs_identifications')->where('offer_id',$offer->id)->where('status','confirmed')->first();
             if(!$match)return;
-            if(!$offer->reviewed && $offer->album_id===$match->resolved_album_id)$offer->update(['album_id'=>$match->original_album_id]);
+            $artistOnly=(bool)(json_decode($match->evidence??'[]',true)['artist_only']??false);
+            if((!$offer->reviewed||$artistOnly)&&$offer->album_id===$match->resolved_album_id)$offer->update(['album_id'=>$match->original_album_id]);
             DB::table('offers')->where('id',$offer->id)->update(['catalog_identity_id'=>null]);
             DB::table('discogs_identifications')->where('id',$match->id)->update(['status'=>'reverted','reason'=>'Asociación revertida por administración. No se volverá a procesar automáticamente.','updated_at'=>now()]);
             Cache::forget('seo:discovery:artists:v2');

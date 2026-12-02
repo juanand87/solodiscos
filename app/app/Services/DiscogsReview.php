@@ -12,10 +12,12 @@ class DiscogsReview {
         $parts=parse_url($url);
         return ($parts['scheme']??'')==='https'&&($parts['host']??'')==='i.discogs.com'&&!isset($parts['user'])&&!isset($parts['pass'])&&!isset($parts['port'])?$url:null;
     }
-    public function search(Offer $offer,bool $fallback=false,int $step=0,?string $artistHint=null):array {
+    public function search(Offer $offer,bool $fallback=false,int $step=0,?string $artistHint=null,bool $artistOnly=false):array {
         $offer->load('album');$matcher=app(DiscogsMatcher::class);
         if(!$matcher->searchFormat($offer))throw ValidationException::withMessages(['format'=>'Primero indica CD o vinilo en la publicación de la tienda.']);
-        $queries=$matcher->searchQueries($offer,$artistHint);$step=$fallback?1:$step;$query=$queries[$step]??null;
+        $queries=$matcher->searchQueries($offer,$artistHint);
+        if($artistOnly){$artist=$artistHint??$matcher->expected($offer)['artist'];if($artist!=='')$queries[]=array_filter(['type'=>'release','artist'=>$matcher->artistName($artist),'format'=>$matcher->searchFormat($offer),'per_page'=>5]);}
+        $step=$fallback?1:$step;$query=$queries[$step]??null;
         if(!$query)throw ValidationException::withMessages(['identity'=>'No hay otra variante de búsqueda. Revisa el artista y el título.']);
         $data=app(DiscogsClient::class)->get('/database/search',$query);
         $candidates=[];
@@ -30,6 +32,7 @@ class DiscogsReview {
         Cache::put('discogs:review:'.$token,['offer_id'=>$offer->id,'fingerprint'=>$identity->fingerprint($offer),'store_image'=>$offer->image,'candidates'=>$candidates,'total'=>(int)($data['pagination']['items']??count($candidates))],now()->addHours(6));
         return ['review_token'=>$token,'candidates'=>$candidates,'total'=>(int)($data['pagination']['items']??count($candidates)),
             'fallback'=>!$candidates&&isset($queries[$step+1]),'next_step'=>!$candidates&&isset($queries[$step+1])?$step+1:null,
+            'next_search_step'=>isset($queries[$step+1])?$step+1:null,
             'format'=>$matcher->searchFormat($offer),'method'=>isset($query['barcode'])?'barcode':(isset($query['q'])?'general':'text')];
     }
     public function confirm(Offer $offer,string $token,int $releaseId,int $userId):array {
@@ -47,22 +50,22 @@ class DiscogsReview {
             $originalIdentity=$previous?->original_identity??json_encode(['title'=>$offer->title,'format'=>$offer->format,'artist'=>$offer->album?->artist,'album'=>$offer->album?->title]);
             $evidence=$matcher->evaluate($offer,$release,'manual');
             $evidence['discogs_format']=$offer->format;$evidence['manual_selection']=true;$evidence['selected_by']=$userId;$evidence['selected_at']=now()->toIso8601String();$evidence['release_id']=$releaseId;
-            // Choosing a reference confirms artist/album, not an exact pressing
-            // when the store has not provided enough edition identifiers.
-            $edition=$snapshot['total']===1&&($evidence['barcode']||$evidence['catalog_number'])&&!$evidence['edition_conflicts'];
-            $evidence['edition_confirmed']=$edition;
-            $mapping=$identity->confirm($offer,['release'=>$release,'evidence'=>$evidence,'edition_confirmed'=>$edition]);
+            // A reference identifies the artist; its album and edition are not
+            // assigned to the store product in this workflow.
+            $evidence['edition_confirmed']=false;$evidence['artist_only']=true;$evidence['scope']='artist_only';$evidence['manual_review_required']=false;
+            $evidence['artist_discogs_id']=(int)($release['artists'][0]['id']??0);$evidence['artist_name']=implode(' / ',array_map(fn($a)=>$matcher->artistName($a['name']??''),$release['artists']));
+            $mapping=$identity->confirm($offer,['release'=>$release,'evidence'=>$evidence,'edition_confirmed'=>false,'artist_only'=>true]);
             DB::table('discogs_identifications')->updateOrInsert(['offer_id'=>$offer->id],$mapping+[
                 'original_album_id'=>$original,'fingerprint'=>$snapshot['fingerprint'],'lookup_key'=>app(DiscogsEnrichment::class)->lookupKey($offer),'status'=>'confirmed',
-                'reason'=>$edition?'Identificación seleccionada por administración. Edición respaldada por identificador.':'Artista y álbum seleccionados por administración; edición exacta sin confirmar.',
+                'reason'=>'Artista seleccionado por administración. Se conserva el título del álbum y no se asigna una edición.',
                 'evidence'=>json_encode($evidence),'candidates'=>json_encode(array_map(fn($c)=>array_diff_key($c,array_flip(['image','thumbnail'])),$snapshot['candidates'])),
                 'original_identity'=>$originalIdentity,'processed_at'=>now(),'created_at'=>$previous?->created_at??now(),'updated_at'=>now(),
             ]);
             $offer->update(['catalog_identity_id'=>DB::table('discogs_identifications')->where('offer_id',$offer->id)->value('id')]);
-            $run=\App\Models\DiscogsRun::create(['mode'=>'single','status'=>'completed','duration_days'=>0,'total'=>1,'processed'=>1,'started_at'=>now(),'finished_at'=>now(),'options'=>['selected_by'=>$userId],'message'=>'Identificación elegida en revisión individual.']);
-            DB::table('discogs_run_items')->insert(['run_id'=>$run->id,'offer_id'=>$offer->id,'status'=>'done','attempts'=>0,'finished_at'=>now(),'result'=>json_encode(['status'=>'confirmed','reason'=>'Selección manual de administración.','release_id'=>$releaseId,'edition_confirmed'=>$edition])]);
+            $run=\App\Models\DiscogsRun::create(['mode'=>'single','status'=>'completed','duration_days'=>0,'total'=>1,'processed'=>1,'started_at'=>now(),'finished_at'=>now(),'options'=>['selected_by'=>$userId,'scope'=>'artist_only'],'message'=>'Artista elegido en revisión individual.']);
+            DB::table('discogs_run_items')->insert(['run_id'=>$run->id,'offer_id'=>$offer->id,'status'=>'done','attempts'=>0,'finished_at'=>now(),'result'=>json_encode(['status'=>'confirmed','reason'=>'Artista elegido por administración.','artist_only'=>true,'artist_id'=>$evidence['artist_discogs_id'],'artist_name'=>$evidence['artist_name'],'edition_confirmed'=>false])]);
         });
         Cache::forget('discogs:review:'.$token);
-        return ['message'=>'Identificación guardada. Precio, stock y formato siguen siendo los de la tienda.'];
+        return ['message'=>'Artista guardado. Se conservan el título del álbum, formato, precio y stock.'];
     }
 }

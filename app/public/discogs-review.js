@@ -3,10 +3,7 @@
     const form=panel.querySelector('[data-discogs-search-form]'),message=panel.querySelector('[data-discogs-review-message]');
     const results=panel.querySelector('[data-discogs-review-results]'),saved=panel.querySelector('[data-discogs-saved-result]');
     const dialog=document.querySelector('[data-discogs-cover-dialog]'),largeImage=dialog.querySelector('[data-discogs-cover-image]');
-    const csrf=form.querySelector('[name="_token"]').value;
-    const enabled=panel.querySelector('[data-discogs-cover-enabled]'),minimum=panel.querySelector('[data-discogs-cover-level]'),discarded=panel.querySelector('[data-discogs-cover-discarded]');
-    let busy=false,currentData=null,comparing=false,comparison={complete:false,results:[]};
-    try{const value=localStorage.getItem('solodiscos:discogs-cover-level:v2');if(['high','low'].includes(value))minimum.value=value;}catch{}
+    const csrf=form.querySelector('[name="_token"]').value;let busy=false;
     const node=(tag,text,className)=>{const element=document.createElement(tag);if(text)element.textContent=text;if(className)element.className=className;return element;};
     const setBusy=value=>{busy=value;panel.querySelectorAll('button').forEach(button=>button.disabled=value);};
     const imageUrl=value=>{try{const url=new URL(value);return url.protocol==='https:'&&url.hostname==='i.discogs.com'&&!url.username&&!url.password&&!url.port?url.href:null;}catch{return null;}};
@@ -24,83 +21,43 @@
         }
         throw new Error('Discogs sigue ocupado. Intenta más tarde; la publicación no se ha modificado.');
     }
-    function filter(){
-        if(!currentData)return;
-        let visible=0,below=0,unknown=0;
-        const scores=new Map((comparison.results||[]).map(result=>[String(result.release_id),result]));
-        for(const card of results.querySelectorAll('[data-discogs-candidate]')){
-            const score=scores.get(card.dataset.discogsCandidate),badge=card.querySelector('[data-discogs-score]');
-            const ready=score?.status==='ready'&&['high','low','none'].includes(score.level);
-            const rejected=enabled.checked&&ready&&(score.level==='none'||(minimum.value==='high'&&score.level==='low'));
-            card.hidden=rejected&&!discarded.checked;card.classList.toggle('discogs-cover-rejected',rejected);
-            if(rejected)below++;if(!card.hidden)visible++;if(!ready)unknown++;
-            badge.className=`tag discogs-visual-${ready?score.level:'unknown'}`;
-            badge.textContent=ready?`${({high:'Parecido alto',low:'Parecido bajo · revisar',none:'Sin coincidencia visual'})[score.level]}${rejected?' · Descartado por el filtro':''}`:!enabled.checked?'Comparación desactivada':comparison.complete?'Sin comparación disponible':'Comparando portada…';
-        }
-        message.textContent=`${currentData.total} resultados en ${currentData.format==='Vinyl'?'vinilo':'CD'}. ${currentData.candidates.length} candidatos recibidos · ${visible} visibles${enabled.checked?` · ${below} descartados por el filtro`:''}.`;
-        if(enabled.checked&&!comparison.complete)message.textContent+=' Comparando portadas por etapas…';
-        else if(enabled.checked&&unknown)message.textContent+=` ${unknown} sin comparación: se mantienen visibles para revisión manual.`;
-        if(!currentData.candidates.length)message.textContent='No encontramos candidatos en el formato de la tienda. Revisa el artista, el título y el código de barras.';
-    }
-    async function compare(){
-        if(comparing||busy||!currentData||!enabled.checked||comparison.complete||!currentData.candidates.length)return;
-        comparing=true;setBusy(true);
-        try{while(enabled.checked&&!comparison.complete){comparison=await post(panel.dataset.compareUrl,{review_token:currentData.review_token});filter();}}
-        catch(error){comparison.complete=true;filter();message.textContent+=` ${error.message}`;}
-        finally{comparing=false;setBusy(false);}
-    }
-    minimum.addEventListener('change',()=>{try{localStorage.setItem('solodiscos:discogs-cover-level:v2',minimum.value);}catch{}filter();});
-    discarded.addEventListener('change',filter);enabled.addEventListener('change',()=>{filter();if(enabled.checked)compare();});
+    function openCover(url,title){largeImage.src=url;largeImage.alt=title;largeImage.referrerPolicy='no-referrer';dialog.showModal();}
     function render(data){
-        currentData=data;comparison={complete:false,results:[]};
-        results.replaceChildren();saved.hidden=true;
-        document.querySelector('[data-discogs-previous-candidates]')?.setAttribute('hidden','');
-        const format=({Vinyl:'vinilo',CD:'CD'})[data.format]||data.format;
-        message.textContent=data.candidates.length?`${data.total} resultados en ${format}. Mostrando ${data.candidates.length}. Selecciona el que corresponde.`:'No encontramos candidatos en el formato de la tienda. Revisa el artista, el título y el código de barras.';
+        results.replaceChildren();saved.hidden=true;document.querySelector('[data-discogs-previous-candidates]')?.setAttribute('hidden','');
+        message.textContent=data.candidates.length?`${data.total} resultados en ${data.format==='Vinyl'?'vinilo':'CD'}. Mostrando ${data.candidates.length} referencias para identificar al artista, sin comparar portadas ni asignar una edición.`:'No encontramos candidatos en el formato de la tienda. Revisa el artista, el título y el código de barras.';
         const list=node('ul',null,'discogs-review-candidates');
         for(const candidate of data.candidates.slice(0,5)){
             const card=node('li'),image=imageUrl(candidate.image),thumbnail=imageUrl(candidate.thumbnail)||image;card.dataset.discogsCandidate=String(candidate.id);
             if(thumbnail){
                 const preview=node('button',null,'discogs-cover-preview');preview.type='button';preview.setAttribute('aria-label',`Ampliar portada: ${candidate.title}`);
                 const img=node('img');img.src=thumbnail;img.alt=candidate.title;img.loading='lazy';img.referrerPolicy='no-referrer';
-                img.addEventListener('error',()=>{preview.replaceWith(node('span','Sin portada','discogs-no-cover'));});
-                preview.append(img);preview.addEventListener('click',()=>{largeImage.src=image||thumbnail;largeImage.alt=candidate.title;largeImage.referrerPolicy='no-referrer';dialog.showModal();});card.append(preview);
+                img.addEventListener('error',()=>preview.replaceWith(node('span','Sin portada','discogs-no-cover')));
+                preview.append(img);preview.addEventListener('click',()=>openCover(image||thumbnail,candidate.title));card.append(preview);
             }else card.append(node('span','Sin portada','discogs-no-cover'));
             const body=node('div',null,'discogs-review-candidate-body');body.append(node('h3',candidate.title));
-            const badge=node('p','Comparando portada…','tag');badge.dataset.discogsScore='';body.append(badge);
             body.append(node('p',`Formato: ${(candidate.format||[]).join(' · ')||'Sin información'}`));
             body.append(node('p',`Género: ${(candidate.genres||[]).join(', ')||'Sin información'}`));
             body.append(node('p',`Estilo: ${(candidate.styles||[]).join(', ')||'Sin información'}`));
             body.append(node('p',`Código de barras: ${(candidate.barcodes||[]).join(' · ')||'No informado'}`));
-            if(candidate.year||candidate.country)body.append(node('p',[candidate.year,candidate.country].filter(Boolean).join(' · ')));
-            const link=node('a','Ver en Discogs ↗');link.href=`https://www.discogs.com/release/${Number(candidate.id)}`;link.target='_blank';link.rel='noopener';body.append(link);
-            const choose=node('button','Seleccionar este disco','button');choose.type='button';
+            const link=node('a','Ver referencia en Discogs ↗');link.href=`https://www.discogs.com/release/${Number(candidate.id)}`;link.target='_blank';link.rel='noopener';body.append(link);
+            const choose=node('button','Usar el artista de esta referencia','button');choose.type='button';
             choose.addEventListener('click',async()=>{
-                if(busy)return;setBusy(true);message.textContent='Consultando y guardando el disco seleccionado…';
+                if(busy)return;setBusy(true);message.textContent='Consultando y guardando el artista seleccionado…';
                 try{const result=await post(panel.dataset.confirmUrl,{review_token:data.review_token,release_id:String(candidate.id)});message.textContent=result.message;location.reload();}
                 catch(error){message.textContent=error.message;setBusy(false);}
             });body.append(choose);card.append(body);list.append(card);
         }
-        results.append(list);
-        if(data.candidates.length)results.append(node('small','Data provided by Discogs. Las portadas son referencias para revisar la coincidencia; no reemplazan la imagen de la tienda.'));
-        filter();
+        results.append(list);if(data.candidates.length)results.append(node('small','Data provided by Discogs. Las portadas se muestran solo como referencia visual y no intervienen en la clasificación.'));
     }
     form.addEventListener('submit',async event=>{
-        event.preventDefault();if(busy)return;currentData=null;setBusy(true);message.textContent='Buscando candidatos en Discogs…';results.replaceChildren();saved.hidden=true;
+        event.preventDefault();if(busy)return;setBusy(true);message.textContent='Buscando referencias del artista en Discogs…';results.replaceChildren();saved.hidden=true;
         try{
             let data=await post(form.action,{search_step:'0'});
-            for(let attempt=0;data.fallback&&attempt<3;attempt++){
-                message.textContent='No hubo coincidencias. Probando otra variante del título con el mismo formato…';
-                data=await post(form.action,{search_step:String(data.next_step)});
-            }
+            for(let attempt=0;data.fallback&&attempt<4;attempt++){message.textContent='No hubo coincidencias. Probando otra variante con el mismo formato…';data=await post(form.action,{search_step:String(data.next_step)});}
             render(data);
-        }
-        catch(error){message.textContent=error.message;saved.hidden=false;}
-        finally{setBusy(false);compare();}
+        }catch(error){message.textContent=error.message;saved.hidden=false;}finally{setBusy(false);}
     });
     dialog.querySelector('[data-discogs-cover-close]').addEventListener('click',()=>dialog.close());
-    document.querySelector('[data-discogs-store-cover]')?.addEventListener('click',event=>{
-        const button=event.currentTarget;largeImage.src=button.dataset.coverUrl;largeImage.alt=button.dataset.coverTitle;largeImage.referrerPolicy='no-referrer';dialog.showModal();
-    });
+    document.querySelector('[data-discogs-store-cover]')?.addEventListener('click',event=>openCover(event.currentTarget.dataset.coverUrl,event.currentTarget.dataset.coverTitle));
     dialog.addEventListener('click',event=>{if(event.target===dialog)dialog.close();});
 })();
