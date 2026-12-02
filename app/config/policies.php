@@ -1,7 +1,7 @@
 <?php
 
 return [
-    'updated_at' => '1 de diciembre de 2026',
+    'updated_at' => '2 de diciembre de 2026',
     'pages' => [
         'compras' => [
             'title' => 'Cómo funciona SoloDiscos y las compras',
@@ -90,6 +90,8 @@ return [
                     'Este almacenamiento permanece en tu navegador durante la sesión de la pestaña. Puedes eliminarlo con las opciones de privacidad del navegador.',
                 ]],
                 ['title' => 'Estadísticas de uso', 'paragraphs' => [
+                    'Medimos un navegador por día mediante una cookie propia que caduca al terminar el día en horario de Chile. No identifica a una persona ni permite reconocerla entre días. El control de repeticiones usa temporalmente una huella no reversible de la sesión y del día. Los totales diarios no guardan IP ni identificadores de usuarios. Usar otro navegador o borrar cookies puede producir otro registro.',
+                    'Guardamos los textos enviados al buscador y sus filtros, agrupados por día, origen, término y cantidad de veces, incluyendo consultas sin resultados. No los vinculamos a cuentas ni a visitantes. No escribas datos personales en el buscador. No contamos las sugerencias del autocompletado ni las páginas siguientes y filtramos recargas de la misma consulta durante 30 segundos. Los informes están disponibles únicamente para la administración y se conservan como estadísticas para mejorar el catálogo.',
                     'Las páginas públicas incorporan Google Tag Manager para gestionar etiquetas de medición. Según las etiquetas publicadas, Google puede recibir información técnica de la navegación, las páginas visitadas y las interacciones; las etiquetas de Analytics pueden utilizar cookies propias para medir visitas. Puedes limitar esta medición mediante las opciones de privacidad, cookies y bloqueo de contenido de tu navegador.',
                     'Registramos contadores diarios de consultas de fichas y clics en enlaces de productos para conocer el interés por los discos y mejorar el comparador. Estos contadores no contienen nombres, correos, números de tarjetas ni perfiles individuales de compradores.',
                     'Para evitar repeticiones usamos identificadores temporales protegidos con hash en la caché, durante un máximo de 30 minutos. Las estadísticas se conservan como series históricas agregadas. No usamos estos contadores para publicidad personalizada.',

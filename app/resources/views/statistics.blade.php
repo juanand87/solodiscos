@@ -11,6 +11,7 @@
 <label class="check"><input type="checkbox" name="include_initial" value="1" @checked($filters['include_initial']??false)> Incluir carga inicial</label>
 <div><button class="button">Aplicar filtros</button> <a href="{{ route('statistics.index') }}">Restablecer</a></div></form>
 <p class="muted">Medimos los cambios desde que cada producto se registra en SoloDiscos. «Agotados» cuenta solo el paso confirmado de con stock a sin stock; «Reposiciones», el paso de sin stock a con stock. Encontrar por primera vez un disco agotado no es un movimiento. «Recién agregados» son novedades disponibles detectadas en SoloDiscos, no necesariamente discos de condición nueva. Las fechas corresponden a la detección. Un agotamiento no confirma una venta.</p>
+@include('web-traffic')
 @include('engagement-dashboard')
 <p><a class="button" href="{{ route('statistics.clicks',array_intersect_key($filters,array_flip(['from','to','store_id','format']))) }}">Ver detalle de clics hacia las tiendas</a></p>
 <div class="statistics-cards">@foreach($types as $key=>$label)<a class="panel" href="{{ route('statistics.index',array_merge($filters,['type'=>$key])) }}"><span>{{ $key==='possible_sale'?'Vendidos':$label }}</span><strong>{{ number_format($counts[$key]??0,0,',','.') }}</strong>@if($key==='possible_sale')<small>Posibles copias vendidas</small>@endif</a>@endforeach</div>
