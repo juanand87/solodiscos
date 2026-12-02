@@ -78,6 +78,27 @@ class IntegrationController extends Controller {
         $integration=ApiIntegration::discogs();
         return view('integrations.show',compact('offer','match','work','edition','candidates','integration'));
     }
+    public function candidates(Offer $offer,DiscogsEnrichment $service) {
+        $match=DB::table('discogs_identifications')->where('offer_id',$offer->id)->first();
+        abort_unless($match&&$match->status==='ambiguous',404);
+        if(json_decode($match->candidates??'[]',true))return back()->with('status','Los candidatos ya están disponibles abajo.');
+        $setting=ApiIntegration::discogs();
+        if(!$setting->enabled||!$setting->secret||!($setting->options['usage_authorized']??false))return back()->withErrors(['discogs'=>'Configura y activa Discogs para recuperar los candidatos.']);
+        $file=fopen(storage_path('framework/discogs-worker.lock'),'c');
+        if(!$file)return back()->withErrors(['discogs'=>'No se pudo abrir el bloqueo del proceso.']);
+        if(!flock($file,LOCK_EX|LOCK_NB)){fclose($file);return back()->withErrors(['discogs'=>'Hay otra consulta de Discogs en curso. Intenta nuevamente en unos segundos.']);}
+        try {
+            $offer->load('album');
+            $data=app(DiscogsClient::class)->get('/database/search',app(\App\Services\DiscogsMatcher::class)->query($offer));
+            $candidates=$service->searchCandidates($data['results']??[]);
+            $evidence=json_decode($match->evidence??'[]',true)?:[];
+            $evidence['search_total']=(int)($data['pagination']['items']??count($candidates));$evidence['displayed']=count($candidates);$evidence['details_checked']=false;
+            DB::table('discogs_identifications')->where('id',$match->id)->where('status','ambiguous')->update(['candidates'=>json_encode($candidates),'evidence'=>json_encode($evidence),'updated_at'=>now()]);
+            return back()->with('status',$candidates?'Candidatos recuperados. Revisa la lista debajo del resultado.':'La consulta actual no devolvió candidatos. Se conserva la identificación anterior.');
+        }catch(DiscogsWait $e){return back()->withErrors(['discogs'=>$e->getMessage().' Intenta después de '.$e->seconds.' segundos.']);}
+        catch(\Throwable $e){return back()->withErrors(['discogs'=>'No se pudieron recuperar los candidatos. Revisa la conexión de Discogs; el catálogo no se modificó.']);}
+        finally{flock($file,LOCK_UN);fclose($file);}
+    }
     public function revert(Offer $offer) {
         DB::transaction(function()use($offer){
             $offer=Offer::whereKey($offer->id)->lockForUpdate()->firstOrFail();

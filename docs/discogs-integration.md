@@ -68,7 +68,7 @@ El objetivo de 30 días no es un plazo garantizado: una publicación puede reque
 - Se contrastan artista y título; números de volúmenes/partes diferentes no se consideran la misma obra. La similitud es una regla de texto, no una probabilidad estadística.
 - Un código de barras compartido por varios países/prensados no confirma la edición exacta. Si los candidatos contrastados corresponden a una misma obra/master, se puede confirmar artista/álbum y dejar la edición pendiente.
 - Una edición exacta requiere un candidato único, un identificador coincidente y ausencia de contradicciones de formato o datos explícitos de edición. Los datos ausentes no se inventan. Referencias, sello, año y país solo se comparan cuando están identificados explícitamente como datos de la edición.
-- Si hay más de cinco candidatos, no se gastan llamadas en una falsa certeza: se registra como ambiguo y el recorrido sigue.
+- Si hay más de cinco candidatos, se registra como ambiguo y el recorrido sigue. Se guardan hasta cinco resúmenes de la búsqueda con título, formato, año, país, sello y referencia disponibles, junto con el total encontrado. Se muestran como resultados sin contrastar, no como ediciones confirmadas. No se gastan llamadas adicionales en consultar cada detalle. Para resultados antiguos que no guardaron candidatos, **Mostrar candidatos encontrados** permite recuperarlos con una búsqueda desde la ficha, sin cron, respetando la pausa global y conservando la identidad anterior. No reabre el recorrido ni vuelve a procesar otros discos.
 - Los casos sin coincidencia conservan la identidad local obtenida por la normalización existente. No se crean artistas/álbumes atribuidos a Discogs sin evidencia suficiente.
 
 ## Datos y protección de origen

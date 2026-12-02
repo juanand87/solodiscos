@@ -130,7 +130,7 @@ class DiscogsEnrichment {
             $progress['method']=isset($progress['query']['barcode'])?'barcode':(isset($progress['query']['catno'])?'catalog_number':'text');
             $this->saveProgress($item,$progress);
             if(!$progress['ids']){$this->finish($item,$offer,['status'=>'not_found','reason'=>'No se encontraron coincidencias en Discogs.']);return true;}
-            if($progress['total']>5){$this->finish($item,$offer,['status'=>'ambiguous','reason'=>'La búsqueda devuelve más de cinco candidatos; se conserva la identidad local sin gastar llamadas en confirmar una edición incierta.']);return true;}
+            if($progress['total']>5){$candidates=$this->searchCandidates($results);$this->finish($item,$offer,['status'=>'ambiguous','reason'=>'Discogs encontró '.$progress['total'].' candidatos. Se muestran hasta cinco sin confirmar una edición ni modificar el catálogo.','evidence'=>['search_total'=>$progress['total'],'displayed'=>count($candidates),'details_checked'=>false],'search_candidates'=>$candidates]);return true;}
             return false;
         }
         if(count($progress['details'])<count($progress['ids'])) {
@@ -149,8 +149,18 @@ class DiscogsEnrichment {
     private function saveProgress(object $item,array $progress):void {
         DB::table('discogs_run_items')->where('id',$item->id)->update(['progress'=>json_encode($progress,JSON_INVALID_UTF8_SUBSTITUTE),'next_attempt_at'=>null]);
     }
+    public function searchCandidates(array $results):array {
+        $candidates=[];
+        foreach(array_slice($results,0,5) as $result) {
+            $id=(int)($result['id']??0);if($id<1)continue;
+            $candidates[]=['id'=>$id,'title'=>(string)($result['title']??'Sin título'),'master_id'=>$result['master_id']??null,
+                'format'=>$result['format']??[],'year'=>$result['year']??null,'country'=>$result['country']??null,
+                'catalog_number'=>$result['catno']??null,'labels'=>$result['label']??[],'search_only'=>true];
+        }
+        return $candidates;
+    }
     private function finish(object $item,Offer $offer,array $decision,int|null|false $original=false):void {
-        $candidates=array_map(fn($r)=>['id'=>$r['release']['id'],'title'=>$r['release']['title'],'master_id'=>$r['release']['master_id']??null,'evidence'=>$r['evidence']],$decision['candidates']??[]);
+        $candidates=$decision['search_candidates']??array_map(fn($r)=>['id'=>$r['release']['id'],'title'=>$r['release']['title'],'master_id'=>$r['release']['master_id']??null,'evidence'=>$r['evidence']],$decision['candidates']??[]);
         DB::table('discogs_identifications')->insertOrIgnore(($decision['mapping']??[])+[
             'offer_id'=>$offer->id,'original_album_id'=>$original===false?$offer->album_id:$original,'fingerprint'=>app(CatalogIdentity::class)->fingerprint($offer),'lookup_key'=>$this->lookupKey($offer),'status'=>$decision['status'],
             'reason'=>mb_substr($decision['reason'],0,1000),'evidence'=>json_encode($decision['evidence']??[]),'candidates'=>json_encode($candidates),

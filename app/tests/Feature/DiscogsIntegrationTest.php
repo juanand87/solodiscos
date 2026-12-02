@@ -10,6 +10,36 @@ class DiscogsIntegrationTest extends TestCase {
     use RefreshDatabase;
     private string $token='discogs-private-token-example';
     protected function setUp():void {parent::setUp();Http::preventStrayRequests();}
+    public function test_large_search_keeps_visible_candidates_without_claiming_an_edition():void {
+        $this->settings();$offer=$this->offer();$original=$offer->album_id;
+        $results=array_map(fn($id)=>['id'=>$id,'title'=>'Pink Floyd - The Wall','format'=>['Vinyl','LP'],'year'=>2016,'country'=>'Chile','catno'=>'SHDW 411','label'=>['Harvest'],'thumb'=>'https://example.invalid/image'],range(101,105));
+        Http::fake(['api.discogs.com/database/search*'=>Http::response(['pagination'=>['items'=>35],'results'=>$results])]);
+        $run=app(DiscogsEnrichment::class)->start([$offer->id]);$this->advance($run);
+        $match=DB::table('discogs_identifications')->where('offer_id',$offer->id)->first();
+        $this->assertSame('ambiguous',$match->status);$this->assertCount(5,json_decode($match->candidates,true));$this->assertSame(35,json_decode($match->evidence,true)['search_total']);
+        $this->assertSame($original,$offer->fresh()->album_id);$this->assertNull($match->catalog_edition_id);Http::assertSentCount(1);
+        $this->actingAs(User::factory()->create())->get('/admin/integraciones/discogs/publicaciones/'.$offer->id)->assertOk()->assertSee('Coincidencias por confirmar')->assertSee('35 resultados en Discogs.')->assertSee('Pink Floyd - The Wall')->assertSee('Resultado de búsqueda')->assertSee('SHDW 411')->assertDontSee('example.invalid/image');
+    }
+    public function test_legacy_ambiguous_results_can_recover_candidates_without_reprocessing_or_changing_identity():void {
+        $this->settings();$offer=$this->offer();$original=$offer->album_id;
+        Http::fake(['api.discogs.com/database/search*'=>Http::response(['pagination'=>['items'=>9],'results'=>[['id'=>101,'title'=>'Pink Floyd - The Wall','format'=>['Vinyl'],'country'=>'Chile','year'=>2016]]])]);
+        $run=app(DiscogsEnrichment::class)->start([$offer->id]);$this->advance($run);
+        DB::table('discogs_identifications')->where('offer_id',$offer->id)->update(['candidates'=>'[]','evidence'=>'[]']);
+        $match=DB::table('discogs_identifications')->first();$path='/admin/integraciones/discogs/publicaciones/'.$offer->id;
+        $this->post($path.'/candidatos')->assertRedirect('/login');
+        $this->actingAs(User::factory()->create())->get($path)->assertOk()->assertSee('Mostrar candidatos encontrados');
+        $this->from($path)->post($path.'/candidatos')->assertRedirect($path)->assertSessionHasNoErrors();
+        $after=DB::table('discogs_identifications')->first();$this->assertSame($match->id,$after->id);$this->assertSame('ambiguous',$after->status);$this->assertSame($match->original_identity,$after->original_identity);$this->assertSame($original,$offer->fresh()->album_id);
+        $this->get($path)->assertOk()->assertSee('Pink Floyd - The Wall')->assertSee('9 resultados en Discogs.')->assertDontSee('Mostrar candidatos encontrados');
+        $this->post($path.'/candidatos')->assertSessionHasNoErrors();Http::assertSentCount(1);
+    }
+    public function test_recovering_candidates_respects_discogs_wait_and_preserves_previous_result():void {
+        $this->settings();$offer=$this->offer();$this->fake();$run=app(DiscogsEnrichment::class)->start([$offer->id]);$this->advance($run);
+        DB::table('discogs_identifications')->where('offer_id',$offer->id)->update(['status'=>'ambiguous','candidates'=>'[]']);
+        Cache::flush();ApiIntegration::discogs()->update(['next_request_at'=>now()->addSeconds(90)]);
+        $this->actingAs(User::factory()->create())->post('/admin/integraciones/discogs/publicaciones/'.$offer->id.'/candidatos')->assertSessionHasErrors('discogs');
+        $this->assertSame('[]',DB::table('discogs_identifications')->value('candidates'));Http::assertSentCount(2);
+    }
     private function settings():ApiIntegration {
         $s=ApiIntegration::discogs();$s->update(['enabled'=>true,'secret'=>$this->token,'options'=>['requests_per_minute'=>15,'usage_authorized'=>true]]);return $s;
     }
