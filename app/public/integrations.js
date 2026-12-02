@@ -25,7 +25,7 @@
     const count=panel.querySelector('[data-discogs-direct-count]'), pause=panel.querySelector('[data-discogs-direct-pause]');
     const resume=panel.querySelector('[data-discogs-direct-resume]'), refresh=panel.querySelector('[data-discogs-direct-refresh]');
     const results=panel.querySelector('[data-discogs-direct-results]');
-    const key='solodiscos:discogs-direct-run', labels={confirmed:'Identificado',ambiguous:'Ambiguo',not_found:'Sin coincidencia',error:'Con error',changed:'Origen modificado',skipped:'Omitido',reverted:'Revertido'};
+    const key=panel.dataset.storageKey||'solodiscos:discogs-direct-run', labels={confirmed:'Identificado',ambiguous:'Ambiguo',not_found:'Sin coincidencia',error:'Con error',changed:'Origen modificado',skipped:'Omitido',reverted:'Revertido'};
     let run=null, active=false, busy=false, timer;
     const url=(template,id,action='')=>template.replace('__RUN__',String(id)).replace('__ACTION__',action);
     const stored=()=>{try{return sessionStorage.getItem(key);}catch{return null;}};
@@ -51,8 +51,8 @@
             if(checkbox){checkbox.checked=false;checkbox.disabled=true;const tag=checkbox.closest('tr')?.querySelector('.tag');if(tag)tag.textContent=labels[result.status]||result.status;}
         }
         message.textContent=data.busy?'Otro proceso de Discogs está terminando una consulta. Tu selección continuará cuando se libere.':data.message||'Avanzando…';
-        if(data.status==='completed'){
-            active=false;forget();message.textContent='Selección terminada. Puedes revisar cada resultado o actualizar la página.';
+        if(['completed','cancelled'].includes(data.status)){
+            active=false;forget();message.textContent=data.status==='completed'?'Selección terminada. Puedes revisar cada resultado o actualizar la página.':'Recorrido finalizado. Los resultados terminados se conservan.';
             pause.hidden=true;resume.hidden=true;refresh.hidden=false;
         }else{
             pause.hidden=!active;resume.hidden=active;refresh.hidden=false;
@@ -73,7 +73,7 @@
         event.preventDefault();panel.hidden=false;
         if(active||busy){message.textContent='Ya hay una selección en proceso en esta pantalla. Páusala antes de iniciar otra.';panel.scrollIntoView({block:'start'});return;}
         const body=new FormData(form);
-        if(!body.getAll('ids[]').length){message.textContent='Selecciona al menos una publicación pendiente.';return;}
+        if(!form.hasAttribute('data-discogs-artist-form')&&!body.getAll('ids[]').length){message.textContent='Selecciona al menos una publicación pendiente.';return;}
         busy=true;const button=event.submitter;if(button)button.disabled=true;message.textContent='Preparando únicamente las publicaciones seleccionadas…';
         try{
             const data=await request(form.action,body);active=data.status==='running';save(data.id);
@@ -98,6 +98,6 @@
     const saved=location.hash.match(/^#discogs-direct-([1-9][0-9]*)$/)?.[1]||stored();
     if(saved&&/^[1-9][0-9]*$/.test(saved))request(url(panel.dataset.statusTemplate,saved)).then(data=>{
         if(run||busy)return;paint(data);
-        if(data.status!=='completed')message.textContent='Hay una selección guardada. Pulsa «Continuar esta selección» para procesarla desde aquí, sin cron.';
+        if(!['completed','cancelled'].includes(data.status))message.textContent='Hay una selección guardada. Pulsa «Continuar esta selección» para procesarla desde aquí, sin cron.';
     }).catch(()=>forget());
 })();

@@ -194,6 +194,90 @@ class DiscogsIntegrationTest extends TestCase {
         $this->assertSame('completed',$run->fresh()->status);$this->assertSame('ambiguous',DB::table('discogs_identifications')->value('status'));$this->assertSame($before,$offer->fresh()->album_id);
         $this->actingAs(User::factory()->create())->postJson('/admin/integraciones/discogs/publicaciones/'.$offer->id.'/buscar',['search_step'=>4])->assertUnprocessable();
     }
+    private function fakeArtistProcessing(array $scores):void {
+        $releases=[$this->release(),$this->release(['id'=>102,'country'=>'US'])];
+        $responses=['api.discogs.com/database/search*'=>Http::response(['pagination'=>['items'=>2],'results'=>array_map(fn($r)=>['id'=>$r['id'],'type'=>'release','title'=>'Pink Floyd - The Wall','format'=>['Vinyl'],'cover_image'=>'https://i.discogs.com/'.$r['id'].'.jpg'],$releases)])];
+        foreach($releases as $release)$responses['api.discogs.com/releases/'.$release['id']]=Http::response($release);Http::fake($responses);
+        $this->mock(\App\Services\DiscogsCoverComparison::class,fn($mock)=>$mock->shouldReceive('advance')->andReturn(['complete'=>true,'source_status'=>$scores?'ready':'unavailable','results'=>array_map(fn($id,$score)=>['release_id'=>$id,'status'=>'ready','similarity'=>$score],array_keys($scores),array_values($scores))]));
+    }
+    public function test_artist_review_is_private_and_processes_only_matching_unconfirmed_products():void {
+        $this->settings();$offer=$this->offer(['image'=>'https://shop.example/the-wall.jpg']);
+        $otherAlbum=Album::create(['artist'=>'Queen','title'=>'Jazz','match_key'=>'queen-jazz-artist-test']);$other=$this->offer(['title'=>'Queen - Jazz','album_id'=>$otherAlbum->id]);
+        $this->fakeArtistProcessing([101=>97,102=>40]);
+        $this->get('/admin/publicaciones/revision-discogs/artista')->assertRedirect('/login');
+        $this->postJson('/admin/publicaciones/revision-discogs/artista',['artist'=>'Pink Floyd','cover_min'=>85])->assertUnauthorized();
+        $this->actingAs(User::factory()->create())->get('/admin/publicaciones/revision-discogs/artista?artist=Pink%20Floyd')->assertOk()->assertSee('Analizar por artista')->assertSee('Procesar este artista ahora');
+        $start=$this->postJson('/admin/publicaciones/revision-discogs/artista',['artist'=>'Pink Floyd','cover_min'=>85])->assertOk()->assertJsonPath('total',1);
+        $run=DiscogsRun::findOrFail($start->json('id'));$this->assertSame('artist',$run->mode);$this->assertSame(85,ApiIntegration::discogs()->options['automatic_cover_min']);
+        $this->getJson('/admin/integraciones/discogs/directo/'.$run->id)->assertOk();
+        $this->advance($run,20);$this->assertSame('completed',$run->fresh()->status);
+        $match=DB::table('discogs_identifications')->where('offer_id',$offer->id)->first();$this->assertSame('confirmed',$match->status);$this->assertSame(97,json_decode($match->evidence,true)['cover_similarity']);
+        $this->assertNull($match->catalog_edition_id);$this->assertSame('Pink Floyd',$offer->fresh()->album->artist);$this->assertSame('vinyl',$offer->fresh()->format);$this->assertSame(30000,$offer->fresh()->price);
+        $this->assertDatabaseMissing('discogs_identifications',['offer_id'=>$other->id]);
+        $this->get('/admin/publicaciones/revision-discogs/registro/'.$run->id)->assertOk()->assertSee('97%')->assertSee('Referencia 101');
+        $this->get('/admin/publicaciones/revision-discogs?status=manual')->assertOk()->assertSee($offer->title);
+        $token=$this->postJson('/admin/integraciones/discogs/publicaciones/'.$offer->id.'/buscar')->assertOk()->json('review_token');
+        $this->postJson('/admin/integraciones/discogs/publicaciones/'.$offer->id.'/seleccionar',['review_token'=>$token,'release_id'=>101])->assertOk();
+        $this->assertFalse(app(\App\Services\DiscogsArtistRuns::class)->manual()->where('id',$offer->id)->exists());
+        $this->get('/admin/publicaciones/revision-discogs/publicaciones/'.$offer->id)->assertOk()->assertSee('Identificación de publicación');
+        $again=app(\App\Services\DiscogsArtistRuns::class)->start('Pink Floyd',85);$this->assertSame(0,$again->total);
+    }
+    public function test_ambiguous_artist_versions_are_queued_for_manual_review_and_logs_keep_original_result():void {
+        $this->settings();$offer=$this->offer(['image'=>'https://shop.example/the-wall.jpg']);$this->fakeArtistProcessing([101=>97,102=>96]);
+        $run=app(\App\Services\DiscogsArtistRuns::class)->start('Pink Floyd',85);$this->advance($run,20);
+        $this->assertSame('ambiguous',DB::table('discogs_identifications')->value('status'));
+        $result=json_decode(DB::table('discogs_run_items')->where('run_id',$run->id)->value('result'),true);$this->assertSame('ambiguous',$result['status']);
+        $this->actingAs(User::factory()->create())->get('/admin/publicaciones/revision-discogs?status=manual')->assertOk()->assertSee($offer->title);
+        DB::table('discogs_identifications')->where('offer_id',$offer->id)->update(['status'=>'confirmed']);
+        $this->get('/admin/publicaciones/revision-discogs/registro/'.$run->id)->assertOk()->assertSee('Varias versiones superan');
+    }
+    public function test_artist_processing_without_readable_cover_stays_manual_and_pauses_are_respected():void {
+        $this->settings();$offer=$this->offer();$this->fakeArtistProcessing([]);
+        $run=app(\App\Services\DiscogsArtistRuns::class)->start('Pink Floyd',50);
+        $this->actingAs(User::factory()->create())->postJson('/admin/integraciones/discogs/recorridos/'.$run->id.'/pause')->assertOk();
+        $this->postJson('/admin/integraciones/discogs/directo/'.$run->id.'/avanzar')->assertOk()->assertJsonPath('status','paused');Http::assertNothingSent();
+        $this->postJson('/admin/integraciones/discogs/recorridos/'.$run->id.'/resume')->assertOk();$this->advance($run,20);
+        $this->assertSame('ambiguous',DB::table('discogs_identifications')->value('status'));$this->assertNull($offer->fresh()->catalog_identity_id);
+    }
+    public function test_new_store_products_are_enqueued_once_without_discogs_calls_during_import():void {
+        $this->settings();
+        $store=Store::create(['name'=>'New import','url'=>'https://example.com','platform'=>'shopify','currency'=>'CLP','active'=>true]);
+        $product=['title'=>'Pink Floyd - The Wall','handle'=>'the-wall','tags'=>['Vinilos','Nuevos'],'body_html'=>'','variants'=>[['id'=>10,'title'=>'Default Title','price'=>'39990','available'=>true]]];
+        $this->mock(\App\Services\StoreClient::class,function($mock)use($product){$mock->shouldReceive('get')->withArgs(fn($base,$path,...$rest)=>$path==='/cart.js')->andReturn(['currency'=>'CLP']);$mock->shouldReceive('get')->withArgs(fn($base,$path,...$rest)=>$path==='/products.json')->andReturn(['products'=>[$product]]);});
+        app(\App\Services\CatalogImporter::class)->run(\App\Models\ScrapeRun::create(['store_id'=>$store->id]));
+        $incoming=DiscogsRun::where('mode','incoming')->firstOrFail();$this->assertSame(1,$incoming->total);$this->assertSame(0,$incoming->processed);
+        app(\App\Services\CatalogImporter::class)->run(\App\Models\ScrapeRun::create(['store_id'=>$store->id]));
+        $this->assertDatabaseCount('discogs_run_items',1);$this->assertDatabaseCount('discogs_runs',1);Http::assertNothingSent();
+        $this->fakeArtistProcessing([101=>99,102=>40]);$this->advance($incoming,20);$this->assertSame('confirmed',DB::table('discogs_identifications')->value('status'));
+    }
+    public function test_artist_input_treats_wildcards_literally_and_threshold_is_validated():void {
+        $this->settings();$this->offer();$this->actingAs(User::factory()->create());
+        $this->assertSame(0,app(\App\Services\DiscogsArtistRuns::class)->matching('%')->count());
+        $this->postJson('/admin/publicaciones/revision-discogs/artista',['artist'=>'Pink Floyd','cover_min'=>101])->assertUnprocessable();
+        $this->postJson('/admin/publicaciones/revision-discogs/artista',['artist'=>' ','cover_min'=>85])->assertUnprocessable();
+    }
+    public function test_artist_hint_recovers_misparsed_album_without_claiming_an_unsupported_exact_edition():void {
+        $this->settings();$offer=$this->offer(['title'=>'Pink Floyd At Pompeii – MCMLXXII','format'=>'cd','source_metadata'=>[],'image'=>'https://shop.example/pompeii.jpg']);
+        Http::fake(['api.discogs.com/database/search*'=>Http::response(['pagination'=>['items'=>1],'results'=>[['id'=>101,'type'=>'release','title'=>'Pink Floyd - Pink Floyd At Pompeii MCMLXXII','format'=>['CD'],'cover_image'=>'https://i.discogs.com/pompeii.jpg']]]),
+            'api.discogs.com/releases/101'=>Http::response($this->release(['title'=>'Pink Floyd At Pompeii MCMLXXII','formats'=>[['name'=>'CD','qty'=>'2']]]))]);
+        $this->mock(\App\Services\DiscogsCoverComparison::class,fn($mock)=>$mock->shouldReceive('advance')->andReturn(['complete'=>true,'source_status'=>'ready','results'=>[['release_id'=>101,'status'=>'ready','similarity'=>98]]]));
+        $run=app(\App\Services\DiscogsArtistRuns::class)->start('Pink Floyd',90);$this->advance($run,20);
+        $match=DB::table('discogs_identifications')->value('status');$this->assertSame('confirmed',$match);$this->assertSame('Pink Floyd',$offer->fresh()->album->artist);$this->assertNull(DB::table('discogs_identifications')->value('catalog_edition_id'));
+    }
+    public function test_artist_hint_does_not_replace_a_different_performer_and_manual_classification_is_preserved():void {
+        $this->settings();$tribute=$this->offer(['title'=>'Pink Floyd Tribute Band - The Wall','source_metadata'=>[]]);
+        $this->assertFalse(app(DiscogsMatcher::class)->evaluate($tribute,$this->release(),'automatic','Pink Floyd')['accepted']);
+        $protected=$this->offer(['reviewed'=>true,'image'=>'https://shop.example/protected.jpg']);$original=$protected->album_id;$this->fakeArtistProcessing([101=>97,102=>40]);
+        $run=app(\App\Services\DiscogsArtistRuns::class)->start('Pink Floyd',85);$this->advance($run,30);
+        $this->assertSame('confirmed',DB::table('discogs_identifications')->where('offer_id',$protected->id)->value('status'));$this->assertSame($original,$protected->fresh()->album_id);
+    }
+    public function test_artist_run_assigns_exact_edition_only_with_unique_identifier_format_and_cover_evidence():void {
+        $this->settings();$offer=$this->offer(['image'=>'https://shop.example/the-wall.jpg']);
+        Http::fake(['api.discogs.com/database/search*'=>Http::response(['pagination'=>['items'=>1],'results'=>[['id'=>101,'type'=>'release','title'=>'Pink Floyd - The Wall','format'=>['Vinyl'],'cover_image'=>'https://i.discogs.com/the-wall.jpg']]]),'api.discogs.com/releases/101'=>Http::response($this->release())]);
+        $this->mock(\App\Services\DiscogsCoverComparison::class,fn($mock)=>$mock->shouldReceive('advance')->andReturn(['complete'=>true,'source_status'=>'ready','results'=>[['release_id'=>101,'status'=>'ready','similarity'=>99]]]));
+        $run=app(\App\Services\DiscogsArtistRuns::class)->start('Pink Floyd',90);$this->advance($run,20);
+        $match=DB::table('discogs_identifications')->where('offer_id',$offer->id)->first();$this->assertSame('confirmed',$match->status);$this->assertNotNull($match->catalog_edition_id);$this->assertFalse(app(\App\Services\DiscogsArtistRuns::class)->manual()->where('id',$offer->id)->exists());
+    }
     private function settings():ApiIntegration {
         $s=ApiIntegration::discogs();$s->update(['enabled'=>true,'secret'=>$this->token,'options'=>['requests_per_minute'=>15,'usage_authorized'=>true]]);return $s;
     }

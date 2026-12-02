@@ -47,8 +47,9 @@ class DiscogsMatcher {
         $identity=$this->expected($offer);
         return array_filter(['type'=>'release','artist'=>$identity['artist'],'release_title'=>$identity['title'],'format'=>$this->searchFormat($offer),'per_page'=>5]);
     }
-    public function searchQueries(Offer $offer):array {
+    public function searchQueries(Offer $offer,?string $artistHint=null):array {
         $queries=[];$primary=$this->query($offer);$structured=$this->textQuery($offer);
+        if($artistHint)$structured['artist']=$this->artistName($artistHint);
         if(!empty($primary['barcode']))$queries[]=$primary;
         if(!empty($structured['artist'])&&!empty($structured['release_title']))$queries[]=$structured;
         // A retailer may split a release title into the artist field. Free text
@@ -64,11 +65,20 @@ class DiscogsMatcher {
         $parsed=app(ProductNormalizer::class)->parse($offer->title,'','unknown',$source,$offer->description??'');
         return ['artist'=>$this->artistName((string)($parsed['artist']?:$offer->album?->artist??'')),'title'=>$this->title((string)($parsed['album']?:$offer->album?->title??$offer->title))];
     }
-    public function evaluate(Offer $offer,array $release,string $method):array {
-        $expected=$this->expected($offer);$artists=$release['artists']??[];
+    public function evaluate(Offer $offer,array $release,string $method,?string $artistHint=null):array {
+        $expected=$this->expected($offer);$artists=$release['artists']??[];$sourceArtist=$expected['artist'];$sourceArtistScore=0;$hintRecovery=false;
+        if($artistHint)$expected['artist']=$this->artistName($artistHint);
         $artistScore=0;
-        foreach($artists as $artist)$artistScore=max($artistScore,$this->similarity($expected['artist'],$this->artistName($artist['name']??'')));
+        foreach($artists as $artist){$artistScore=max($artistScore,$this->similarity($expected['artist'],$this->artistName($artist['name']??'')));$sourceArtistScore=max($sourceArtistScore,$this->similarity($sourceArtist,$this->artistName($artist['name']??'')));}
         $titleScore=$this->similarity($expected['title'],$this->title($release['title']??''));
+        if($artistHint){
+            $prefix=$this->text($expected['artist']);$full=$this->text($this->artistName($this->title($offer->title)));$candidate=$this->text($this->title($release['title']??''));
+            if($prefix!==''&&str_starts_with($full,$prefix.' ')){
+                $full=trim(substr($full,strlen($prefix)));if(str_starts_with($candidate,$prefix.' '))$candidate=trim(substr($candidate,strlen($prefix)));
+                $fullScore=$this->similarity($full,$candidate);$hintRecovery=$fullScore===1.0;$titleScore=max($titleScore,$fullScore);
+            }
+        }
+        if($artistHint&&$sourceArtistScore<.90&&!$hintRecovery)$artistScore=0;
         $ids=$this->identifiers($offer);$barcode=false;$catalog=false;
         foreach($release['identifiers']??[] as $identifier)if(strtolower($identifier['type']??'')==='barcode') {
             $gtin=app(ProductIdentifiers::class)->gtin((string)($identifier['value']??''));

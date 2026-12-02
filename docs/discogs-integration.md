@@ -8,6 +8,26 @@ El token se guarda cifrado con la clave Laravel del servidor, no se devuelve en 
 
 ## Configuración
 
+### Publicaciones → Revisión Discogs
+
+La configuración de credenciales sigue en **Integraciones**. El trabajo diario está en `/admin/publicaciones/revision-discogs`, con **Uno por uno**, **Analizar por artista**, **Pendientes manuales** y **Registro de ejecuciones**. Dentro de Publicaciones aparecen los accesos **Listado de publicaciones** y **Revisión Discogs**. La ficha individual conserva la búsqueda, selección y comparación visual, y añade acceso al siguiente pendiente.
+
+**Analizar por artista** recibe un nombre y un mínimo visual de 0 a 100. Crea una instantánea SQL de los productos cuyo título o artista contenga literalmente ese texto, en todas las tiendas, con formato CD/vinilo y sin una identificación ya confirmada o revertida. Los `%`, `_` y `!` se tratan como caracteres de la búsqueda, no como comodines del administrador. Puede volver a intentar resultados ambiguos, sin coincidencias o con error cuando el administrador inicia expresamente otro lote. No reabre confirmaciones anteriores.
+
+El lote avanza desde el navegador sin cron; mantener la página abierta, o guardar su enlace para continuar después. Se puede pausar, continuar o finalizar. El cron no toma estos lotes de navegador. Se admite un lote de artista activo o pausado a la vez; las selecciones generales y los productos nuevos mantienen su propio recorrido. Se respetan el bloqueo compartido, las pausas de Discogs y hasta cinco reintentos por errores temporales.
+
+Por producto se buscan hasta cinco candidatos con el formato de la tienda, se compara la portada por etapas y solo se consultan los detalles que alcancen el mínimo. El artista indicado ayuda a buscar y a recuperar una separación errónea entre artista/álbum cuando el título completo coincide; no permite sustituir un intérprete distinto por el nombre escrito. Se exige una única coincidencia suficiente de artista, título, formato y portada, sin contradicciones explícitas de edición. Cero o varias coincidencias, falta de imagen, cambios de origen y errores quedan en revisión manual.
+
+La referencia elegida se guarda con sus datos. Solo se confirma una edición exacta si la búsqueda tiene un resultado único, hay identificador coincidente y no hay conflictos de edición. Si se identifica el álbum pero la versión exacta queda pendiente, se marca `manual_review_required` y continúa visible en **Pendientes manuales**; la selección individual posterior resuelve esa marca. La clasificación manual de la tienda se conserva.
+
+**Registro de ejecuciones** incluye lotes por artista, nuevas importaciones, recorridos generales y selecciones individuales. Cada producto conserva una copia del resultado de esa ejecución, motivo, referencia y puntuación visual; una revisión posterior no reescribe el resultado histórico. Las ejecuciones anteriores a esta actualización no disponen de esa copia detallada.
+
+### Productos nuevos de las tiendas
+
+Después de configurar el token, las nuevas publicaciones CD/vinilo que crea `CatalogImporter` entran en un lote `incoming`, por página importada. La extracción no consulta Discogs ni descarga portadas para este análisis. Las actualizaciones repetidas del mismo producto no duplican la tarea. Si se interrumpe una página después de guardar algunos productos, se intenta conservar también su encolado. Los productos sin formato se pueden revisar al clasificarlos; no se adivina CD/vinilo.
+
+El trabajador existente `discogs:work --seconds=45`, ejecutado por `schedule:run` cada minuto, da prioridad a los productos nuevos y utiliza la misma identificación visual. El mínimo de nuevos lotes se actualiza al iniciar un análisis por artista; el valor inicial es 85%. El cron debe estar activo y la integración habilitada para procesarlos. Guardar el token o ejecutar una migración no realiza llamadas externas ni inicia una revisión de todo el catálogo.
+
 1. Actualizar código y ejecutar las migraciones antes de abrir Integraciones.
 2. Obtener un token personal en [Discogs → Settings → Developers](https://www.discogs.com/settings/developers) e introducirlo únicamente en el formulario privado.
 3. Verificar con Discogs las condiciones/autorización aplicables a SoloDiscos. Sus términos incluyen restricciones comerciales, de tráfico hacia terceros, almacenamiento, actualización y atribución. La casilla administrativa registra la confirmación del responsable; no obtiene una licencia ni determina que el uso está autorizado. No activar hasta resolverlo.
@@ -110,3 +130,5 @@ El detalle de las búsquedas/candidatos incompletos es privado y se elimina de l
 `2026_12_03_000100_add_identity_attribution_to_albums` añade `albums.identity_source_url`. Ninguna migración consulta Discogs ni inicia una normalización masiva.
 
 `2026_12_03_000200_strip_discogs_artist_asterisks` limpia los asteriscos de nombres y alias existentes de Discogs y de artistas en álbumes con procedencia Discogs. Deduplica los alias que pasan a tener la misma clave; conserva slugs y claves de álbumes. No modifica títulos originales de tiendas ni consulta la API. Los nuevos nombres y alias se limpian antes de guardarse.
+
+`2026_12_03_000300_add_discogs_review_runs` añade opciones a los lotes y el resultado/fecha de finalización a sus productos. No consulta la API ni crea lotes de análisis al migrar.

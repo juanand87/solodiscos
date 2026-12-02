@@ -3,7 +3,9 @@
 @section('content')
 <link rel="stylesheet" href="{{ asset('integrations.css') }}?v=6">
 <script src="{{ asset('discogs-review.js') }}?v=4" defer></script>
-<a class="back" href="{{ route('admin.integrations') }}">← Volver a integraciones</a><h1>Identificación de publicación</h1>
+@if(request()->routeIs('admin.discogs.*'))@include('discogs.tabs')@endif
+<a class="back" href="{{ request()->routeIs('admin.discogs.*')?route('admin.discogs.index'):route('admin.integrations') }}">← Volver a {{ request()->routeIs('admin.discogs.*')?'revisión Discogs':'integraciones' }}</a>
+@if(!empty($nextOfferId))<a class="button secondary" href="{{ route('admin.discogs.offer',['offer'=>$nextOfferId,'queue'=>request()->input('queue')==='manual'?'manual':'pending']) }}">Siguiente pendiente →</a>@endif<h1>Identificación de publicación</h1>
 <div class="integration-columns"><section class="panel"><h2>Datos de la tienda</h2>
 @if(filter_var($offer->image,FILTER_VALIDATE_URL)&&in_array(strtolower(parse_url($offer->image,PHP_URL_SCHEME)??''),['http','https']))<button type="button" class="discogs-store-cover" data-discogs-store-cover data-cover-url="{{ $offer->image }}" data-cover-title="{{ $offer->title }}" aria-label="Ampliar portada de la tienda"><img src="{{ $offer->image }}" alt="Portada de {{ $offer->title }}" loading="lazy" referrerpolicy="no-referrer"><span>Ampliar portada de la tienda</span></button>@else<p class="muted">La tienda no informa una portada.</p>@endif
 <h3>{{ $offer->title }}</h3><p>{{ $offer->store->name }} · {{ ['cd'=>'CD','vinyl'=>'Vinilo','unknown'=>'Pendiente'][$offer->format]??$offer->format }}</p><p>Artista actual: <strong>{{ $offer->album?->artist??'Pendiente' }}</strong><br>Álbum actual: <strong>{{ $offer->album?->title??'Pendiente' }}</strong></p>

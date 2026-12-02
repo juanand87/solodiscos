@@ -81,6 +81,13 @@ Route::prefix('tiendas')->name('portal.')->group(function(){
 });
 Route::middleware('auth:web')->prefix('admin')->group(function() {
     $integrations=\App\Http\Controllers\IntegrationController::class;
+    $discogsReview=\App\Http\Controllers\DiscogsReviewController::class;
+    Route::get('/publicaciones/revision-discogs',[$discogsReview,'index'])->name('admin.discogs.index');
+    Route::get('/publicaciones/revision-discogs/artista',[$discogsReview,'artist'])->name('admin.discogs.artist');
+    Route::post('/publicaciones/revision-discogs/artista',[$discogsReview,'startArtist'])->middleware('throttle:10,1')->name('admin.discogs.artist.start');
+    Route::get('/publicaciones/revision-discogs/registro',[$discogsReview,'logs'])->name('admin.discogs.logs');
+    Route::get('/publicaciones/revision-discogs/registro/{run}',[$discogsReview,'run'])->name('admin.discogs.run');
+    Route::get('/publicaciones/revision-discogs/publicaciones/{offer}',[$integrations,'show'])->name('admin.discogs.offer');
     Route::get('/integraciones',[$integrations,'index'])->name('admin.integrations');
     Route::get('/integraciones/estado',[$integrations,'status'])->name('admin.integrations.status');
     Route::put('/integraciones/discogs',[$integrations,'save'])->name('admin.integrations.save');

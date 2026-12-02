@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\{Cache,DB};
 class IntegrationController extends Controller {
     public function index(Request $r) {
         $filters=$r->validate(['q'=>'nullable|string|max:150','status'=>'nullable|in:pending,confirmed,ambiguous,not_found,error,changed,reverted,skipped','per_page'=>'nullable|integer|in:25,50,100']);
-        $integration=ApiIntegration::discogs();$run=DiscogsRun::where('mode','!=','manual')->latest('id')->first();
+        $integration=ApiIntegration::discogs();$run=DiscogsRun::whereIn('mode',['catalogue','selection'])->latest('id')->first();
         $query=Offer::with(['album','store'])->whereNull('excluded_reason')->whereIn('format',['cd','vinyl','unknown']);
         if($r->filled('q'))$query->where('title','like','%'.$r->input('q').'%');
         if(($filters['status']??'')==='pending')$query->whereNotExists(fn($q)=>$q->selectRaw('1')->from('discogs_identifications')->whereColumn('offer_id','offers.id'));
@@ -23,7 +23,7 @@ class IntegrationController extends Controller {
         $integration=ApiIntegration::discogs();
         if($r->boolean('remove_token'))$integration->secret=null;elseif(!empty($data['token']))$integration->secret=$data['token'];
         if($r->boolean('enabled')&&(!$integration->secret||!$r->boolean('usage_authorized')))return back()->withErrors(['enabled'=>'Para activar, configura el token y confirma que cuentas con autorización para este uso de la API.']);
-        $integration->fill(['enabled'=>$r->boolean('enabled'),'options'=>['requests_per_minute'=>$data['requests_per_minute'],'usage_authorized'=>$r->boolean('usage_authorized')]])->save();
+        $integration->fill(['enabled'=>$r->boolean('enabled'),'options'=>array_merge($integration->options??[],['requests_per_minute'=>$data['requests_per_minute'],'usage_authorized'=>$r->boolean('usage_authorized')])])->save();
         return back()->with('status','Configuración de Discogs guardada. El token no se muestra ni se incluye en el código.');
     }
     public function test() {
@@ -45,11 +45,11 @@ class IntegrationController extends Controller {
         return response()->json($service->directState($service->startDirect($data['ids'])))->header('Cache-Control','no-store, private');
     }
     public function directStatus(DiscogsRun $run,DiscogsEnrichment $service) {
-        abort_unless($run->mode==='manual',404);
+        abort_unless(in_array($run->mode,['manual','artist']),404);
         return response()->json($service->directState($run))->header('Cache-Control','no-store, private');
     }
     public function directStep(DiscogsRun $run,DiscogsEnrichment $service) {
-        abort_unless($run->mode==='manual',404);
+        abort_unless(in_array($run->mode,['manual','artist']),404);
         $file=fopen(storage_path('framework/discogs-worker.lock'),'c');
         if(!$file)return response()->json(['message'=>'No se pudo abrir el bloqueo del proceso.'],503);
         if(!flock($file,LOCK_EX|LOCK_NB)){fclose($file);return response()->json($service->directState($run)+['busy'=>true])->header('Cache-Control','no-store, private');}
@@ -67,7 +67,7 @@ class IntegrationController extends Controller {
         return back()->with('status','Estado del recorrido actualizado.');
     }
     public function status() {
-        $run=DiscogsRun::where('mode','!=','manual')->latest('id')->first();
+        $run=DiscogsRun::whereIn('mode',['catalogue','selection'])->latest('id')->first();
         return response()->json(['run'=>$run?->only(['id','status','total','processed','message','heartbeat_at']),'requests'=>ApiIntegration::discogs()->requests])->header('Cache-Control','no-store, private');
     }
     public function show(Offer $offer) {
@@ -76,7 +76,9 @@ class IntegrationController extends Controller {
         $edition=$match?->catalog_edition_id?DB::table('catalog_editions')->find($match->catalog_edition_id):null;
         $candidates=$match?json_decode($match->candidates??'[]',true):[];
         $integration=ApiIntegration::discogs();
-        return view('integrations.show',compact('offer','match','work','edition','candidates','integration'));
+        $nextQuery=request()->input('queue')==='manual'?app(\App\Services\DiscogsArtistRuns::class)->manual():app(\App\Services\DiscogsArtistRuns::class)->pending();
+        $nextOfferId=request()->routeIs('admin.discogs.offer')?$nextQuery->where('offers.id','>',$offer->id)->orderBy('offers.id')->value('offers.id'):null;
+        return view('integrations.show',compact('offer','match','work','edition','candidates','integration','nextOfferId'));
     }
     public function candidates(Offer $offer,DiscogsEnrichment $service) {
         $match=DB::table('discogs_identifications')->where('offer_id',$offer->id)->first();

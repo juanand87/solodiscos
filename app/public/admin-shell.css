@@ -24,3 +24,4 @@ body.admin-workspace .admin-header{min-height:76px;height:auto;display:flex;alig
  .admin-workspace main{padding:22px 12px 40px}
  .admin-footer{padding:18px 16px;flex-wrap:wrap}
 }
+.publications-subnav{display:flex;justify-content:center;gap:12px;flex-wrap:wrap;padding:12px 18px;background:#edf2e7}.publications-subnav a{padding:8px 14px;border-radius:8px;color:#173524;font-weight:700;text-decoration:none}.publications-subnav a:hover{background:#dce8cf}

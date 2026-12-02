@@ -4,11 +4,13 @@ use App\Models\{Store,Offer,Album,ScrapeRun};
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 class CatalogImporter {
+    private array $discogsNewIds=[];
     private int $invalidPrices=0;
     private array $knownExternalIds=[];
     private int $ignoredUnavailable=0;
     public function __construct(private StoreClient $client, private ProductNormalizer $normalizer, private BillboardIdentityResolver $billboard,private PuntoMusicalReview $punto,private AlToqueReview $altoque,private NeedleIdentityResolver $needle) {}
     public function run(ScrapeRun $run): void {
+        $this->discogsNewIds=[];
         $state=$run->continuation_state??[];
         $this->invalidPrices=(int)($state['invalid_prices']??0);
         $store=$run->store;
@@ -102,6 +104,7 @@ class CatalogImporter {
                     }
                     if (count($seen)>=$reported+10) { $reported=count($seen); $run->update(['imported'=>$previousImported+$reported,'heartbeat_at'=>now()]); }
                 }
+                if($this->discogsNewIds){$ids=$this->discogsNewIds;$this->discogsNewIds=[];app(DiscogsArtistRuns::class)->enqueue($ids);}
                 $run->update(['imported'=>$previousImported+count($seen),'heartbeat_at'=>now()]);
                 if($store->platform==='prestashop'){
                     if(!$batch['has_next']&&$collection+1>=count(PrestashopCatalog::COLLECTIONS))break;
@@ -154,6 +157,7 @@ class CatalogImporter {
                 $store->update(['last_success_at'=>now(),'next_page'=>1,'cycle_started_at'=>null,'bsale_collection'=>0,'shopify_collection'=>0]);
             });
         } catch (\Throwable $e) {
+            if($this->discogsNewIds){$ids=$this->discogsNewIds;$this->discogsNewIds=[];try{app(DiscogsArtistRuns::class)->enqueue($ids);}catch(\Throwable $queueError){report($queueError);}}
             $run->update(['status'=>'failed','imported'=>$previousImported+count($seen),'message'=>mb_substr($e->getMessage(),0,2000),'finished_at'=>now()]);
         }
     }
@@ -196,6 +200,7 @@ class CatalogImporter {
             // scrape cannot overwrite an identification committed during its save.
             $offer=Offer::where(['store_id'=>$store->id,'external_id'=>$external])->lockForUpdate()->first()
                 ?? new Offer(['store_id'=>$store->id,'external_id'=>$external]);
+            $isNew=!$offer->exists;
             $previous=$offer->exists?app(StockQuantities::class)->previous($offer):null;
             $quantity=app(StockQuantities::class)->reading($stock,$source);
             $plain=app(ProductDescription::class)->fromHtml($description);
@@ -217,6 +222,7 @@ class CatalogImporter {
             $observationId=$changed?DB::table('offer_observations')->insertGetId($observation):null;
             app(OfferEvents::class)->record($offer,$previous,$observation,$observationId,!$store->last_success_at);
             app(PriceHistory::class)->record($offer);
+            if($isNew)$this->discogsNewIds[]=$offer->id;
             return $offer->id;
         });
     }

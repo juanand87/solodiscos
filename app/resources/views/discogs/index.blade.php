@@ -1,0 +1,9 @@
+@extends('layout')
+@section('title','Revisión Discogs · SoloDiscos')
+@section('content')
+@include('discogs.tabs')
+<h1>Revisión Discogs</h1><p>Revisa productos de uno en uno o procesa un artista completo. Las coincidencias dudosas quedan pendientes de revisión manual.</p>
+<form method="get" class="panel integration-filters"><label>Buscar publicación<input name="q" value="{{ $filters['q']??'' }}" placeholder="Artista o álbum"></label><label>Estado<select name="status"><option value="pending" @selected($status==='pending')>Sin confirmar</option><option value="manual" @selected($status==='manual')>Pendientes manuales</option><option value="confirmed" @selected($status==='confirmed')>Identificados</option></select></label><label>Por página<select name="per_page">@foreach([25,50,100] as $size)<option @selected(($filters['per_page']??25)==$size)>{{ $size }}</option>@endforeach</select></label><button class="button">Filtrar</button></form>
+<p>{{ number_format($offers->total(),0,',','.') }} publicaciones.</p>
+<section class="panel"><div class="table-wrap"><table><thead><tr><th>Publicación</th><th>Tienda</th><th>Formato</th><th>Resultado</th><th>Revisión</th></tr></thead><tbody>@forelse($offers as $offer)@php($match=$matches[$offer->id]??null)<tr><td>{{ $offer->title }}</td><td>{{ $offer->store->name }}</td><td>{{ $offer->format==='cd'?'CD':'Vinilo' }}</td><td>{{ ['confirmed'=>'Identificado','ambiguous'=>'Coincidencias dudosas','not_found'=>'Sin coincidencias','changed'=>'Origen modificado','error'=>'Error','skipped'=>'Omitido'][$match?->status]??'Pendiente' }}@if($match)<small class="discogs-log-reason">{{ $match->reason }}</small>@endif</td><td><a href="{{ route('admin.discogs.offer',['offer'=>$offer,'queue'=>$status==='manual'?'manual':'pending']) }}">Revisar disco →</a></td></tr>@empty<tr><td colspan="5">No hay publicaciones con estos filtros.</td></tr>@endforelse</tbody></table></div>{{ $offers->links() }}</section>
+@endsection

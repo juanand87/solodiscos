@@ -12,10 +12,10 @@ class DiscogsReview {
         $parts=parse_url($url);
         return ($parts['scheme']??'')==='https'&&($parts['host']??'')==='i.discogs.com'&&!isset($parts['user'])&&!isset($parts['pass'])&&!isset($parts['port'])?$url:null;
     }
-    public function search(Offer $offer,bool $fallback=false,int $step=0):array {
+    public function search(Offer $offer,bool $fallback=false,int $step=0,?string $artistHint=null):array {
         $offer->load('album');$matcher=app(DiscogsMatcher::class);
         if(!$matcher->searchFormat($offer))throw ValidationException::withMessages(['format'=>'Primero indica CD o vinilo en la publicación de la tienda.']);
-        $queries=$matcher->searchQueries($offer);$step=$fallback?1:$step;$query=$queries[$step]??null;
+        $queries=$matcher->searchQueries($offer,$artistHint);$step=$fallback?1:$step;$query=$queries[$step]??null;
         if(!$query)throw ValidationException::withMessages(['identity'=>'No hay otra variante de búsqueda. Revisa el artista y el título.']);
         $data=app(DiscogsClient::class)->get('/database/search',$query);
         $candidates=[];
@@ -59,6 +59,8 @@ class DiscogsReview {
                 'original_identity'=>$originalIdentity,'processed_at'=>now(),'created_at'=>$previous?->created_at??now(),'updated_at'=>now(),
             ]);
             $offer->update(['catalog_identity_id'=>DB::table('discogs_identifications')->where('offer_id',$offer->id)->value('id')]);
+            $run=\App\Models\DiscogsRun::create(['mode'=>'single','status'=>'completed','duration_days'=>0,'total'=>1,'processed'=>1,'started_at'=>now(),'finished_at'=>now(),'options'=>['selected_by'=>$userId],'message'=>'Identificación elegida en revisión individual.']);
+            DB::table('discogs_run_items')->insert(['run_id'=>$run->id,'offer_id'=>$offer->id,'status'=>'done','attempts'=>0,'finished_at'=>now(),'result'=>json_encode(['status'=>'confirmed','reason'=>'Selección manual de administración.','release_id'=>$releaseId,'edition_confirmed'=>$edition])]);
         });
         Cache::forget('discogs:review:'.$token);
         return ['message'=>'Identificación guardada. Precio, stock y formato siguen siendo los de la tienda.'];

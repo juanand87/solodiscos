@@ -10,7 +10,7 @@ class DiscogsEnrichment {
     public function start(?array $ids=null,int $days=30):DiscogsRun {
         return DB::transaction(function()use($ids,$days){
             ApiIntegration::where('provider','discogs')->lockForUpdate()->firstOrFail();
-            if(DiscogsRun::where('mode','!=','manual')->whereIn('status',['running','paused'])->exists())throw new \RuntimeException('Ya existe un recorrido activo o pausado. Continúalo o finalízalo antes de crear otro.');
+            if(DiscogsRun::whereIn('mode',['catalogue','selection'])->whereIn('status',['running','paused'])->exists())throw new \RuntimeException('Ya existe un recorrido activo o pausado. Continúalo o finalízalo antes de crear otro.');
             $run=DiscogsRun::create(['status'=>'running','mode'=>$ids===null?'catalogue':'selection','duration_days'=>$ids===null?$days:0,'started_at'=>now(),'message'=>'Recorrido preparado; esperando al proceso de identificación.']);
             $query=$this->eligible();if($ids!==null)$query->whereIn('offers.id',$ids);
             // Snapshot directly in SQL: no 110,000-model collection in PHP memory.
@@ -24,7 +24,7 @@ class DiscogsEnrichment {
         $deadline=microtime(true)+$seconds;$processed=0;
         while(microtime(true)<$deadline) {
             $setting=ApiIntegration::discogs();if(!$setting->enabled)break;
-            $run=DiscogsRun::where('mode','!=','manual')->where('status','running')->orderBy('id')->first();if(!$run)break;
+            $run=DiscogsRun::whereNotIn('mode',['manual','artist'])->where('status','running')->orderByRaw("CASE WHEN mode = 'incoming' THEN 0 ELSE 1 END")->orderBy('id')->first();if(!$run)break;
             if($run->mode==='catalogue') {
                 $elapsed=max(0,now()->timestamp-$run->started_at->timestamp-$run->paused_seconds);
                 $due=min($run->total,1+(int)floor($run->total*$elapsed/max(1,$run->duration_days*86400)));
@@ -67,11 +67,11 @@ class DiscogsEnrichment {
         $next=max($setting->next_request_at?->timestamp??0,$item?->next_attempt_at?\Carbon\Carbon::parse($item->next_attempt_at)->timestamp:0);
         return ['id'=>$run->id,'status'=>$run->status,'total'=>$run->total,'processed'=>$run->processed,'message'=>$run->message,
             'retry_after'=>max(1,$next-now()->timestamp),'enabled'=>(bool)$setting->enabled,'current_offer_id'=>$item?->offer_id,
-            'results'=>DB::table('discogs_run_items as i')->join('discogs_identifications as d','d.offer_id','=','i.offer_id')->where('i.run_id',$run->id)->select('d.offer_id','d.status','d.reason')->get()->all()];
+            'results'=>DB::table('discogs_run_items as i')->join('discogs_identifications as d','d.offer_id','=','i.offer_id')->where('i.run_id',$run->id)->where('i.status','done')->select('d.offer_id','d.status','d.reason')->orderByDesc('i.id')->limit(100)->get()->all()];
     }
     public function advanceDirect(DiscogsRun $run):array {
         $run->refresh();
-        if($run->mode!=='manual')throw new \RuntimeException('Este recorrido no es una selección manual.');
+        if(!in_array($run->mode,['manual','artist']))throw new \RuntimeException('Este recorrido no es una selección manual.');
         $state=$this->directState($run);
         if($run->status!=='running'||!$state['enabled']||$state['retry_after']>1)return $state;
         $item=DB::table('discogs_run_items')->where('run_id',$run->id)->where('status','pending')->orderBy('id')->first();
@@ -95,6 +95,8 @@ class DiscogsEnrichment {
         return hash('sha256',json_encode([$matcher->text($expected['artist']),$matcher->text($expected['title']),$offer->format,$barcodes,$matcher->text($ids['catalog_number'])],JSON_UNESCAPED_UNICODE));
     }
     private function step(object $item):bool {
+        $run=DiscogsRun::findOrFail($item->run_id);
+        if(in_array($run->mode,['artist','incoming']))return app(DiscogsArtistProcessor::class)->advance($item,$run);
         $offer=Offer::with('album')->find($item->offer_id);
         if(!$offer){$this->completeItem($item);return true;}
         if(DB::table('discogs_identifications')->where('offer_id',$offer->id)->exists()){$this->completeItem($item);return true;}
@@ -162,19 +164,28 @@ class DiscogsEnrichment {
         }
         return $candidates;
     }
-    private function finish(object $item,Offer $offer,array $decision,int|null|false $original=false):void {
+    public function finish(object $item,Offer $offer,array $decision,int|null|false $original=false,bool $replaceUnresolved=false):void {
         $candidates=$decision['search_candidates']??array_map(fn($r)=>['id'=>$r['release']['id'],'title'=>$r['release']['title'],'master_id'=>$r['release']['master_id']??null,'evidence'=>$r['evidence']],$decision['candidates']??[]);
-        DB::table('discogs_identifications')->insertOrIgnore(($decision['mapping']??[])+[
+        $previous=DB::table('discogs_identifications')->where('offer_id',$offer->id)->first();
+        $values=($decision['mapping']??[])+[
             'offer_id'=>$offer->id,'original_album_id'=>$original===false?$offer->album_id:$original,'fingerprint'=>app(CatalogIdentity::class)->fingerprint($offer),'lookup_key'=>$this->lookupKey($offer),'status'=>$decision['status'],
             'reason'=>mb_substr($decision['reason'],0,1000),'evidence'=>json_encode($decision['evidence']??[]),'candidates'=>json_encode($candidates),
             'original_identity'=>json_encode(['title'=>$offer->title,'format'=>$offer->format,'artist'=>$offer->album?->artist,'album'=>$offer->album?->title]),'processed_at'=>now(),'created_at'=>now(),'updated_at'=>now(),
-        ]);
+        ];
+        if($replaceUnresolved&&$previous&&!in_array($previous->status,['confirmed','reverted'])){
+            $values['original_album_id']=$previous->original_album_id;$values['original_identity']=$previous->original_identity;$values['created_at']=$previous->created_at;
+            DB::table('discogs_identifications')->where('id',$previous->id)->update($values);
+        }else DB::table('discogs_identifications')->insertOrIgnore($values);
+        DB::table('discogs_run_items')->where('id',$item->id)->update(['result'=>json_encode(['status'=>$decision['status'],'reason'=>$decision['reason'],'release_id'=>$decision['release']['id']??null,'similarity'=>$decision['evidence']['cover_similarity']??null,'edition_confirmed'=>$decision['edition_confirmed']??false,'manual_review_required'=>$decision['evidence']['manual_review_required']??false]),'finished_at'=>now()]);
         if($decision['status']==='confirmed')DB::table('offers')->where('id',$offer->id)->update(['catalog_identity_id'=>DB::table('discogs_identifications')->where('offer_id',$offer->id)->value('id')]);
         $this->completeItem($item);
     }
-    private function completeItem(object $item):void {
-        if(DB::table('discogs_run_items')->where('id',$item->id)->where('status','pending')->update(['status'=>'done','progress'=>null,'next_attempt_at'=>null]))DiscogsRun::whereKey($item->run_id)->increment('processed');
-        $run=DiscogsRun::find($item->run_id);
-        if($run && $run->status!=='cancelled' && $run->processed>=$run->total)$run->update(['status'=>'completed','finished_at'=>now(),'message'=>'Recorrido completado.']);
+    public function completeItem(object $item):void {
+        DB::transaction(function()use($item){
+            $run=DiscogsRun::whereKey($item->run_id)->lockForUpdate()->first();
+            if(!$run)return;
+            if(DB::table('discogs_run_items')->where('id',$item->id)->where('status','pending')->update(['status'=>'done','progress'=>null,'next_attempt_at'=>null,'finished_at'=>now()])){$run->increment('processed');$run->refresh();}
+            if($run->status!=='cancelled'&&$run->processed>=$run->total)$run->update(['status'=>'completed','finished_at'=>now(),'message'=>'Recorrido completado.']);
+        });
     }
 }

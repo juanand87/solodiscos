@@ -1,9 +1,10 @@
 <section class="panel" id="discogs-direct" hidden data-discogs-direct-panel
+ data-storage-key="{{ $directStorageKey??'solodiscos:discogs-direct-run' }}"
  data-status-template="{{ route('admin.integrations.direct.status',['run'=>'__RUN__']) }}"
  data-step-template="{{ route('admin.integrations.direct.step',['run'=>'__RUN__']) }}"
  data-control-template="{{ route('admin.integrations.control',['run'=>'__RUN__','action'=>'__ACTION__']) }}"
  data-offer-template="{{ route('admin.integrations.show',['offer'=>'__OFFER__']) }}">
-<h2>Análisis directo de tu selección</h2>
+<h2>{{ $directTitle??'Análisis directo de tu selección' }}</h2>
 <p role="status" aria-live="polite" data-discogs-direct-message>Preparando el análisis…</p>
 <progress data-discogs-direct-progress max="1" value="0" aria-label="Avance de la selección"></progress>
 <p><strong data-discogs-direct-count>0 de 0</strong> publicaciones terminadas.</p>
