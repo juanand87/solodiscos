@@ -99,8 +99,8 @@ class DiscogsIntegrationTest extends TestCase {
         ]])]);
         $path='/admin/integraciones/discogs/publicaciones/'.$offer->id;
         $this->actingAs(User::factory()->create())->postJson($path.'/buscar')->assertOk()->assertJsonPath('candidates.0.genres.0','Rock')->assertJsonPath('candidates.0.styles.0','Progressive Rock')->assertJsonPath('candidates.0.barcodes.0','0696998021211')->assertJsonCount(1,'candidates.0.barcodes');
-        $this->get($path)->assertOk()->assertSee('data-discogs-store-cover',false)->assertSee('https://shop.example/cover.jpg')->assertSee('Ampliar portada de la tienda');
-        $offer->update(['image'=>null]);$this->get($path)->assertOk()->assertSee('La tienda no informa una portada.');
+        $this->get($path)->assertOk()->assertSee('data-discogs-store-cover',false)->assertSee('https://shop.example/cover.jpg')->assertSee('Ampliar portada de la tienda')->assertSee('<strong data-discogs-store-barcode>0696998021211</strong>',false);
+        $offer->update(['image'=>null,'source_metadata'=>['sku'=>'SHOP-123']]);$this->get($path)->assertOk()->assertSee('La tienda no informa una portada.')->assertSee('<strong data-discogs-store-barcode>No informado</strong>',false);
     }
     public function test_cover_comparison_advances_one_image_at_a_time_and_reuses_cached_fingerprints():void {
         $this->settings();$offer=$this->offer(['image'=>'https://shop.example/source.jpg']);
