@@ -37,8 +37,11 @@
                 preview.append(img);preview.addEventListener('click',()=>{largeImage.src=image||thumbnail;largeImage.alt=candidate.title;largeImage.referrerPolicy='no-referrer';dialog.showModal();});card.append(preview);
             }else card.append(node('span','Sin portada','discogs-no-cover'));
             const body=node('div',null,'discogs-review-candidate-body');body.append(node('h3',candidate.title));
-            body.append(node('p',[...(candidate.format||[]),candidate.year,candidate.country].filter(Boolean).join(' · ')));
-            if(candidate.labels?.length||candidate.catalog_number)body.append(node('p',[...(candidate.labels||[]),candidate.catalog_number].filter(Boolean).join(' · ')));
+            body.append(node('p',`Formato: ${(candidate.format||[]).join(' · ')||'Sin información'}`));
+            body.append(node('p',`Género: ${(candidate.genres||[]).join(', ')||'Sin información'}`));
+            body.append(node('p',`Estilo: ${(candidate.styles||[]).join(', ')||'Sin información'}`));
+            body.append(node('p',`Código de barras: ${(candidate.barcodes||[]).join(' · ')||'No informado'}`));
+            if(candidate.year||candidate.country)body.append(node('p',[candidate.year,candidate.country].filter(Boolean).join(' · ')));
             const link=node('a','Ver en Discogs ↗');link.href=`https://www.discogs.com/release/${Number(candidate.id)}`;link.target='_blank';link.rel='noopener';body.append(link);
             const choose=node('button','Seleccionar este disco','button');choose.type='button';
             choose.addEventListener('click',async()=>{
@@ -57,5 +60,8 @@
         finally{setBusy(false);}
     });
     dialog.querySelector('[data-discogs-cover-close]').addEventListener('click',()=>dialog.close());
+    document.querySelector('[data-discogs-store-cover]')?.addEventListener('click',event=>{
+        const button=event.currentTarget;largeImage.src=button.dataset.coverUrl;largeImage.alt=button.dataset.coverTitle;largeImage.referrerPolicy='no-referrer';dialog.showModal();
+    });
     dialog.addEventListener('click',event=>{if(event.target===dialog)dialog.close();});
 })();

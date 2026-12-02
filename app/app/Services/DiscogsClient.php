@@ -7,7 +7,7 @@ class DiscogsClient {
         if(!preg_match('~^/(?:database/search|releases/[1-9][0-9]*|masters/[1-9][0-9]*|oauth/identity)$~D',$path))throw new \RuntimeException('Ruta de Discogs no permitida.');
         $setting=ApiIntegration::discogs();
         if(!$setting->secret || (!$test&&!$setting->enabled))throw new \RuntimeException('Configura y activa Discogs en Integraciones.');
-        $key='discogs:response:v2:'.hash('sha256',$path.'|'.http_build_query($query));
+        $key='discogs:response:v3:'.hash('sha256',$path.'|'.http_build_query($query));
         if(!$test && ($cached=Cache::get($key))!==null)return $cached;
         DB::transaction(function()use($setting){
             $current=ApiIntegration::whereKey($setting->id)->lockForUpdate()->firstOrFail();
@@ -30,7 +30,7 @@ class DiscogsClient {
         // Release responses may include marketplace prices/community fields by default.
         // Keep only database identification metadata, including in the temporary cache.
         if(str_starts_with($path,'/releases/'))$data=array_intersect_key($data,array_flip(['id','title','artists','master_id','formats','year','country','labels','identifiers','genres','styles']));
-        if($path==='/database/search')$data=['pagination'=>$data['pagination']??[], 'results'=>array_map(fn($result)=>array_intersect_key($result,array_flip(['id','title','type','format','country','year','catno','label','master_id','barcode','thumb','cover_image'])),$data['results']??[])];
+        if($path==='/database/search')$data=['pagination'=>$data['pagination']??[], 'results'=>array_map(fn($result)=>array_intersect_key($result,array_flip(['id','title','type','format','country','year','catno','label','master_id','barcode','genre','style','thumb','cover_image'])),$data['results']??[])];
         $limit=$response->header('X-Discogs-Ratelimit');$remaining=$response->header('X-Discogs-Ratelimit-Remaining');
         if(is_numeric($remaining) && (int)$remaining<=2)$this->pause($setting,60);
         elseif(is_numeric($limit) && (int)$limit>0)$this->pause($setting,(int)ceil(60/min((int)$limit,max(1,(int)($setting->options['requests_per_minute']??15)))));

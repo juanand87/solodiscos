@@ -156,7 +156,8 @@ class DiscogsEnrichment {
             $id=(int)($result['id']??0);if($id<1)continue;
             $candidates[]=['id'=>$id,'title'=>(string)($result['title']??'Sin título'),'master_id'=>$result['master_id']??null,
                 'format'=>$result['format']??[],'year'=>$result['year']??null,'country'=>$result['country']??null,
-                'catalog_number'=>$result['catno']??null,'labels'=>$result['label']??[],'search_only'=>true];
+                'catalog_number'=>$result['catno']??null,'labels'=>$result['label']??[],'genres'=>(array)($result['genre']??[]),'styles'=>(array)($result['style']??[]),
+                'barcodes'=>array_values(array_unique(array_filter(array_map(fn($code)=>trim((string)$code),(array)($result['barcode']??[])),fn($code)=>app(ProductIdentifiers::class)->gtin($code)!==null))),'search_only'=>true];
         }
         return $candidates;
     }
