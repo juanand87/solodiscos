@@ -27,7 +27,7 @@ class DiscogsReview {
             $summary['thumbnail']=$this->image($result['thumb']??null)??$summary['image'];$candidates[]=$summary;
         }
         $token=Str::random(40);$identity=app(CatalogIdentity::class);
-        Cache::put('discogs:review:'.$token,['offer_id'=>$offer->id,'fingerprint'=>$identity->fingerprint($offer),'candidates'=>$candidates,'total'=>(int)($data['pagination']['items']??count($candidates))],now()->addHours(6));
+        Cache::put('discogs:review:'.$token,['offer_id'=>$offer->id,'fingerprint'=>$identity->fingerprint($offer),'store_image'=>$offer->image,'candidates'=>$candidates,'total'=>(int)($data['pagination']['items']??count($candidates))],now()->addHours(6));
         return ['review_token'=>$token,'candidates'=>$candidates,'total'=>(int)($data['pagination']['items']??count($candidates)),
             'fallback'=>!$candidates&&!$fallback&&!empty($query['barcode']),'format'=>$matcher->searchFormat($offer),'method'=>isset($query['barcode'])?'barcode':'text'];
     }

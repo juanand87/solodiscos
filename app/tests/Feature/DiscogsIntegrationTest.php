@@ -102,6 +102,41 @@ class DiscogsIntegrationTest extends TestCase {
         $this->get($path)->assertOk()->assertSee('data-discogs-store-cover',false)->assertSee('https://shop.example/cover.jpg')->assertSee('Ampliar portada de la tienda');
         $offer->update(['image'=>null]);$this->get($path)->assertOk()->assertSee('La tienda no informa una portada.');
     }
+    public function test_cover_comparison_advances_one_image_at_a_time_and_reuses_cached_fingerprints():void {
+        $this->settings();$offer=$this->offer(['image'=>'https://shop.example/source.jpg']);
+        $this->mock(\App\Services\StoreClient::class,fn($mock)=>$mock->shouldReceive('validateUrl')->andReturn(['8.8.8.8']));
+        $hash=\Mockery::mock(\App\Services\PerceptualHash::class)->makePartial();
+        $hash->shouldReceive('fromBytes')->andReturnUsing(fn($bytes)=>['phash'=>$bytes==='different'?str_repeat('f',16):str_repeat('0',16),'image'=>imagecreatetruecolor(1,1)]);$this->app->instance(\App\Services\PerceptualHash::class,$hash);
+        Http::fake([
+            'api.discogs.com/database/search*'=>Http::response(['pagination'=>['items'=>3],'results'=>[
+                ['id'=>101,'title'=>'Pink Floyd - The Wall','format'=>['Vinyl'],'cover_image'=>'https://i.discogs.com/same.jpg'],
+                ['id'=>102,'title'=>'Pink Floyd - The Wall','format'=>['Vinyl'],'cover_image'=>'https://i.discogs.com/different.jpg'],
+                ['id'=>103,'title'=>'Pink Floyd - The Wall','format'=>['Vinyl']],
+            ]]),'shop.example/source.jpg'=>Http::response('source'), 'i.discogs.com/same.jpg'=>Http::response('same'),'i.discogs.com/different.jpg'=>Http::response('different'),
+        ]);
+        $path='/admin/integraciones/discogs/publicaciones/'.$offer->id;$this->actingAs(User::factory()->create());
+        $token=$this->postJson($path.'/buscar')->assertOk()->json('review_token');
+        $this->postJson($path.'/comparar-portadas',['review_token'=>$token])->assertOk()->assertJsonPath('complete',false)->assertJsonPath('source_status','ready')->assertJsonCount(0,'results');Http::assertSentCount(2);
+        $this->postJson($path.'/comparar-portadas',['review_token'=>$token])->assertOk()->assertJsonPath('results.0.similarity',100);Http::assertSentCount(3);
+        $this->postJson($path.'/comparar-portadas',['review_token'=>$token])->assertOk()->assertJsonPath('results.1.similarity',0);Http::assertSentCount(4);
+        $this->postJson($path.'/comparar-portadas',['review_token'=>$token])->assertOk()->assertJsonPath('complete',true)->assertJsonPath('results.2.similarity',null)->assertJsonPath('results.2.status','unavailable');
+        $again=$this->postJson($path.'/buscar')->assertOk()->json('review_token');
+        for($i=0;$i<4;$i++)$this->postJson($path.'/comparar-portadas',['review_token'=>$again])->assertOk();
+        Http::assertSentCount(4);$this->assertDatabaseCount('discogs_identifications',0);$this->assertSame('vinyl',$offer->fresh()->format);
+        $offer->update(['image'=>'https://shop.example/changed.jpg']);
+        $this->postJson($path.'/comparar-portadas',['review_token'=>$token])->assertUnprocessable();
+    }
+    public function test_cover_comparison_rejects_foreign_tokens_and_private_source_images_and_reports_unknown():void {
+        $this->settings();$offer=$this->offer(['image'=>'http://127.0.0.1/private.jpg']);
+        Http::fake(['api.discogs.com/database/search*'=>Http::response(['pagination'=>['items'=>1],'results'=>[['id'=>101,'title'=>'Pink Floyd - The Wall','format'=>['Vinyl'],'cover_image'=>'https://i.discogs.com/one.jpg']]])]);
+        $path='/admin/integraciones/discogs/publicaciones/'.$offer->id;
+        $this->postJson($path.'/comparar-portadas',['review_token'=>str_repeat('x',40)])->assertUnauthorized();
+        $this->actingAs(User::factory()->create());$token=$this->postJson($path.'/buscar')->assertOk()->json('review_token');
+        $this->postJson($path.'/comparar-portadas',['review_token'=>str_repeat('x',40)])->assertUnprocessable();
+        $other=$this->offer();$this->postJson('/admin/integraciones/discogs/publicaciones/'.$other->id.'/comparar-portadas',['review_token'=>$token])->assertUnprocessable();
+        $this->postJson($path.'/comparar-portadas',['review_token'=>$token])->assertOk()->assertJsonPath('complete',true)->assertJsonPath('source_status','unavailable')->assertJsonCount(0,'results');
+        Http::assertSentCount(1);
+    }
     private function settings():ApiIntegration {
         $s=ApiIntegration::discogs();$s->update(['enabled'=>true,'secret'=>$this->token,'options'=>['requests_per_minute'=>15,'usage_authorized'=>true]]);return $s;
     }

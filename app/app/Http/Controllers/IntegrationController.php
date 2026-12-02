@@ -119,6 +119,10 @@ class IntegrationController extends Controller {
         $data=$request->validate(['review_token'=>'required|string|size:40','release_id'=>'required|integer|min:1']);
         return $this->reviewAction(fn()=>$review->confirm($offer,$data['review_token'],(int)$data['release_id'],(int)$request->user()->id));
     }
+    public function compareReview(Request $request,Offer $offer,\App\Services\DiscogsCoverComparison $comparison) {
+        $data=$request->validate(['review_token'=>'required|string|size:40']);
+        return $this->reviewAction(fn()=>$comparison->advance($offer,$data['review_token']));
+    }
     public function revert(Offer $offer) {
         DB::transaction(function()use($offer){
             $offer=Offer::whereKey($offer->id)->lockForUpdate()->firstOrFail();

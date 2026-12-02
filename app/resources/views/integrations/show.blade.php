@@ -1,15 +1,16 @@
 @extends('layout')
 @section('title','Identificación de publicación · SoloDiscos')
 @section('content')
-<link rel="stylesheet" href="{{ asset('integrations.css') }}?v=5">
-<script src="{{ asset('discogs-review.js') }}?v=2" defer></script>
+<link rel="stylesheet" href="{{ asset('integrations.css') }}?v=6">
+<script src="{{ asset('discogs-review.js') }}?v=3" defer></script>
 <a class="back" href="{{ route('admin.integrations') }}">← Volver a integraciones</a><h1>Identificación de publicación</h1>
 <div class="integration-columns"><section class="panel"><h2>Datos de la tienda</h2>
 @if(filter_var($offer->image,FILTER_VALIDATE_URL)&&in_array(strtolower(parse_url($offer->image,PHP_URL_SCHEME)??''),['http','https']))<button type="button" class="discogs-store-cover" data-discogs-store-cover data-cover-url="{{ $offer->image }}" data-cover-title="{{ $offer->title }}" aria-label="Ampliar portada de la tienda"><img src="{{ $offer->image }}" alt="Portada de {{ $offer->title }}" loading="lazy" referrerpolicy="no-referrer"><span>Ampliar portada de la tienda</span></button>@else<p class="muted">La tienda no informa una portada.</p>@endif
 <h3>{{ $offer->title }}</h3><p>{{ $offer->store->name }} · {{ ['cd'=>'CD','vinyl'=>'Vinilo','unknown'=>'Pendiente'][$offer->format]??$offer->format }}</p><p>Artista actual: <strong>{{ $offer->album?->artist??'Pendiente' }}</strong><br>Álbum actual: <strong>{{ $offer->album?->title??'Pendiente' }}</strong></p><p>Precio y stock siguen procediendo de la tienda. El formato recibido de Discogs no sustituye al de origen.</p><a href="{{ route('offers.edit',$offer) }}">Revisar publicación de origen →</a>
 @if($match)<h3>Identidad anterior a la asociación</h3><pre class="description">{{ json_encode(json_decode($match->original_identity??'{}'),JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE) }}</pre>@endif</section>
-<section class="panel" id="discogs-result" data-discogs-review data-confirm-url="{{ route('admin.integrations.review.confirm',$offer) }}"><h2>Resultado automático</h2>
+<section class="panel" id="discogs-result" data-discogs-review data-confirm-url="{{ route('admin.integrations.review.confirm',$offer) }}" data-compare-url="{{ route('admin.integrations.review.compare',$offer) }}"><h2>Resultado automático</h2>
 <form method="post" action="{{ route('admin.integrations.review.search',$offer) }}" data-discogs-search-form>@csrf<button class="button" @disabled(!$integration->enabled)>Analizar este disco ahora</button></form>
+<fieldset class="discogs-cover-filter"><legend>Coincidencia de portada · prueba</legend><label><input type="checkbox" data-discogs-cover-enabled checked> Comparar y filtrar portadas</label><label for="discogs-cover-min">Coincidencia mínima: <output data-discogs-cover-value>85%</output></label><input id="discogs-cover-min" type="range" min="0" max="100" step="1" value="85" data-discogs-cover-min><label>Porcentaje <input type="number" min="0" max="100" step="1" value="85" data-discogs-cover-number></label><label><input type="checkbox" data-discogs-cover-discarded> Mostrar también los descartados</label><p class="muted">Cambia el porcentaje para filtrar los candidatos encontrados sin repetir la búsqueda. Es un puntaje visual, no certeza de identificación. Las imágenes que no se puedan comparar se indican aparte.</p></fieldset>
 <p class="muted">Busca hasta cinco candidatos en el formato de la tienda. Revisa la portada y selecciona el disco que corresponde. Buscar no modifica la publicación.</p>
 @if(!$integration->enabled)<p class="muted">Primero configura y activa Discogs en Integraciones.</p>@endif
 <p role="status" aria-live="polite" data-discogs-review-message></p><div data-discogs-review-results></div>
