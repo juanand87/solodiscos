@@ -11,10 +11,23 @@ class DiscogsArtistProcessor {
         DB::transaction(function()use($item,$offer,$decision){
             $fresh=Offer::whereKey($offer->id)->lockForUpdate()->firstOrFail();$fresh->load('album');
             $original=$fresh->album_id;
-            if(app(CatalogIdentity::class)->fingerprint($fresh)!==app(CatalogIdentity::class)->fingerprint($offer))$decision=['status'=>'changed','reason'=>'La publicación cambió durante el análisis; requiere revisión manual.'];
+            $sourceChanged=app(CatalogIdentity::class)->fingerprint($fresh)!==app(CatalogIdentity::class)->fingerprint($offer);
+            if($sourceChanged)$decision=['status'=>'changed','reason'=>'La publicación cambió durante el análisis; requiere revisión manual.'];
             $previous=DB::table('discogs_identifications')->where('offer_id',$fresh->id)->first();
-            if($previous&&in_array($previous->status,['confirmed','reverted'])){$decision=['status'=>'skipped','reason'=>'La publicación ya fue confirmada o revertida; se conserva su identificación.'];}
-            elseif($decision['status']==='confirmed')$decision['mapping']=app(CatalogIdentity::class)->confirm($fresh,$decision);
+            if($previous?->status==='reverted')$decision=['status'=>'skipped','reason'=>'La asociación fue revertida; se conserva.'];
+            elseif($previous?->status==='confirmed'){
+                if($sourceChanged||$decision['status']==='skipped')$decision=['status'=>'skipped','reason'=>'Se conserva la identificación anterior; sin cambios en su clasificación.'];
+                else{
+                    $taxonomy=$decision['taxonomy']??app(DiscogsTaxonomy::class)->missing();
+                    $evidence=json_decode($previous->evidence??'[]',true)?:[];$evidence['taxonomy']=$taxonomy;
+                    $decision=['status'=>'confirmed','artist_only'=>(bool)($evidence['artist_only']??false),'taxonomy_only_update'=>true,'taxonomy'=>$taxonomy,'evidence'=>$evidence,
+                        'reason'=>'Artista confirmado conservado. '.$taxonomy['reason']];
+                    app(DiscogsTaxonomy::class)->save($fresh,$taxonomy);
+                }
+            }elseif($decision['status']==='confirmed'){
+                $decision['mapping']=app(CatalogIdentity::class)->confirm($fresh,$decision);
+                if(isset($decision['taxonomy']))app(DiscogsTaxonomy::class)->save($fresh,$decision['taxonomy']);
+            }
             app(DiscogsEnrichment::class)->finish($item,$fresh,$decision,$original,true);
         });return true;
     }
@@ -22,7 +35,7 @@ class DiscogsArtistProcessor {
         $service=app(DiscogsEnrichment::class);$offer=Offer::with('album')->find($item->offer_id);
         if(!$offer){$service->completeItem($item);return true;}
         $previous=DB::table('discogs_identifications')->where('offer_id',$offer->id)->first();
-        if($previous&&in_array($previous->status,['confirmed','reverted']))return $this->finish($item,$offer,['status'=>'skipped','reason'=>'Identificación ya confirmada o revertida; se conserva.']);
+        if($previous?->status==='reverted'||($previous?->status==='confirmed'&&$offer->discogs_taxonomy_checked_at))return $this->finish($item,$offer,['status'=>'skipped','reason'=>'Identificación y análisis de género/estilo ya realizados; se conservan.']);
         if($offer->excluded_reason||!in_array($offer->format,['cd','vinyl']))return $this->finish($item,$offer,['status'=>'skipped','reason'=>'El producto dejó de ser apto o no tiene formato CD/vinilo.']);
         $state=$item->progress?json_decode($item->progress,true):[];$identity=app(CatalogIdentity::class);$options=$run->options??[];
         $state+=['fingerprint'=>$identity->fingerprint($offer),'search_step'=>0,'details'=>[]];
@@ -50,11 +63,18 @@ class DiscogsArtistProcessor {
         }
         $summaries=array_map(fn($c)=>array_diff_key($c,array_flip(['image','thumbnail'])),$state['candidates']);
         if(!$artists&&isset($state['next_search_step'])){$state['search_step']=$state['next_search_step'];unset($state['candidates'],$state['next_search_step']);$state['details']=[];return $this->save($item,$state);}
+        if($previous?->status==='confirmed'){
+            $known=json_decode($previous->evidence??'[]',true)?:[];$reference=count($artists)===1?reset($artists):null;
+            $id=(int)($known['artist_discogs_id']??$reference['release']['artists'][0]['id']??0);$name=$known['artist_name']??$offer->album?->artist??'';
+            $taxonomy=app(DiscogsTaxonomy::class)->classify($offer,$state['details'],$id,$name);
+            return $this->finish($item,$offer,['status'=>'confirmed','taxonomy'=>$taxonomy]);
+        }
         if(count($artists)!==1)return $this->finish($item,$offer,['status'=>'ambiguous','reason'=>count($artists)>1?'Los candidatos corresponden a artistas diferentes con nombres similares; requiere revisión manual.':'No se pudo confirmar el artista con los datos de la tienda; requiere revisión manual.','search_candidates'=>$summaries,'evidence'=>['scope'=>'artist_only']]);
         $winner=reset($artists);$artist=$winner['release']['artists'][0];
         $winner['evidence']['accepted']=true;
+        $taxonomy=app(DiscogsTaxonomy::class)->classify($offer,$state['details'],(int)$artist['id'],app(DiscogsMatcher::class)->artistName($artist['name']));
         return $this->finish($item,$offer,['status'=>'confirmed','artist_only'=>true,'release'=>$winner['release'],'edition_confirmed'=>false,
-            'evidence'=>$winner['evidence']+['artist_only'=>true,'scope'=>'artist_only','artist_discogs_id'=>(int)$artist['id'],'artist_name'=>app(DiscogsMatcher::class)->artistName($artist['name']),'edition_confirmed'=>false,'automatic_selection'=>true,'manual_review_required'=>false],
-            'reason'=>'Artista identificado y normalizado. Se conserva el título del álbum y no se asigna una edición.','candidates'=>$evaluated]);
+            'taxonomy'=>$taxonomy,'evidence'=>$winner['evidence']+['artist_only'=>true,'scope'=>'artist_taxonomy','artist_discogs_id'=>(int)$artist['id'],'artist_name'=>app(DiscogsMatcher::class)->artistName($artist['name']),'edition_confirmed'=>false,'automatic_selection'=>true,'manual_review_required'=>false,'taxonomy'=>$taxonomy],
+            'reason'=>'Artista identificado y normalizado. '.$taxonomy['reason'],'candidates'=>$evaluated]);
     }
 }

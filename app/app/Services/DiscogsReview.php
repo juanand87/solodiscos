@@ -52,20 +52,23 @@ class DiscogsReview {
             $evidence['discogs_format']=$offer->format;$evidence['manual_selection']=true;$evidence['selected_by']=$userId;$evidence['selected_at']=now()->toIso8601String();$evidence['release_id']=$releaseId;
             // A reference identifies the artist; its album and edition are not
             // assigned to the store product in this workflow.
-            $evidence['edition_confirmed']=false;$evidence['artist_only']=true;$evidence['scope']='artist_only';$evidence['manual_review_required']=false;
+            $evidence['edition_confirmed']=false;$evidence['artist_only']=true;$evidence['scope']='artist_taxonomy';$evidence['manual_review_required']=false;
             $evidence['artist_discogs_id']=(int)($release['artists'][0]['id']??0);$evidence['artist_name']=implode(' / ',array_map(fn($a)=>$matcher->artistName($a['name']??''),$release['artists']));
+            $taxonomy=app(DiscogsTaxonomy::class)->classify($offer,[$release],$evidence['artist_discogs_id'],$matcher->artistName($release['artists'][0]['name']??''));
+            $evidence['taxonomy']=$taxonomy;
             $mapping=$identity->confirm($offer,['release'=>$release,'evidence'=>$evidence,'edition_confirmed'=>false,'artist_only'=>true]);
+            app(DiscogsTaxonomy::class)->save($offer,$taxonomy);
             DB::table('discogs_identifications')->updateOrInsert(['offer_id'=>$offer->id],$mapping+[
                 'original_album_id'=>$original,'fingerprint'=>$snapshot['fingerprint'],'lookup_key'=>app(DiscogsEnrichment::class)->lookupKey($offer),'status'=>'confirmed',
-                'reason'=>'Artista seleccionado por administración. Se conserva el título del álbum y no se asigna una edición.',
+                'reason'=>'Artista seleccionado por administración. '.$taxonomy['reason'],
                 'evidence'=>json_encode($evidence),'candidates'=>json_encode(array_map(fn($c)=>array_diff_key($c,array_flip(['image','thumbnail'])),$snapshot['candidates'])),
                 'original_identity'=>$originalIdentity,'processed_at'=>now(),'created_at'=>$previous?->created_at??now(),'updated_at'=>now(),
             ]);
             $offer->update(['catalog_identity_id'=>DB::table('discogs_identifications')->where('offer_id',$offer->id)->value('id')]);
-            $run=\App\Models\DiscogsRun::create(['mode'=>'single','status'=>'completed','duration_days'=>0,'total'=>1,'processed'=>1,'started_at'=>now(),'finished_at'=>now(),'options'=>['selected_by'=>$userId,'scope'=>'artist_only'],'message'=>'Artista elegido en revisión individual.']);
-            DB::table('discogs_run_items')->insert(['run_id'=>$run->id,'offer_id'=>$offer->id,'status'=>'done','attempts'=>0,'finished_at'=>now(),'result'=>json_encode(['status'=>'confirmed','reason'=>'Artista elegido por administración.','artist_only'=>true,'artist_id'=>$evidence['artist_discogs_id'],'artist_name'=>$evidence['artist_name'],'edition_confirmed'=>false])]);
+            $run=\App\Models\DiscogsRun::create(['mode'=>'single','status'=>'completed','duration_days'=>0,'total'=>1,'processed'=>1,'started_at'=>now(),'finished_at'=>now(),'options'=>['selected_by'=>$userId,'scope'=>'artist_taxonomy'],'message'=>'Artista elegido en revisión individual.']);
+            DB::table('discogs_run_items')->insert(['run_id'=>$run->id,'offer_id'=>$offer->id,'status'=>'done','attempts'=>0,'finished_at'=>now(),'result'=>json_encode(['status'=>'confirmed','reason'=>'Artista elegido por administración. '.$taxonomy['reason'],'artist_only'=>true,'artist_id'=>$evidence['artist_discogs_id'],'artist_name'=>$evidence['artist_name'],'edition_confirmed'=>false,'taxonomy'=>$taxonomy])]);
         });
         Cache::forget('discogs:review:'.$token);
-        return ['message'=>'Artista guardado. Se conservan el título del álbum, formato, precio y stock.'];
+        return ['message'=>'Artista guardado. Género y estilo se completan cuando la referencia corresponde al mismo álbum. Se conservan los datos de la tienda.'];
     }
 }

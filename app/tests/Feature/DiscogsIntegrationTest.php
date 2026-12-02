@@ -172,7 +172,7 @@ class DiscogsIntegrationTest extends TestCase {
         $this->postJson('/admin/publicaciones/revision-discogs/artista',['artist'=>'Pink Floyd','cover_min'=>85])->assertUnauthorized();
         $this->actingAs(User::factory()->create())->get('/admin/publicaciones/revision-discogs/artista?artist=Pink%20Floyd')->assertOk()->assertSee('Analizar por artista')->assertSee('Procesar este artista ahora');
         $start=$this->postJson('/admin/publicaciones/revision-discogs/artista',['artist'=>'Pink Floyd','cover_min'=>85])->assertOk()->assertJsonPath('total',1);
-        $run=DiscogsRun::findOrFail($start->json('id'));$this->assertSame('artist',$run->mode);$this->assertSame('artist_only',$run->options['scope']);
+        $run=DiscogsRun::findOrFail($start->json('id'));$this->assertSame('artist',$run->mode);$this->assertSame('artist_taxonomy',$run->options['scope']);
         $this->getJson('/admin/integraciones/discogs/directo/'.$run->id)->assertOk();
         $this->advance($run,20);$this->assertSame('completed',$run->fresh()->status);
         $match=DB::table('discogs_identifications')->where('offer_id',$offer->id)->first();$this->assertSame('confirmed',$match->status);$this->assertTrue(json_decode($match->evidence,true)['artist_only']);
@@ -276,6 +276,59 @@ class DiscogsIntegrationTest extends TestCase {
     }
     private function settings():ApiIntegration {
         $s=ApiIntegration::discogs();$s->update(['enabled'=>true,'secret'=>$this->token,'options'=>['requests_per_minute'=>15,'usage_authorized'=>true]]);return $s;
+    }
+    public function test_artist_analysis_saves_album_taxonomy_and_preserves_it_on_price_updates():void {
+        $this->settings();$offer=$this->offer();$this->fakeArtistReferences();
+        $run=app(\App\Services\DiscogsArtistRuns::class)->start('Pink Floyd');$this->advance($run,20);
+        $offer->refresh();$this->assertSame(['Rock'],$offer->discogs_genres);$this->assertSame(['Progressive Rock'],$offer->discogs_styles);$this->assertSame('classified',$offer->discogs_taxonomy_status);
+        $this->assertDatabaseCount('catalog_editions',0);$this->assertDatabaseCount('catalog_albums',0);
+        $offer->update(['price'=>29000,'stock_quantity'=>3]);$this->assertSame(['Rock'],$offer->fresh()->discogs_genres);
+        $this->actingAs(User::factory()->create())->get('/admin/publicaciones/revision-discogs/publicaciones/'.$offer->id)->assertOk()->assertSee('Género y estilo')->assertSee('Progressive Rock');
+        $this->get('/admin/publicaciones/revision-discogs?status=confirmed&genre=Rock&style=Progressive%20Rock')->assertOk()->assertSee($offer->title);
+        $this->get('/admin/publicaciones/revision-discogs?status=confirmed&genre=Jazz')->assertOk()->assertDontSee($offer->title);
+        $offer->update(['title'=>'Pink Floyd - Animals']);$this->assertNull($offer->fresh()->discogs_taxonomy_checked_at);$this->assertNull($offer->fresh()->discogs_genres);
+    }
+    public function test_confirmed_artists_can_be_completed_without_changing_identity_or_repeating_completed_taxonomy():void {
+        $this->settings();$offer=$this->offer();$this->fakeArtistReferences();$service=app(\App\Services\DiscogsArtistRuns::class);
+        $first=$service->start('Pink Floyd');$this->advance($first,20);
+        $before=DB::table('discogs_identifications')->where('offer_id',$offer->id)->first();$oldResult=DB::table('discogs_run_items')->where('run_id',$first->id)->value('result');
+        DB::table('offers')->where('id',$offer->id)->update(['discogs_genres'=>null,'discogs_styles'=>null,'discogs_taxonomy_checked_at'=>null,'discogs_taxonomy_status'=>null]);
+        $this->assertSame(0,$service->matching('Pink Floyd')->count());$this->assertSame(1,$service->matching('Pink Floyd',true)->count());
+        $this->actingAs(User::factory()->create())->get('/admin/publicaciones/revision-discogs?status=taxonomy')->assertOk()->assertSee($offer->title);
+        $second=$service->start('Pink Floyd',null,true);$this->advance($second,20);$this->assertSame('completed',$second->fresh()->status);
+        $after=DB::table('discogs_identifications')->where('offer_id',$offer->id)->first();
+        foreach(['id','status','original_album_id','resolved_album_id','original_identity','fingerprint'] as $field)$this->assertSame($before->$field,$after->$field);
+        $this->assertSame(['Rock'],$offer->fresh()->discogs_genres);$this->assertSame($oldResult,DB::table('discogs_run_items')->where('run_id',$first->id)->value('result'));
+        $this->assertSame(0,$service->start('Pink Floyd',null,true)->total);
+        $this->get('/admin/publicaciones/revision-discogs?status=taxonomy')->assertOk()->assertDontSee($offer->title);
+    }
+    public function test_taxonomy_never_uses_a_different_album_artist_or_format_and_conflicts_remain_pending():void {
+        $offer=$this->offer();$taxonomy=app(\App\Services\DiscogsTaxonomy::class);
+        foreach([
+            $this->release(['title'=>'Animals']),
+            $this->release(['artists'=>[['id'=>999,'name'=>'Pink Floyd']]]),
+            $this->release(['formats'=>[['name'=>'CD']]])
+        ] as $release){$result=$taxonomy->classify($offer,[$release],45,'Pink Floyd');$this->assertSame('unmatched_album',$result['status']);$this->assertSame([],$result['genres']);}
+        $result=$taxonomy->classify($offer,[$this->release(),$this->release(['id'=>102,'master_id'=>999])],45,'Pink Floyd');$this->assertSame('ambiguous_album',$result['status']);$this->assertSame([],$result['styles']);
+        $offer->album->update(['title'=>'FINAL CUT']);$offer->title='Pink Floyd - The Final Cut';
+        $result=$taxonomy->classify($offer,[$this->release(['title'=>'The Final Cut','styles'=>[]])],45,'Pink Floyd');$this->assertSame('partial',$result['status']);$this->assertSame(['Rock'],$result['genres']);
+    }
+    public function test_missing_album_taxonomy_does_not_revoke_a_confirmed_artist():void {
+        $this->settings();$offer=$this->offer();$this->fakeArtistReferences();$service=app(\App\Services\DiscogsArtistRuns::class);
+        $run=$service->start('Pink Floyd');$this->advance($run,20);
+        DB::table('offers')->where('id',$offer->id)->update(['discogs_genres'=>null,'discogs_styles'=>null,'discogs_taxonomy_status'=>null,'discogs_taxonomy_checked_at'=>null]);
+        $offer->fresh()->album->update(['title'=>'Local album with no reference']);
+        DB::table('offers')->where('id',$offer->id)->update(['title'=>'Pink Floyd - Local album with no reference']);
+        $run=$service->start('Pink Floyd',null,true);$this->advance($run,20);
+        $this->assertSame('confirmed',DB::table('discogs_identifications')->where('offer_id',$offer->id)->value('status'));
+        $this->assertSame('unmatched_album',$offer->fresh()->discogs_taxonomy_status);$this->assertSame([],$offer->fresh()->discogs_genres);
+    }
+    public function test_manual_selection_also_saves_taxonomy_for_the_same_album():void {
+        $this->settings();$offer=$this->offer();$this->fakeArtistReferences();$this->actingAs(User::factory()->create());$path='/admin/integraciones/discogs/publicaciones/'.$offer->id;
+        $token=$this->postJson($path.'/buscar')->assertOk()->json('review_token');
+        ApiIntegration::where('provider','discogs')->update(['next_request_at'=>null]);
+        $this->postJson($path.'/seleccionar',['review_token'=>$token,'release_id'=>101])->assertOk();
+        $this->assertSame(['Rock'],$offer->fresh()->discogs_genres);$this->assertSame(['Progressive Rock'],$offer->fresh()->discogs_styles);
     }
     private function offer(array $extra=[],?Store $store=null):Offer {
         $store??=Store::create(['name'=>'Shop '.Store::count(),'url'=>'https://shop'.Store::count().'.example','platform'=>'woocommerce','active'=>true]);

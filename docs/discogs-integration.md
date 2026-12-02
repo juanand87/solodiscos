@@ -1,8 +1,8 @@
-# Discogs: clasificación de artistas
+# Discogs: clasificación de artista, género y estilo
 
 ## Objetivo actual
 
-El flujo de **Revisión Discogs** identifica y normaliza el artista. No compara portadas, no descarga imágenes en el servidor y no selecciona un álbum ni una edición de Discogs para sustituir los datos de la tienda. Las diferencias de portada, país, año, sello o prensado no bloquean una clasificación de artista válida.
+El flujo de **Revisión Discogs** identifica y normaliza el artista y obtiene género y estilo de referencias del mismo álbum y formato. No compara portadas, no descarga imágenes en el servidor y no selecciona un álbum ni una edición de Discogs para sustituir los datos de la tienda. Las diferencias de portada, país, año, sello o prensado no bloquean una clasificación de artista válida.
 
 Se conserva el título actual del álbum, título original de la publicación, formato, condición, precio, stock, imagen y enlace de la tienda. La corrección de artista reasocia únicamente esa publicación a un grupo con el artista canónico y el mismo título local. La clave incluye el ID de artista de Discogs para no mezclar homónimos. No modifica en bloque el álbum de publicaciones que aún no se hayan revisado.
 
@@ -13,7 +13,7 @@ Se conserva el título actual del álbum, título original de la publicación, f
 - **Pendientes manuales:** artistas que no se pudieron confirmar, homónimos con IDs distintos, cambios de origen o errores finales. Una edición desconocida no añade pendientes. Las confirmaciones anteriores que solo tenían la versión pendiente dejan de aparecer en esta cola.
 - **Registro de ejecuciones:** conserva origen, fecha, resultado y motivo por publicación, con el artista identificado y su enlace. Una revisión posterior no reescribe el resultado guardado de otra ejecución. Los registros anteriores pueden conservar datos históricos de las reglas antiguas.
 
-El lote por artista avanza desde el navegador sin cron. Mantener la pantalla abierta, o conservar el enlace para continuar después. Se puede pausar, continuar o finalizar. Solo hay un lote de artista activo o pausado a la vez. Los lotes confirmados o revertidos no se reabren; los resultados sin confirmar se pueden volver a intentar al iniciar expresamente otro lote.
+El lote por artista avanza desde el navegador sin cron. Mantener la pantalla abierta, o conservar el enlace para continuar después. Se puede pausar, continuar o finalizar. Solo hay un lote de artista activo o pausado a la vez. La casilla «Completar género y estilo en discos ya identificados sin este análisis» incluye los artistas confirmados que todavía no tienen el nuevo análisis. Mantiene su identidad y asociación anterior. Los ya analizados y los revertidos no se repiten; los resultados sin confirmar se pueden volver a intentar al iniciar expresamente otro lote.
 
 ## Búsqueda e identificación
 
@@ -31,7 +31,7 @@ Los lotes antiguos de artista o de productos nuevos continúan con esta regla al
 
 Después de configurar el token, las publicaciones CD/vinilo nuevas creadas por `CatalogImporter` se encolan por página importada en un lote `incoming`. La extracción no consulta Discogs. Las actualizaciones repetidas de un producto no duplican la tarea. Si se interrumpe la página, se intenta conservar también la cola de los productos ya guardados.
 
-El trabajador existente `discogs:work --seconds=45`, programado por Laravel cada minuto, da prioridad a los productos nuevos y clasifica su artista con la misma regla, sin imágenes ni selección de versión. La integración debe estar habilitada y el cron activo. Los productos sin formato CD/vinilo no se clasifican adivinando el formato.
+El trabajador existente `discogs:work --seconds=45`, programado por Laravel cada minuto, da prioridad a los productos nuevos y clasifica artista, género y estilo con la misma regla, sin imágenes ni selección de versión. La integración debe estar habilitada y el cron activo. Los productos sin formato CD/vinilo no se clasifican adivinando el formato.
 
 ## Configuración y despliegue
 
@@ -45,12 +45,13 @@ La credencial se configura en **Administración → Integraciones**. Se guarda c
 cd ~/public_html/solodiscos.cl
 git pull --ff-only origin main
 cd app
+php artisan migrate --force
 php artisan route:clear
 php artisan view:clear
 php artisan queue:restart
 ```
 
-Este cambio de criterio no requiere una migración nueva. Para instalaciones anteriores, aplicar primero las migraciones de la integración con `php artisan migrate --force`.
+Este cambio requiere la migración `2026_12_03_000400_add_offer_discogs_taxonomy`. No inicia consultas ni modifica las identificaciones existentes.
 
 Para los productos nuevos, mantener **una sola** tarea de cron cada minuto, si no existe:
 
@@ -78,3 +79,13 @@ Fuentes oficiales: [API de Discogs](https://www.discogs.com/developers/), [condi
 - `2026_12_03_000300_add_discogs_review_runs`: opciones e historial por tarea.
 
 Ninguna migración consulta la API ni inicia automáticamente una revisión masiva.
+
+## Género y estilo por publicación
+
+La identificación de artista y la clasificación del álbum son independientes. Se guardan en `offers.discogs_genres`, `discogs_styles`, `discogs_taxonomy_status` y `discogs_taxonomy_checked_at`. La ficha, el listado con filtros y el registro de ejecución muestran estos datos.
+
+Para usar los géneros y estilos de una referencia deben coincidir el ID del artista, el formato de la tienda y el título normalizado del álbum. Se pueden reunir los términos de distintas versiones del mismo álbum; referencias con distintos IDs de obra maestra quedan pendientes. No se copian etiquetas de otro álbum del artista ni se exige una edición exacta. Los títulos originales, precio, stock y formato de la tienda se conservan. Las portadas no intervienen.
+
+Un artista puede quedar confirmado con género/estilo pendientes, parciales o no informados por Discogs. El análisis ya intentado no se repite automáticamente. La selección individual permite consultar otra referencia. Cambiar el título, álbum, formato o identificadores de origen invalida estos datos; actualizar precio o stock los conserva.
+
+Para completar los registros del criterio anterior, finalizar el recorrido pausado (conserva sus resultados), iniciar el mismo artista con la casilla de completar identificados marcada y mantener abierta la pantalla. Reanudar el recorrido antiguo solo procesa sus tareas restantes. El nuevo recorrido conserva la identificación y el historial anterior, y utiliza la caché y las pausas compartidas de la API.
