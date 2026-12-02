@@ -99,6 +99,26 @@ class IntegrationController extends Controller {
         catch(\Throwable $e){return back()->withErrors(['discogs'=>'No se pudieron recuperar los candidatos. Revisa la conexión de Discogs; el catálogo no se modificó.']);}
         finally{flock($file,LOCK_UN);fclose($file);}
     }
+    private function reviewAction(callable $action) {
+        $setting=ApiIntegration::discogs();
+        if(!$setting->enabled||!$setting->secret||!($setting->options['usage_authorized']??false))return response()->json(['message'=>'Configura y activa Discogs antes de buscar.'],422);
+        $file=fopen(storage_path('framework/discogs-worker.lock'),'c');
+        if(!$file)return response()->json(['message'=>'No se pudo abrir el bloqueo del proceso.'],503);
+        if(!flock($file,LOCK_EX|LOCK_NB)){fclose($file);return response()->json(['message'=>'Otra consulta está terminando. La búsqueda continuará en unos segundos.','retry_after'=>3],429);}
+        try{return response()->json($action())->header('Cache-Control','no-store, private');}
+        catch(DiscogsWait $e){return response()->json(['message'=>$e->getMessage(),'retry_after'=>$e->seconds],429)->header('Retry-After',(string)$e->seconds);}
+        catch(\Illuminate\Validation\ValidationException $e){throw $e;}
+        catch(\Throwable $e){report($e);return response()->json(['message'=>'No se pudo consultar Discogs. El catálogo se conserva. Revisa la conexión e intenta nuevamente.'],502);}
+        finally{flock($file,LOCK_UN);fclose($file);}
+    }
+    public function searchReview(Request $request,Offer $offer,\App\Services\DiscogsReview $review) {
+        $request->validate(['fallback'=>'sometimes|boolean']);
+        return $this->reviewAction(fn()=>$review->search($offer,$request->boolean('fallback')));
+    }
+    public function confirmReview(Request $request,Offer $offer,\App\Services\DiscogsReview $review) {
+        $data=$request->validate(['review_token'=>'required|string|size:40','release_id'=>'required|integer|min:1']);
+        return $this->reviewAction(fn()=>$review->confirm($offer,$data['review_token'],(int)$data['release_id'],(int)$request->user()->id));
+    }
     public function revert(Offer $offer) {
         DB::transaction(function()use($offer){
             $offer=Offer::whereKey($offer->id)->lockForUpdate()->firstOrFail();

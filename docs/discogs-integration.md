@@ -32,7 +32,11 @@ php artisan queue:restart
 
 ### Análisis directo sin cron
 
-En el listado, seleccionar hasta 100 publicaciones pendientes y pulsar **Procesar selección ahora**. En la identificación de una publicación pendiente, pulsar **Analizar este disco ahora**. Ambos procesan únicamente esos discos desde el navegador, sin Terminal ni cron, aunque el recorrido general esté pausado.
+En el listado, seleccionar hasta 100 publicaciones pendientes y pulsar **Procesar selección ahora**. Ese lote utiliza la identificación automática desde el navegador, sin Terminal ni cron, aunque el recorrido general esté pausado.
+
+En la ficha individual, **Analizar este disco ahora** busca hasta cinco candidatos y los muestra dentro de **Resultado automático**, sin crear un recorrido ni asociar la publicación automáticamente. Primero utiliza el código de barras válido; si falta, utiliza artista y título. Si el código no devuelve coincidencias, prueba artista y título. Cada búsqueda añade el formato de la tienda (`CD` o `Vinyl`); una publicación sin formato debe clasificarse antes de usar esta revisión manual. Los SKU internos y referencias de catálogo no sustituyen al código de barras en esta búsqueda.
+
+La portada de cada candidato puede ampliarse en un modal. **Seleccionar este disco** consulta el detalle de ese candidato, vuelve a comprobar el formato y guarda la asociación elegida con el administrador y fecha. No acepta IDs ajenos a los cinco candidatos ni una publicación cuya identidad haya cambiado desde la búsqueda. Una búsqueda no modifica resultados anteriores. La asociación se puede revertir; precio, stock, formato y portada de la tienda se conservan. La elección de una referencia no demuestra por sí sola la edición exacta: esta sigue sin confirmar cuando falta evidencia de identificadores y exclusividad.
 
 Mantener la pantalla abierta mientras avanza. Cada petición ejecuta una etapa corta y guarda el progreso; se respetan el ritmo global de Discogs y las esperas por errores. Se puede **Pausar** y **Continuar esta selección**. Si se recarga la pantalla, no se reanuda sin pulsar Continuar. El enlace con `#discogs-direct-ID` permite volver a la selección guardada. Cerrar la pantalla detiene nuevas consultas; una petición ya iniciada puede terminar. Los resultados procesados quedan excluidos de nuevas selecciones.
 
@@ -64,7 +68,7 @@ El objetivo de 30 días no es un plazo garantizado: una publicación puede reque
 ## Criterios de identificación
 
 - Primero se reutiliza una identificación local confirmada cuando coinciden identificadores válidos, artista, álbum y formato. Se equivalen UPC/EAN mediante GTIN normalizado, sin tratar cualquier SKU como identificador mundial.
-- Se busca por código de barras válido, referencia de catálogo explícita o artista/título. Si no hay resultados por identificador, se intenta artista y álbum. Los SKU internos como `SHOP-123` no se envían como códigos de barras.
+- Se busca por código de barras válido o artista/título, filtrando por el formato de la tienda cuando se conoce. Si no hay resultados por código, se intenta artista y álbum con el mismo formato. Los SKU internos como `SHOP-123` no se envían como códigos de barras. La referencia de catálogo se conserva para contrastar el detalle.
 - Se contrastan artista y título; números de volúmenes/partes diferentes no se consideran la misma obra. La similitud es una regla de texto, no una probabilidad estadística.
 - Un código de barras compartido por varios países/prensados no confirma la edición exacta. Si los candidatos contrastados corresponden a una misma obra/master, se puede confirmar artista/álbum y dejar la edición pendiente.
 - Una edición exacta requiere un candidato único, un identificador coincidente y ausencia de contradicciones de formato o datos explícitos de edición. Los datos ausentes no se inventan. Referencias, sello, año y país solo se comparan cuando están identificados explícitamente como datos de la edición.
@@ -83,7 +87,7 @@ La ficha administrativa permite ver el resultado y revertir la asociación. La r
 
 ## Recursos y procedencia
 
-Ritmo inicial: 15 solicitudes/minuto, configurable entre 1 y 30, siempre limitado adicionalmente por las cabeceras de Discogs. Se comparte entre procesos y pruebas de conexión, con reserva atómica en base de datos. Respuestas públicas de identificación en caché por hasta seis horas; no se consultan precios de Marketplace ni se conservan imágenes o datos de usuarios. Los metadatos normalizados y asociaciones se conservan como resultado del análisis conforme al uso autorizado; esto debe incluirse al confirmar las condiciones con Discogs.
+Ritmo inicial: 15 solicitudes/minuto, configurable entre 1 y 30, siempre limitado adicionalmente por las cabeceras de Discogs. Se comparte entre procesos y pruebas de conexión, con reserva atómica en base de datos. Respuestas públicas de identificación en caché por hasta seis horas; no se consultan precios de Marketplace ni se conservan datos de usuarios. Para la revisión manual se guardan temporalmente enlaces a portadas de `https://i.discogs.com` (hasta seis horas) y el navegador las muestra directamente, con atribución. No se descargan imágenes al servidor ni se reemplazan portadas de tiendas. Las URL de imágenes no se incorporan al registro permanente de identificación. Los metadatos normalizados y asociaciones se conservan como resultado del análisis conforme al uso autorizado; esto debe incluirse al confirmar las condiciones con Discogs.
 
 Se añade procedencia en las fichas normalizadas y en tarjetas de catálogo. Las referencias de obras/ediciones enlazan directamente a Discogs. La API móvil incluye `identity_source_url` para que sus consumidores puedan mostrar la misma atribución.
 

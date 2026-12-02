@@ -33,10 +33,15 @@ class DiscogsMatcher {
     }
     public function query(Offer $offer):array {
         $ids=$this->identifiers($offer);
-        if($ids['barcodes'])return ['type'=>'release','barcode'=>array_values($ids['barcodes'])[0],'per_page'=>5];
+        if($ids['barcodes'])return array_filter(['type'=>'release','barcode'=>array_values($ids['barcodes'])[0],'format'=>$this->searchFormat($offer),'per_page'=>5]);
+        return $this->textQuery($offer);
+    }
+    public function searchFormat(Offer $offer):?string {
+        return ['cd'=>'CD','vinyl'=>'Vinyl'][$offer->format]??null;
+    }
+    public function textQuery(Offer $offer):array {
         $identity=$this->expected($offer);
-        if($ids['catalog_number'])return array_filter(['type'=>'release','catno'=>$ids['catalog_number'],'artist'=>$identity['artist'],'per_page'=>5]);
-        return array_filter(['type'=>'release','artist'=>$identity['artist'],'release_title'=>$identity['title'],'per_page'=>5]);
+        return array_filter(['type'=>'release','artist'=>$identity['artist'],'release_title'=>$identity['title'],'format'=>$this->searchFormat($offer),'per_page'=>5]);
     }
     public function expected(Offer $offer):array {
         $source=$offer->source_metadata??[];

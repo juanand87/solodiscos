@@ -89,7 +89,7 @@ class DiscogsEnrichment {
         }
         return $this->directState($run);
     }
-    private function lookupKey(Offer $offer):string {
+    public function lookupKey(Offer $offer):string {
         $matcher=app(DiscogsMatcher::class);$expected=$matcher->expected($offer);
         $ids=$matcher->identifiers($offer);$barcodes=array_keys($ids['barcodes']);sort($barcodes);
         return hash('sha256',json_encode([$matcher->text($expected['artist']),$matcher->text($expected['title']),$offer->format,$barcodes,$matcher->text($ids['catalog_number'])],JSON_UNESCAPED_UNICODE));
@@ -119,10 +119,11 @@ class DiscogsEnrichment {
         }
         if($progress['fingerprint']!==$identity->fingerprint($offer)){$this->finish($item,$offer,['status'=>'changed','reason'=>'La tienda modificó la identidad durante el análisis.']);return true;}
         if(!isset($progress['ids'])) {
+            if($matcher->searchFormat($offer))$progress['query']['format']=$matcher->searchFormat($offer);
             $data=app(DiscogsClient::class)->get('/database/search',$progress['query']);
             $results=$data['results']??[];
             if(!$results && (!empty($progress['query']['barcode'])||!empty($progress['query']['catno'])) && empty($progress['fallback'])) {
-                $expected=$matcher->expected($offer);$progress['query']=array_filter(['type'=>'release','artist'=>$expected['artist'],'release_title'=>$expected['title'],'per_page'=>5]);$progress['fallback']=true;
+                $progress['query']=$matcher->textQuery($offer);$progress['fallback']=true;
                 $this->saveProgress($item,$progress);return false;
             }
             $progress['total']=(int)($data['pagination']['items']??count($results));
