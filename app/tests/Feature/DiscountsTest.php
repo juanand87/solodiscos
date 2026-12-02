@@ -59,9 +59,31 @@ class DiscountsTest extends TestCase {
         $chart=app(InitialPriceDiscounts::class)->charts([$offer])[$offer->id];$this->assertEquals(500,$chart['low']);$this->assertEquals(40449,$chart['high']);$this->assertEquals(40000,$chart['points'][0]['price']);$this->assertEquals(30000,$chart['points'][array_key_last($chart['points'])]['price']);$this->assertLessThanOrEqual(200,count($chart['points']));
         $response=$this->get(route('discounts.history',$offer))->assertOk();$this->assertSame(450,$response->viewData('observations')->total());$this->assertCount(50,$response->viewData('observations')->items());
     }
+    public function test_price_drops_remain_visible_after_72_hours_until_the_catalogue_freshness_window_expires(): void {
+        $this->travelTo(now()->startOfSecond());
+        $offer=$this->offer('one',18495);
+        $offer->update(['checked_at'=>now()->subDays(4)]);
+        $this->observe($offer,36990,now()->subDays(6),'CLP');
+        $this->observe($offer,18495,now()->subDays(4),'CLP');
+        $this->assertTrue($offer->fresh()->isPublished());
+        $page=$this->get('/descuentos')->assertOk()->assertSee('50,0%')->assertSee('$36.990')->assertSee('$18.495');
+        $this->assertSame(1,$page->viewData('products')->total());
+        $this->getJson('/api/v1/mobile/discounts')->assertOk()->assertJsonCount(1,'items')->assertJsonPath('items.0.percent',50);
+        $this->get(\App\Services\AlbumUrl::route([$offer->album_id,'cd']))->assertOk()->assertSee('50,0% desde el primer precio registrado');
+        // At the exact publication boundary both catalogue and discounts still agree.
+        $offer->update(['checked_at'=>now()->subDays(Offer::PUBLICATION_FRESHNESS_DAYS)]);
+        $this->observe($offer,36990,now()->subDays(9),'CLP');
+        $this->assertTrue($offer->fresh()->isPublished());
+        $this->assertSame(1,$this->get('/descuentos')->viewData('products')->total());
+        $offer->update(['checked_at'=>now()->subDays(Offer::PUBLICATION_FRESHNESS_DAYS)->subSecond()]);
+        $this->assertFalse($offer->fresh()->isPublished());
+        $this->assertSame(0,$this->get('/descuentos')->viewData('products')->total());
+        $this->getJson('/api/v1/mobile/discounts')->assertOk()->assertJsonCount(0,'items');
+    }
+
     public function test_invalid_excluded_inactive_stale_and_foreign_currency_offers_stay_out(): void {
         $offer=$this->offer();$this->observe($offer,40000,now()->subDays(4),'CLP');
-        foreach([['excluded_reason'=>'Accessory'],['currency'=>'USD'],['checked_at'=>now()->subDays(4)],['missing_since'=>now()]] as $change){$fresh=$offer->replicate();$fresh->external_id=uniqid();$fresh->fill($change);$fresh->save();$this->observe($fresh,50000,now()->subDays(5),'CLP');}
+        foreach([['excluded_reason'=>'Accessory'],['currency'=>'USD'],['checked_at'=>now()->subDays(8)],['missing_since'=>now()]] as $change){$fresh=$offer->replicate();$fresh->external_id=uniqid();$fresh->fill($change);$fresh->save();$this->observe($fresh,50000,now()->subDays(5),'CLP');}
         $response=$this->get(route('discounts'))->assertOk();$this->assertSame(1,$response->viewData('products')->total());$offer->store->update(['active'=>false]);$this->assertSame(0,$this->get(route('discounts'))->viewData('products')->total());
     }
 }

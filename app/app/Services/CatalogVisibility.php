@@ -9,7 +9,7 @@ class CatalogVisibility {
             ->where('visibility_stores.active',true)->where('visibility_stores.portal_limited',true)->where('visibility_stores.commercial_agreement_active',false)
             ->where('visibility_stores.catalog_visibility_percent','<',100)->whereNull('visibility_offers.excluded_reason')->whereNull('visibility_offers.missing_since')
             ->where('visibility_offers.availability','in_stock')->whereNotNull('visibility_offers.album_id')->whereIn('visibility_offers.format',['cd','vinyl'])
-            ->where('visibility_offers.price','>',0)->where('visibility_offers.checked_at','>=',now()->subDays(7))
+            ->where('visibility_offers.price','>',0)->where('visibility_offers.checked_at','>=',now()->subDays(\App\Models\Offer::PUBLICATION_FRESHNESS_DAYS))
             ->select('visibility_offers.id','visibility_stores.catalog_visibility_percent')
             ->selectRaw('ROW_NUMBER() OVER (PARTITION BY visibility_offers.store_id ORDER BY visibility_offers.id) as position_in_store, COUNT(*) OVER (PARTITION BY visibility_offers.store_id) as eligible_count');
         $hidden=DB::query()->fromSub($ranked,'visibility_ranked')->whereRaw('position_in_store * 100 > eligible_count * catalog_visibility_percent')->select('id');
