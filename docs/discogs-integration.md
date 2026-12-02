@@ -30,7 +30,17 @@ php artisan config:cache
 php artisan queue:restart
 ```
 
-Requiere cron cada minuto, como el scheduler de Laravel existente. En cPanel, programar cada minuto **una sola** tarea con el siguiente comando, si no existe ya:
+### Análisis directo sin cron
+
+En el listado, seleccionar hasta 100 publicaciones pendientes y pulsar **Procesar selección ahora**. En la identificación de una publicación pendiente, pulsar **Analizar este disco ahora**. Ambos procesan únicamente esos discos desde el navegador, sin Terminal ni cron, aunque el recorrido general esté pausado.
+
+Mantener la pantalla abierta mientras avanza. Cada petición ejecuta una etapa corta y guarda el progreso; se respetan el ritmo global de Discogs y las esperas por errores. Se puede **Pausar** y **Continuar esta selección**. Si se recarga la pantalla, no se reanuda sin pulsar Continuar. El enlace con `#discogs-direct-ID` permite volver a la selección guardada. Cerrar la pantalla detiene nuevas consultas; una petición ya iniciada puede terminar. Los resultados procesados quedan excluidos de nuevas selecciones.
+
+El análisis directo comparte el bloqueo con el trabajador programado: no ejecuta ambos a la vez ni vacía el recorrido general. El cron no procesa selecciones creadas para el navegador. Esta opción requiere JavaScript y la integración activa. No requiere migraciones adicionales a las de la integración inicial.
+
+### Recorrido automático del catálogo
+
+El recorrido general requiere cron cada minuto, como el scheduler de Laravel existente. En cPanel, programar cada minuto **una sola** tarea con el siguiente comando, si no existe ya:
 
 ```sh
 cd /home/k0s9ax2wijab/public_html/solodiscos.cl/app && /usr/local/bin/php artisan schedule:run >> storage/logs/scheduler.log 2>&1

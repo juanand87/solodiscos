@@ -1,11 +1,12 @@
 @extends('layout')
 @section('title','Integraciones · SoloDiscos')
 @section('content')
-<link rel="stylesheet" href="{{ asset('integrations.css') }}?v=1">
-<script src="{{ asset('integrations.js') }}?v=1" defer></script>
+<link rel="stylesheet" href="{{ asset('integrations.css') }}?v=2">
+<script src="{{ asset('integrations.js') }}?v=2" defer></script>
 @php($runLabels=['running'=>'En curso','paused'=>'Pausado','completed'=>'Completado','cancelled'=>'Finalizado'])
 @php($identityLabels=['pending'=>'Pendiente','confirmed'=>'Identificado','ambiguous'=>'Ambiguo','not_found'=>'Sin coincidencia','error'=>'Con error','changed'=>'Origen modificado','reverted'=>'Revertido','skipped'=>'Omitido'])
 <div class="heading"><div><span class="eyebrow">CATÁLOGO CENTRAL</span><h1>Integraciones</h1><p>Conecta fuentes de información e identifica artistas, álbumes y ediciones sin modificar los datos originales de las tiendas.</p></div></div>
+@include('integrations.direct-panel')
 <div class="integration-columns">
 <section class="panel"><div class="section-heading"><h2>Discogs</h2><span class="tag">{{ $integration->enabled?'Activado':'Desactivado' }}</span></div>
 <p>Identificación automática y extracción de género, estilo y datos de edición. El formato de la tienda siempre se conserva; las discrepancias quedan señaladas.</p>
@@ -34,9 +35,9 @@
 <p class="muted">Para avanzar, el hosting debe ejecutar <code>php artisan schedule:run</code> cada minuto. El proceso de Discogs es independiente de <code>queue:drain</code>. También puedes ejecutar un ciclo desde Terminal con <code>php artisan discogs:work</code>.</p>
 <p><a href="{{ route('admin.integrations') }}">Actualizar listado y contadores →</a></p>
 </section></div>
-<section class="panel"><h2>Publicaciones e identificaciones</h2><p>Puedes seleccionar hasta 100 publicaciones y analizarlas automáticamente en un lote. No se realizan llamadas simultáneas ni se exige aprobar resultados uno por uno. Los casos ambiguos conservan su identidad local.</p>
+<section class="panel"><h2>Publicaciones e identificaciones</h2><p>Selecciona hasta 100 publicaciones y pulsa «Procesar selección ahora». Se analizarán desde esta pantalla, sin cron ni Terminal y sin avanzar el recorrido general. No se exige aprobar resultados uno por uno. Los casos ambiguos conservan su identidad local.</p>
 <form method="get" class="integration-filters"><label>Buscar<input name="q" value="{{ $filters['q']??'' }}" maxlength="150" placeholder="Título original de la tienda"></label><label>Estado<select name="status"><option value="">Todos</option>@foreach(['pending'=>'Pendientes','confirmed'=>'Identificados','ambiguous'=>'Ambiguos','not_found'=>'Sin coincidencia','error'=>'Con error','changed'=>'Origen modificado','reverted'=>'Revertidos','skipped'=>'Omitidos'] as $value=>$label)<option value="{{ $value }}" @selected(($filters['status']??'')===$value)>{{ $label }}</option>@endforeach</select></label><label>Por página<select name="per_page">@foreach([25,50,100] as $size)<option value="{{ $size }}" @selected((int)($filters['per_page']??25)===$size)>{{ $size }}</option>@endforeach</select></label><button class="button secondary">Filtrar</button></form>
-<form method="post" action="{{ route('admin.integrations.start') }}">@csrf<input type="hidden" name="mode" value="selection"><div class="integration-controls"><label class="check"><input type="checkbox" data-discogs-select-all> Seleccionar pendientes de esta página</label><button class="button" @disabled(!$integration->enabled||($run&&in_array($run->status,['running','paused'])))>Analizar selección</button></div>
+<form method="post" action="{{ route('admin.integrations.direct.start') }}" data-discogs-direct-form>@csrf<div class="integration-controls"><label class="check"><input type="checkbox" data-discogs-select-all> Seleccionar pendientes de esta página</label><button class="button" @disabled(!$integration->enabled)>Procesar selección ahora</button></div><noscript><p>Activa JavaScript para ejecutar el análisis directo desde esta pantalla. Como alternativa puedes utilizar el proceso programado.</p></noscript>
 <div class="table-wrap"><table><thead><tr><th>Elegir</th><th>Publicación de tienda</th><th>Tienda</th><th>Artista / álbum actuales</th><th>Formato de tienda</th><th>Identificación</th><th>Detalle</th></tr></thead><tbody>
 @foreach($offers as $offer)@php($match=$matches->get($offer->id))<tr><td><input aria-label="Seleccionar {{ $offer->title }}" type="checkbox" name="ids[]" value="{{ $offer->id }}" @disabled($match!==null)></td><td>{{ $offer->title }}</td><td>{{ $offer->store->name }}</td><td>{{ $offer->album?->artist??'Pendiente' }}<small>{{ $offer->album?->title??'Pendiente' }}</small></td><td>{{ ['cd'=>'CD','vinyl'=>'Vinilo','unknown'=>'Pendiente'][$offer->format]??$offer->format }}</td><td><span class="tag">{{ $identityLabels[$match?->status??'pending']??$match?->status }}</span>@if($match)<small>{{ $match->reason }}</small>@endif</td><td><a href="{{ route('admin.integrations.show',$offer) }}">Ver →</a></td></tr>@endforeach
 </tbody></table></div></form>{{ $offers->links('pagination') }}</section>

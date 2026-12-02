@@ -86,6 +86,9 @@ Route::middleware('auth:web')->prefix('admin')->group(function() {
     Route::put('/integraciones/discogs',[$integrations,'save'])->name('admin.integrations.save');
     Route::post('/integraciones/discogs/probar',[$integrations,'test'])->middleware('throttle:3,1')->name('admin.integrations.test');
     Route::post('/integraciones/discogs/iniciar',[$integrations,'start'])->middleware('throttle:5,1')->name('admin.integrations.start');
+    Route::post('/integraciones/discogs/directo',[$integrations,'startDirect'])->middleware('throttle:10,1')->name('admin.integrations.direct.start');
+    Route::get('/integraciones/discogs/directo/{run}',[$integrations,'directStatus'])->name('admin.integrations.direct.status');
+    Route::post('/integraciones/discogs/directo/{run}/avanzar',[$integrations,'directStep'])->middleware('throttle:90,1')->name('admin.integrations.direct.step');
     Route::post('/integraciones/discogs/recorridos/{run}/{action}',[$integrations,'control'])->where('action','pause|resume|stop')->name('admin.integrations.control');
     Route::get('/integraciones/discogs/publicaciones/{offer}',[$integrations,'show'])->name('admin.integrations.show');
     Route::post('/integraciones/discogs/publicaciones/{offer}/revertir',[$integrations,'revert'])->name('admin.integrations.revert');

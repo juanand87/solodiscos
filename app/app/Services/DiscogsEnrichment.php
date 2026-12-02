@@ -10,7 +10,7 @@ class DiscogsEnrichment {
     public function start(?array $ids=null,int $days=30):DiscogsRun {
         return DB::transaction(function()use($ids,$days){
             ApiIntegration::where('provider','discogs')->lockForUpdate()->firstOrFail();
-            if(DiscogsRun::whereIn('status',['running','paused'])->exists())throw new \RuntimeException('Ya existe un recorrido activo o pausado. Continúalo o finalízalo antes de crear otro.');
+            if(DiscogsRun::where('mode','!=','manual')->whereIn('status',['running','paused'])->exists())throw new \RuntimeException('Ya existe un recorrido activo o pausado. Continúalo o finalízalo antes de crear otro.');
             $run=DiscogsRun::create(['status'=>'running','mode'=>$ids===null?'catalogue':'selection','duration_days'=>$ids===null?$days:0,'started_at'=>now(),'message'=>'Recorrido preparado; esperando al proceso de identificación.']);
             $query=$this->eligible();if($ids!==null)$query->whereIn('offers.id',$ids);
             // Snapshot directly in SQL: no 110,000-model collection in PHP memory.
@@ -24,7 +24,7 @@ class DiscogsEnrichment {
         $deadline=microtime(true)+$seconds;$processed=0;
         while(microtime(true)<$deadline) {
             $setting=ApiIntegration::discogs();if(!$setting->enabled)break;
-            $run=DiscogsRun::where('status','running')->orderBy('id')->first();if(!$run)break;
+            $run=DiscogsRun::where('mode','!=','manual')->where('status','running')->orderBy('id')->first();if(!$run)break;
             if($run->mode==='catalogue') {
                 $elapsed=max(0,now()->timestamp-$run->started_at->timestamp-$run->paused_seconds);
                 $due=min($run->total,1+(int)floor($run->total*$elapsed/max(1,$run->duration_days*86400)));
@@ -48,6 +48,46 @@ class DiscogsEnrichment {
             }
         }
         return $processed;
+    }
+    public function startDirect(array $ids):DiscogsRun {
+        return DB::transaction(function()use($ids){
+            ApiIntegration::where('provider','discogs')->lockForUpdate()->firstOrFail();
+            $run=DiscogsRun::create(['mode'=>'manual','status'=>'running','duration_days'=>0,'started_at'=>now(),'message'=>'Preparado para procesar únicamente la selección desde esta pantalla.']);
+            $query=$this->eligible()->whereIn('offers.id',$ids);
+            DB::table('discogs_run_items')->insertUsing(['run_id','offer_id','status'],$query->selectRaw('? as run_id, offers.id, ? as status',[$run->id,'pending'])->toBase());
+            $run->update(['total'=>DB::table('discogs_run_items')->where('run_id',$run->id)->count()]);
+            if(!$run->total)$run->update(['status'=>'completed','finished_at'=>now(),'message'=>'La selección ya está procesada o no tiene publicaciones aptas.']);
+            return $run;
+        });
+    }
+    public function directState(DiscogsRun $run):array {
+        $run->refresh();
+        $item=DB::table('discogs_run_items')->where('run_id',$run->id)->where('status','pending')->orderBy('id')->first();
+        $setting=ApiIntegration::discogs();
+        $next=max($setting->next_request_at?->timestamp??0,$item?->next_attempt_at?\Carbon\Carbon::parse($item->next_attempt_at)->timestamp:0);
+        return ['id'=>$run->id,'status'=>$run->status,'total'=>$run->total,'processed'=>$run->processed,'message'=>$run->message,
+            'retry_after'=>max(1,$next-now()->timestamp),'enabled'=>(bool)$setting->enabled,'current_offer_id'=>$item?->offer_id,
+            'results'=>DB::table('discogs_run_items as i')->join('discogs_identifications as d','d.offer_id','=','i.offer_id')->where('i.run_id',$run->id)->select('d.offer_id','d.status','d.reason')->get()->all()];
+    }
+    public function advanceDirect(DiscogsRun $run):array {
+        $run->refresh();
+        if($run->mode!=='manual')throw new \RuntimeException('Este recorrido no es una selección manual.');
+        $state=$this->directState($run);
+        if($run->status!=='running'||!$state['enabled']||$state['retry_after']>1)return $state;
+        $item=DB::table('discogs_run_items')->where('run_id',$run->id)->where('status','pending')->orderBy('id')->first();
+        if(!$item){$run->update(['status'=>'completed','finished_at'=>now(),'message'=>'Selección completada.']);return $this->directState($run);}
+        $run->update(['heartbeat_at'=>now(),'message'=>'Analizando publicación '.$item->offer_id.' · '.$run->processed.' de '.$run->total.' terminadas.']);
+        // One persisted stage per HTTP request, at most one external call. Never
+        // drain the background queue or sleep through rate limits in a web request.
+        try {$this->step($item);}
+        catch(DiscogsWait $e){DB::table('discogs_run_items')->where('id',$item->id)->update(['next_attempt_at'=>now()->addSeconds($e->seconds)]);$run->update(['message'=>$e->getMessage()]);}
+        catch(\Throwable $e){
+            $attempts=$item->attempts+1;
+            if($attempts>=5){$offer=Offer::find($item->offer_id);if($offer)$this->finish($item,$offer,['status'=>'error','reason'=>'Se agotaron cinco reintentos; se conserva la identidad original.']);else $this->completeItem($item);}
+            else DB::table('discogs_run_items')->where('id',$item->id)->update(['attempts'=>$attempts,'next_attempt_at'=>now()->addSeconds(min(3600,60*2**($attempts-1)))]);
+            DiscogsRun::whereKey($run->id)->update(['message'=>'Consulta interrumpida. El avance se conserva para reintentar con pausa.']);
+        }
+        return $this->directState($run);
     }
     private function lookupKey(Offer $offer):string {
         $matcher=app(DiscogsMatcher::class);$expected=$matcher->expected($offer);

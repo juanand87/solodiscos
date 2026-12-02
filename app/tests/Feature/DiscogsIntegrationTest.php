@@ -165,4 +165,48 @@ class DiscogsIntegrationTest extends TestCase {
         for($i=0;$i<5;$i++){app(DiscogsEnrichment::class)->tick(1);$this->travel(2)->hours();}
         $this->assertSame('error',DB::table('discogs_identifications')->value('status'));$this->assertSame($before,$offer->fresh()->album_id);$this->assertSame('completed',$run->fresh()->status);
     }
+    public function test_direct_browser_processing_only_advances_selected_discs_without_cron_or_resuming_the_background_run():void {
+        $this->settings();$selected=$this->offer();$other=$this->offer(['title'=>'Queen - Jazz']);
+        $background=app(DiscogsEnrichment::class)->start(null,30);$background->update(['status'=>'paused','paused_at'=>now()]);
+        $client=\Mockery::mock(DiscogsClient::class);
+        $client->shouldReceive('get')->once()->with('/database/search',\Mockery::any())->andReturn(['pagination'=>['items'=>1],'results'=>[['id'=>101]]]);
+        $client->shouldReceive('get')->once()->with('/releases/101')->andReturn($this->release());$this->app->instance(DiscogsClient::class,$client);
+        $this->actingAs(User::factory()->create());
+        $start=$this->postJson('/admin/integraciones/discogs/directo',['ids'=>[$selected->id]])->assertOk()->assertJsonPath('total',1)->assertJsonPath('processed',0);
+        $id=$start->json('id');$this->assertSame('manual',DiscogsRun::find($id)->mode);
+        for($i=0;$i<3;$i++)$result=$this->postJson('/admin/integraciones/discogs/directo/'.$id.'/avanzar')->assertOk();
+        $result->assertJsonPath('status','completed')->assertJsonPath('processed',1)->assertJsonPath('results.0.offer_id',$selected->id);
+        $this->assertSame('paused',$background->fresh()->status);$this->assertSame(0,$background->fresh()->processed);
+        $this->assertDatabaseMissing('discogs_identifications',['offer_id'=>$other->id]);
+        $this->postJson('/admin/integraciones/discogs/directo/'.$id.'/avanzar')->assertOk()->assertJsonPath('processed',1);
+        $this->postJson('/admin/integraciones/discogs/directo',['ids'=>[$selected->id]])->assertOk()->assertJsonPath('total',0)->assertJsonPath('status','completed');
+    }
+    public function test_direct_analysis_is_private_bounded_and_cannot_be_used_to_drain_the_general_catalogue():void {
+        $this->settings();$offer=$this->offer();$background=app(DiscogsEnrichment::class)->start(null,30);
+        $this->postJson('/admin/integraciones/discogs/directo',['ids'=>[$offer->id]])->assertUnauthorized();
+        $this->actingAs(User::factory()->create());
+        $this->postJson('/admin/integraciones/discogs/directo',['ids'=>array_fill(0,101,$offer->id)])->assertUnprocessable();
+        $this->postJson('/admin/integraciones/discogs/directo/'.$background->id.'/avanzar')->assertNotFound();
+        $this->getJson('/admin/integraciones/discogs/directo/'.$background->id)->assertNotFound();
+        Http::assertNothingSent();
+    }
+    public function test_manual_run_pauses_resumes_and_honors_rate_limits_and_the_shared_worker_lock():void {
+        $setting=$this->settings();$offer=$this->offer();$run=app(DiscogsEnrichment::class)->startDirect([$offer->id]);
+        $this->actingAs(User::factory()->create());
+        $setting->update(['next_request_at'=>now()->addSeconds(90)]);
+        $this->postJson('/admin/integraciones/discogs/directo/'.$run->id.'/avanzar')->assertOk()->assertJsonPath('processed',0)->assertJsonPath('retry_after',90);
+        $this->postJson('/admin/integraciones/discogs/recorridos/'.$run->id.'/pause')->assertOk()->assertJsonPath('status','paused');
+        $this->postJson('/admin/integraciones/discogs/directo/'.$run->id.'/avanzar')->assertJsonPath('status','paused');
+        $this->postJson('/admin/integraciones/discogs/recorridos/'.$run->id.'/resume')->assertJsonPath('status','running');
+        $file=fopen(storage_path('framework/discogs-worker.lock'),'c');flock($file,LOCK_EX|LOCK_NB);
+        try{$this->postJson('/admin/integraciones/discogs/directo/'.$run->id.'/avanzar')->assertOk()->assertJsonPath('busy',true);}finally{flock($file,LOCK_UN);fclose($file);}
+        $this->getJson('/admin/integraciones/discogs/directo/'.$run->id)->assertOk()->assertDontSee($this->token);
+        Http::assertNothingSent();
+    }
+    public function test_the_scheduled_worker_never_processes_a_browser_only_selection():void {
+        $this->settings();$offer=$this->offer();$run=app(DiscogsEnrichment::class)->startDirect([$offer->id]);
+        $this->assertSame(0,app(DiscogsEnrichment::class)->tick(1));
+        $this->assertSame(0,$run->fresh()->processed);Http::assertNothingSent();
+        $this->actingAs(User::factory()->create())->get('/admin/integraciones/discogs/publicaciones/'.$offer->id)->assertOk()->assertSee('Analizar este disco ahora')->assertSee('data-discogs-direct-form',false);
+    }
 }

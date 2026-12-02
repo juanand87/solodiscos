@@ -1,8 +1,11 @@
 @extends('layout')
 @section('title','Identificación de publicación · SoloDiscos')
 @section('content')
-<link rel="stylesheet" href="{{ asset('integrations.css') }}?v=1">
+<link rel="stylesheet" href="{{ asset('integrations.css') }}?v=2">
+<script src="{{ asset('integrations.js') }}?v=2" defer></script>
 <a class="back" href="{{ route('admin.integrations') }}">← Volver a integraciones</a><h1>Identificación de publicación</h1>
+@include('integrations.direct-panel')
+@if(!$match)<section class="panel"><h2>Analizar este disco ahora</h2><p>Consulta Discogs para esta publicación sin esperar al cron ni procesar otros discos.</p><form method="post" action="{{ route('admin.integrations.direct.start') }}" data-discogs-direct-form>@csrf<input type="hidden" name="ids[]" value="{{ $offer->id }}"><button class="button" @disabled(!$integration->enabled)>Analizar este disco ahora</button></form>@if(!$integration->enabled)<p class="muted">Primero configura y activa Discogs en Integraciones.</p>@endif</section>@endif
 <div class="integration-columns"><section class="panel"><h2>Datos de la tienda</h2><h3>{{ $offer->title }}</h3><p>{{ $offer->store->name }} · {{ ['cd'=>'CD','vinyl'=>'Vinilo','unknown'=>'Pendiente'][$offer->format]??$offer->format }}</p><p>Artista actual: <strong>{{ $offer->album?->artist??'Pendiente' }}</strong><br>Álbum actual: <strong>{{ $offer->album?->title??'Pendiente' }}</strong></p><p>Precio y stock siguen procediendo de la tienda. El formato recibido de Discogs no sustituye al de origen.</p><a href="{{ route('offers.edit',$offer) }}">Revisar publicación de origen →</a>
 @if($match)<h3>Identidad anterior a la asociación</h3><pre class="description">{{ json_encode(json_decode($match->original_identity??'{}'),JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE) }}</pre>@endif</section>
 <section class="panel"><h2>Resultado automático</h2><span class="tag">{{ $match?->status??'Pendiente' }}</span><p>{{ $match?->reason??'Todavía no se ha procesado.' }}</p>
