@@ -108,3 +108,5 @@ El detalle de las búsquedas/candidatos incompletos es privado y se elimina de l
 `2026_12_03_000000_create_catalog_identity_and_integrations` crea configuración, artistas, alias, álbumes, artistas de álbumes, ediciones, identificaciones, recorridos y tareas. Añade `offers.catalog_identity_id` para que una importación sin identificación no necesite consultar la tabla de asociaciones.
 
 `2026_12_03_000100_add_identity_attribution_to_albums` añade `albums.identity_source_url`. Ninguna migración consulta Discogs ni inicia una normalización masiva.
+
+`2026_12_03_000200_strip_discogs_artist_asterisks` limpia los asteriscos de nombres y alias existentes de Discogs y de artistas en álbumes con procedencia Discogs. Deduplica los alias que pasan a tener la misma clave; conserva slugs y claves de álbumes. No modifica títulos originales de tiendas ni consulta la API. Los nuevos nombres y alias se limpian antes de guardarse.

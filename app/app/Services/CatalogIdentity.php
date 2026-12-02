@@ -14,11 +14,12 @@ class CatalogIdentity {
             foreach($release['artists'] as $position=>$artist) {
                 if(empty($artist['id'])||empty($artist['name']))continue;
                 $name=$matcher->artistName($artist['name']);$key='discogs:'.(int)$artist['id'];
+                if($name==='')continue;
                 DB::table('catalog_artists')->insertOrIgnore(['identity_key'=>$key,'discogs_id'=>(int)$artist['id'],'name'=>$name,'created_at'=>now(),'updated_at'=>now()]);
                 $id=DB::table('catalog_artists')->where('identity_key',$key)->value('id');$artistIds[]=$id;$names[]=$name;
                 $aliases=[$name,$artist['name'],$artist['anv']??''];
                 if(count($release['artists'])===1)$aliases[]=$offer->album?->artist??'';
-                foreach(array_filter($aliases) as $alias)DB::table('catalog_artist_aliases')->insertOrIgnore(['artist_id'=>$id,'name'=>mb_substr($alias,0,255),'name_key'=>hash('sha256',$matcher->text($alias))]);
+                foreach($aliases as $alias){$alias=$matcher->cleanArtistMarkers($alias);if($alias==='')continue;DB::table('catalog_artist_aliases')->insertOrIgnore(['artist_id'=>$id,'name'=>mb_substr($alias,0,255),'name_key'=>hash('sha256',$matcher->text($alias))]);}
             }
             if(!$artistIds)throw new \RuntimeException('Discogs no identificó artistas válidos.');
             $artist=implode(' / ',$names);$title=$matcher->title($release['title']);

@@ -137,6 +137,29 @@ class DiscogsIntegrationTest extends TestCase {
         $this->postJson($path.'/comparar-portadas',['review_token'=>$token])->assertOk()->assertJsonPath('complete',true)->assertJsonPath('source_status','unavailable')->assertJsonCount(0,'results');
         Http::assertSentCount(1);
     }
+    public function test_discogs_artist_names_and_aliases_are_saved_without_asterisks():void {
+        $this->settings();$offer=$this->offer();
+        $release=$this->release(['artists'=>[['id'=>45,'name'=>'Pink Floyd* (2)','anv'=>'Pink &#42; Floyd']]]);$this->fake([$release]);
+        $run=app(DiscogsEnrichment::class)->start([$offer->id]);$this->advance($run);
+        $this->assertSame('confirmed',DB::table('discogs_identifications')->value('status'));
+        $this->assertSame('Pink Floyd',DB::table('catalog_artists')->value('name'));
+        $this->assertSame('Pink Floyd',$offer->fresh()->album->artist);
+        foreach(DB::table('catalog_artist_aliases')->pluck('name') as $name)$this->assertStringNotContainsString('*',$name);
+        $this->assertSame('The Beatles',app(DiscogsMatcher::class)->artistName('The Beatles*'));
+    }
+    public function test_artist_marker_cleanup_repairs_existing_discogs_names_and_duplicate_aliases_without_changing_urls():void {
+        $artistId=DB::table('catalog_artists')->insertGetId(['identity_key'=>'discogs:999','discogs_id'=>999,'name'=>'A*B','created_at'=>now(),'updated_at'=>now()]);
+        $matcher=app(DiscogsMatcher::class);
+        foreach(['A*B','AB'] as $alias)DB::table('catalog_artist_aliases')->insert(['artist_id'=>$artistId,'name'=>$alias,'name_key'=>hash('sha256',$matcher->text($alias))]);
+        $album=Album::create(['artist'=>'A*B','title'=>'Example','match_key'=>'keep-this-key','identity_source_url'=>'https://www.discogs.com/master/999']);
+        $storeAlbum=Album::create(['artist'=>'Store*Band','title'=>'Local','match_key'=>'local-store-example']);
+        $before=$album->only(['slug','match_key']);
+        $migration=require database_path('migrations/2026_12_03_000200_strip_discogs_artist_asterisks.php');$migration->up();$migration->up();
+        $this->assertSame('AB',DB::table('catalog_artists')->where('id',$artistId)->value('name'));
+        $this->assertSame(['AB'],DB::table('catalog_artist_aliases')->where('artist_id',$artistId)->pluck('name')->all());
+        $this->assertSame('AB',$album->fresh()->artist);$this->assertSame($before,$album->fresh()->only(array_keys($before)));
+        $this->assertSame('Store*Band',$storeAlbum->fresh()->artist);
+    }
     private function settings():ApiIntegration {
         $s=ApiIntegration::discogs();$s->update(['enabled'=>true,'secret'=>$this->token,'options'=>['requests_per_minute'=>15,'usage_authorized'=>true]]);return $s;
     }

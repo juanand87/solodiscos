@@ -8,8 +8,12 @@ class DiscogsMatcher {
         return trim(preg_replace('/[^a-z0-9]+/',' ',strtolower(Str::ascii($value))));
     }
     public function artistName(string $value):string {
+        $value=$this->cleanArtistMarkers($value);
         $value=preg_replace('/^\s*(?:\[?(?:cds?|vinilos?|vinyl|blu[ -]?ray|lp)\]?\s*[:–—-]?\s+)+/iu','',$value);
         return trim(preg_replace('/\s+\(\d+\)$/','',$value));
+    }
+    public function cleanArtistMarkers(string $value):string {
+        return trim(preg_replace('/\s+/u',' ',str_replace('*','',html_entity_decode($value,ENT_QUOTES|ENT_HTML5,'UTF-8'))));
     }
     public function title(string $value):string {
         $value=app(ProductNormalizer::class)->albumTitle($value);
