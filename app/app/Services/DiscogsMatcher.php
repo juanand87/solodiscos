@@ -47,6 +47,18 @@ class DiscogsMatcher {
         $identity=$this->expected($offer);
         return array_filter(['type'=>'release','artist'=>$identity['artist'],'release_title'=>$identity['title'],'format'=>$this->searchFormat($offer),'per_page'=>5]);
     }
+    public function searchQueries(Offer $offer):array {
+        $queries=[];$primary=$this->query($offer);$structured=$this->textQuery($offer);
+        if(!empty($primary['barcode']))$queries[]=$primary;
+        if(!empty($structured['artist'])&&!empty($structured['release_title']))$queries[]=$structured;
+        // A retailer may split a release title into the artist field. Free text
+        // recovers candidates without trusting that artist/title boundary.
+        $combined=$this->text($this->artistName($this->title($offer->title)));
+        $simplified=trim(preg_replace('/\s+[mdclxvi]{4,}$/i','',$combined));
+        foreach(array_unique([$combined,$simplified]) as $text)if($text!=='')$queries[]=array_filter(['type'=>'release','q'=>$text,'format'=>$this->searchFormat($offer),'per_page'=>5]);
+        $unique=[];foreach($queries as $query)$unique[json_encode($query)]=$query;
+        return array_values($unique);
+    }
     public function expected(Offer $offer):array {
         $source=$offer->source_metadata??[];
         $parsed=app(ProductNormalizer::class)->parse($offer->title,'','unknown',$source,$offer->description??'');

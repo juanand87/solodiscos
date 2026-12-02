@@ -12,11 +12,11 @@ class DiscogsReview {
         $parts=parse_url($url);
         return ($parts['scheme']??'')==='https'&&($parts['host']??'')==='i.discogs.com'&&!isset($parts['user'])&&!isset($parts['pass'])&&!isset($parts['port'])?$url:null;
     }
-    public function search(Offer $offer,bool $fallback=false):array {
+    public function search(Offer $offer,bool $fallback=false,int $step=0):array {
         $offer->load('album');$matcher=app(DiscogsMatcher::class);
         if(!$matcher->searchFormat($offer))throw ValidationException::withMessages(['format'=>'Primero indica CD o vinilo en la publicación de la tienda.']);
-        $query=$fallback?$matcher->textQuery($offer):$matcher->query($offer);
-        if(empty($query['barcode'])&&(empty($query['artist'])||empty($query['release_title'])))throw ValidationException::withMessages(['identity'=>'Completa el artista y el título antes de buscar.']);
+        $queries=$matcher->searchQueries($offer);$step=$fallback?1:$step;$query=$queries[$step]??null;
+        if(!$query)throw ValidationException::withMessages(['identity'=>'No hay otra variante de búsqueda. Revisa el artista y el título.']);
         $data=app(DiscogsClient::class)->get('/database/search',$query);
         $candidates=[];
         foreach(array_slice($data['results']??[],0,5) as $result) {
@@ -29,7 +29,8 @@ class DiscogsReview {
         $token=Str::random(40);$identity=app(CatalogIdentity::class);
         Cache::put('discogs:review:'.$token,['offer_id'=>$offer->id,'fingerprint'=>$identity->fingerprint($offer),'store_image'=>$offer->image,'candidates'=>$candidates,'total'=>(int)($data['pagination']['items']??count($candidates))],now()->addHours(6));
         return ['review_token'=>$token,'candidates'=>$candidates,'total'=>(int)($data['pagination']['items']??count($candidates)),
-            'fallback'=>!$candidates&&!$fallback&&!empty($query['barcode']),'format'=>$matcher->searchFormat($offer),'method'=>isset($query['barcode'])?'barcode':'text'];
+            'fallback'=>!$candidates&&isset($queries[$step+1]),'next_step'=>!$candidates&&isset($queries[$step+1])?$step+1:null,
+            'format'=>$matcher->searchFormat($offer),'method'=>isset($query['barcode'])?'barcode':(isset($query['q'])?'general':'text')];
     }
     public function confirm(Offer $offer,string $token,int $releaseId,int $userId):array {
         $snapshot=Cache::get('discogs:review:'.$token);$identity=app(CatalogIdentity::class);$matcher=app(DiscogsMatcher::class);

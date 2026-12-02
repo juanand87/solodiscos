@@ -122,9 +122,10 @@ class DiscogsEnrichment {
             if($matcher->searchFormat($offer))$progress['query']['format']=$matcher->searchFormat($offer);
             $data=app(DiscogsClient::class)->get('/database/search',$progress['query']);
             $results=$data['results']??[];
-            if(!$results && (!empty($progress['query']['barcode'])||!empty($progress['query']['catno'])) && empty($progress['fallback'])) {
-                $progress['query']=$matcher->textQuery($offer);$progress['fallback']=true;
-                $this->saveProgress($item,$progress);return false;
+            if(!$results) {
+                $queries=$matcher->searchQueries($offer);$index=array_search($progress['query'],$queries,true);
+                $next=($index===false?0:$index)+1;
+                if(isset($queries[$next])){$progress['query']=$queries[$next];$progress['fallback']=true;$this->saveProgress($item,$progress);return false;}
             }
             $progress['total']=(int)($data['pagination']['items']??count($results));
             $progress['ids']=array_values(array_filter(array_unique(array_map('intval',array_column(array_slice($results,0,5),'id'))),fn($id)=>$id>0));

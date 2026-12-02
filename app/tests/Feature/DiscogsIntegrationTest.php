@@ -89,7 +89,7 @@ class DiscogsIntegrationTest extends TestCase {
         $this->settings();$offer=$this->offer(['format'=>'cd']);
         Http::fake(['api.discogs.com/database/search*'=>Http::response(['pagination'=>['items'=>0],'results'=>[]])]);
         $run=app(DiscogsEnrichment::class)->start([$offer->id]);$this->advance($run);
-        Http::assertSentCount(2);Http::assertSent(fn($r)=>$r['format']==='CD'&&!isset($r['barcode'])&&$r['artist']==='Pink Floyd');
+        Http::assertSentCount(3);Http::assertSent(fn($r)=>$r['format']==='CD'&&!isset($r['barcode'])&&($r['artist']??null)==='Pink Floyd');
         $this->assertSame('not_found',DB::table('discogs_identifications')->value('status'));
     }
     public function test_review_candidates_include_genre_style_and_valid_barcodes_and_store_has_cover_preview():void {
@@ -159,6 +159,40 @@ class DiscogsIntegrationTest extends TestCase {
         $this->assertSame(['AB'],DB::table('catalog_artist_aliases')->where('artist_id',$artistId)->pluck('name')->all());
         $this->assertSame('AB',$album->fresh()->artist);$this->assertSame($before,$album->fresh()->only(array_keys($before)));
         $this->assertSame('Store*Band',$storeAlbum->fresh()->artist);
+    }
+    public function test_misparsed_pompeii_title_falls_back_to_free_text_and_simplified_title_in_the_store_format():void {
+        $this->settings();$offer=$this->offer(['title'=>'Pink Floyd At Pompeii – MCMLXXII','format'=>'cd','source_metadata'=>[]]);
+        Http::fake(function($request){
+            if(str_contains($request->url(),'/releases/101'))return Http::response($this->release(['title'=>'Pink Floyd At Pompeii MCMLXXII','formats'=>[['name'=>'CD','qty'=>'2']]]));
+            $found=($request['q']??null)==='pink floyd at pompeii';
+            return Http::response(['pagination'=>['items'=>$found?1:0],'results'=>$found?[['id'=>101,'type'=>'release','title'=>'Pink Floyd - Pink Floyd At Pompeii MCMLXXII','format'=>['CD']]]:[]]);
+        });
+        $path='/admin/integraciones/discogs/publicaciones/'.$offer->id;$this->actingAs(User::factory()->create());
+        $first=$this->postJson($path.'/buscar')->assertOk()->assertJsonPath('fallback',true)->assertJsonPath('next_step',1);
+        ApiIntegration::discogs()->update(['next_request_at'=>null]);
+        $this->postJson($path.'/buscar',['search_step'=>$first->json('next_step')])->assertOk()->assertJsonPath('next_step',2);
+        ApiIntegration::discogs()->update(['next_request_at'=>null]);
+        $result=$this->postJson($path.'/buscar',['search_step'=>2])->assertOk()->assertJsonPath('fallback',false)->assertJsonPath('method','general')->assertJsonCount(1,'candidates');
+        Http::assertSent(fn($r)=>($r['artist']??null)==='Pink Floyd At Pompeii'&&($r['release_title']??null)==='MCMLXXII');
+        Http::assertSent(fn($r)=>($r['q']??null)==='pink floyd at pompeii mcmlxxii'&&!isset($r['artist']));
+        Http::assertSent(fn($r)=>($r['q']??null)==='pink floyd at pompeii'&&$r['format']==='CD'&&!isset($r['release_title']));
+        Http::assertNotSent(fn($r)=>str_contains($r->url(),'/database/search')&&($r['format']??null)!=='CD');
+        $this->assertDatabaseCount('discogs_identifications',0);
+        ApiIntegration::discogs()->update(['next_request_at'=>null]);
+        $this->postJson($path.'/seleccionar',['review_token'=>$result->json('review_token'),'release_id'=>101])->assertOk();
+        $this->assertSame('Pink Floyd',$offer->fresh()->album->artist);$this->assertSame('cd',$offer->fresh()->format);
+    }
+    public function test_search_variants_are_bounded_and_background_general_matches_do_not_override_uncertain_identity():void {
+        $this->settings();$offer=$this->offer(['title'=>'Pink Floyd At Pompeii – MCMLXXII','format'=>'vinyl','source_metadata'=>[]]);$before=$offer->album_id;
+        Http::fake(function($r){
+            if(str_contains($r->url(),'/releases/101'))return Http::response($this->release(['title'=>'Pink Floyd At Pompeii MCMLXXII']));
+            $found=($r['q']??null)==='pink floyd at pompeii';
+            return Http::response(['pagination'=>['items'=>$found?1:0],'results'=>$found?[['id'=>101,'title'=>'Pink Floyd - Pink Floyd At Pompeii MCMLXXII']]:[]]);
+        });
+        $queries=app(DiscogsMatcher::class)->searchQueries($offer);$this->assertCount(3,$queries);foreach($queries as $query)$this->assertSame('Vinyl',$query['format']);
+        $run=app(DiscogsEnrichment::class)->start([$offer->id]);$this->advance($run);
+        $this->assertSame('completed',$run->fresh()->status);$this->assertSame('ambiguous',DB::table('discogs_identifications')->value('status'));$this->assertSame($before,$offer->fresh()->album_id);
+        $this->actingAs(User::factory()->create())->postJson('/admin/integraciones/discogs/publicaciones/'.$offer->id.'/buscar',['search_step'=>4])->assertUnprocessable();
     }
     private function settings():ApiIntegration {
         $s=ApiIntegration::discogs();$s->update(['enabled'=>true,'secret'=>$this->token,'options'=>['requests_per_minute'=>15,'usage_authorized'=>true]]);return $s;

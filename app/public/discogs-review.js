@@ -88,7 +88,14 @@
     }
     form.addEventListener('submit',async event=>{
         event.preventDefault();if(busy)return;currentData=null;setBusy(true);message.textContent='Buscando candidatos en Discogs…';results.replaceChildren();saved.hidden=true;
-        try{let data=await post(form.action,{});if(data.fallback){message.textContent='El código no devolvió coincidencias. Buscando por artista y título…';data=await post(form.action,{fallback:'1'});}render(data);}
+        try{
+            let data=await post(form.action,{search_step:'0'});
+            for(let attempt=0;data.fallback&&attempt<3;attempt++){
+                message.textContent='No hubo coincidencias. Probando otra variante del título con el mismo formato…';
+                data=await post(form.action,{search_step:String(data.next_step)});
+            }
+            render(data);
+        }
         catch(error){message.textContent=error.message;saved.hidden=false;}
         finally{setBusy(false);compare();}
     });
