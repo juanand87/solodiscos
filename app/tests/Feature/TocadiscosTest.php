@@ -30,7 +30,7 @@ class TocadiscosTest extends TestCase {
         (new ScrapeStore($run->id))->handle($importer);
         $this->assertSame('queued',$run->fresh()->status);$this->assertSame(10,$run->fresh()->imported);$this->assertSame(2,$store->fresh()->next_page);
         $this->assertNull($store->fresh()->last_success_at);$this->assertSame(0,\Illuminate\Support\Facades\DB::table('offer_events')->whereIn('type',['possible_sale','out_of_stock'])->count());
-        Queue::assertPushed(ScrapeStore::class,1);
+        Queue::assertPushed(ScrapeStore::class,fn($job)=>$job->delay===null);
         (new ScrapeStore($run->id))->handle($importer);
         $this->assertSame('success',$run->fresh()->status);$this->assertSame(11,$run->fresh()->imported);$this->assertDatabaseCount('offers',11);
         $this->assertEquals(25900,Offer::first()->price);$this->assertSame('vinyl',Offer::first()->format);$this->assertSame('unknown',Offer::first()->condition);
@@ -45,6 +45,17 @@ class TocadiscosTest extends TestCase {
         $this->app->instance(StoreClient::class,$client);app(CatalogImporter::class)->run($run);
         $this->assertSame(1,$run->fresh()->continuation_state['skipped']);$run->refresh();app(CatalogImporter::class)->run($run);
         $this->assertSame('warning',$run->fresh()->status);$this->assertStringContainsString('1 productos variables',$run->fresh()->message);
+    }
+    public function test_slow_pages_checkpoint_on_time_budget_and_keep_the_next_page():void {
+        config(['scraping.woocommerce_catalogs'=>['tocadiscos.cl'=>['page_size'=>10,'send_per_page'=>false,'pages_per_batch'=>50,'batch_seconds'=>1]]]);
+        $this->artisan('stores:add-tocadiscos')->assertSuccessful();$store=Store::first();$store->update(['next_page'=>851]);
+        $run=ScrapeRun::create(['store_id'=>$store->id]);
+        $client=\Mockery::mock(StoreClient::class);
+        $client->shouldReceive('get')->once()->withArgs(fn($b,$p,$q)=>$q['page']===851&&!isset($q['per_page']))->andReturnUsing(function(){usleep(1100000);return array_map(fn($id)=>$this->product($id),range(8510,8519));});
+        $this->app->instance(StoreClient::class,$client);app(CatalogImporter::class)->run($run);
+        $this->assertSame('queued',$run->fresh()->status);$this->assertSame(852,$store->fresh()->next_page);
+        $this->assertSame(10,$run->fresh()->imported);$this->assertNull($store->fresh()->last_success_at);
+        $this->assertSame(0,\Illuminate\Support\Facades\DB::table('offer_events')->whereIn('type',['possible_sale','out_of_stock'])->count());
     }
     public function test_small_pages_can_continue_past_page_two_hundred():void {
         $this->artisan('stores:add-tocadiscos')->assertSuccessful();$store=Store::first();$store->update(['next_page'=>201]);

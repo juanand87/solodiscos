@@ -23,7 +23,7 @@ class CatalogImporter {
         }
         try {
             $shopifyCollections=$store->platform==='shopify'?(config('scraping.shopify_collections',[])[parse_url($store->url,PHP_URL_HOST)]??[]):[];
-            $reported=0;$cdmaniaTotal=null;$cdmaniaIds=[];
+            $reported=0;$cdmaniaTotal=null;$cdmaniaIds=[];$batchStarted=microtime(true);
             $wooSettings=$store->platform==='woocommerce'?(config('scraping.woocommerce_catalogs',[])[parse_url($store->url,PHP_URL_HOST)]??[]):[];
             $pageSize=$store->platform==='prestashop'?60:max(1,min(100,(int)($wooSettings['page_size']??100)));
             $maxPages=(int)ceil(20000/$pageSize);$firstPage=(int)($store->next_page??1);
@@ -128,7 +128,8 @@ class CatalogImporter {
                 if ($store->platform!=='bsale' && count($products)<$pageSize) break;
                 if ($page===$maxPages) throw new RuntimeException('Límite de 20.000 publicaciones alcanzado; catálogo incompleto.');
                 $store->update(['next_page'=>$page+1]);
-                if($store->platform==='woocommerce'&&!empty($wooSettings['pages_per_batch'])&&$page-$firstPage+1>=(int)$wooSettings['pages_per_batch']){
+                if($store->platform==='woocommerce'&&!empty($wooSettings['pages_per_batch'])&&($page-$firstPage+1>=(int)$wooSettings['pages_per_batch']
+                    || (!empty($wooSettings['batch_seconds'])&&microtime(true)-$batchStarted>=(int)$wooSettings['batch_seconds']))){
                     $run->update(['continuation_state'=>['skipped'=>$skipped,'invalid_prices'=>$this->invalidPrices,'ignored_unavailable'=>$this->ignoredUnavailable],'status'=>'queued','message'=>'Avance guardado hasta la página '.$page.'. El siguiente lote continuará automáticamente.','heartbeat_at'=>now()]);
                     return;
                 }

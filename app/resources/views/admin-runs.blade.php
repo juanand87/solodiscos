@@ -1,4 +1,4 @@
-<section class="panel"><h2>Últimas extracciones</h2><p class="muted">Las extracciones activas aparecen primero. Los trabajos en cola necesitan que el trabajador esté ejecutándose en el servidor. Si permanecen en espera, revisa las tareas programadas del hosting.</p>
+<section class="panel"><h2>Últimas extracciones</h2><p class="muted">Las extracciones activas aparecen primero. Los trabajos en cola necesitan que el trabajador esté ejecutándose en el servidor. Si permanecen en espera, revisa las tareas programadas del hosting. El tiempo mostrado es el transcurrido desde el inicio e incluye las esperas entre lotes; no mide solo el trabajo de extracción.</p>
 <div class="table-wrap"><table><thead><tr><th>Tienda</th><th>Resultado</th><th>Ofertas procesadas</th><th>Página</th><th>Tiempo</th><th>Detalle</th></tr></thead><tbody>
 @forelse($runs as $run)
 @php($busy=in_array($run->status,['queued','running']))

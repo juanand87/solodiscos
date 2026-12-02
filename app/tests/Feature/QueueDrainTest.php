@@ -22,6 +22,21 @@ class QueueDrainTest extends TestCase {
         $this->artisan('queue:drain',['--seconds'=>'1'])->assertSuccessful();
         $this->assertSame('success',$run->fresh()->status);$this->assertDatabaseCount('jobs',0);
     }
+    public function test_stop_when_empty_worker_processes_continuation_batches_without_waiting_for_another_cron(): void {
+        config(['queue.default'=>'database']);
+        $store=Store::create(['name'=>'Tocadiscos','url'=>'https://tocadiscos.cl','platform'=>'woocommerce','currency'=>'CLP']);
+        $run=ScrapeRun::create(['store_id'=>$store->id,'status'=>'queued']);$calls=0;
+        $importer=\Mockery::mock(CatalogImporter::class);
+        $importer->shouldReceive('run')->times(3)->andReturnUsing(function($current)use(&$calls){
+            $calls++;$current->update(['status'=>$calls<3?'queued':'success','current_page'=>850+$calls,'imported'=>$calls*10,'finished_at'=>$calls===3?now():null]);
+        });
+        $this->app->instance(CatalogImporter::class,$importer);
+        Queue::connection('database')->push(new ScrapeStore($run->id));
+        $this->artisan('queue:drain',['--seconds'=>'15'])->assertSuccessful();
+        $this->assertSame(3,$calls);$this->assertSame('success',$run->fresh()->status);
+        $this->assertSame(853,$run->fresh()->current_page);$this->assertDatabaseCount('jobs',0);
+    }
+
     public function test_worker_uses_bounded_runtime_and_releases_its_lock(): void {
         $calls=[];
         Artisan::command('queue:work {--stop-when-empty} {--max-time=} {--sleep=} {--tries=} {--timeout=} {--memory=}',function()use(&$calls){$calls[]=$this->options();return 0;});
