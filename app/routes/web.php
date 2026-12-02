@@ -80,6 +80,15 @@ Route::prefix('tiendas')->name('portal.')->group(function(){
     });
 });
 Route::middleware('auth:web')->prefix('admin')->group(function() {
+    $integrations=\App\Http\Controllers\IntegrationController::class;
+    Route::get('/integraciones',[$integrations,'index'])->name('admin.integrations');
+    Route::get('/integraciones/estado',[$integrations,'status'])->name('admin.integrations.status');
+    Route::put('/integraciones/discogs',[$integrations,'save'])->name('admin.integrations.save');
+    Route::post('/integraciones/discogs/probar',[$integrations,'test'])->middleware('throttle:3,1')->name('admin.integrations.test');
+    Route::post('/integraciones/discogs/iniciar',[$integrations,'start'])->middleware('throttle:5,1')->name('admin.integrations.start');
+    Route::post('/integraciones/discogs/recorridos/{run}/{action}',[$integrations,'control'])->where('action','pause|resume|stop')->name('admin.integrations.control');
+    Route::get('/integraciones/discogs/publicaciones/{offer}',[$integrations,'show'])->name('admin.integrations.show');
+    Route::post('/integraciones/discogs/publicaciones/{offer}/revertir',[$integrations,'revert'])->name('admin.integrations.revert');
     Route::get('/chatbot',[\App\Http\Controllers\AiChatController::class,'settings'])->name('admin.chatbot');
     Route::put('/chatbot',[\App\Http\Controllers\AiChatController::class,'save'])->middleware('throttle:10,1')->name('admin.chatbot.save');
     Route::get('/tiendas/{store}/avisos/{notice}',[\App\Http\Controllers\StoreVisibilityNoticeController::class,'preview'])->name('admin.visibility.preview');

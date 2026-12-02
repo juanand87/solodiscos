@@ -4,6 +4,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
 use App\Models\Store;
 use App\Services\ScrapeDispatcher;
+Schedule::command('discogs:work --seconds=45')->everyMinute()->withoutOverlapping(5)->when(fn()=>\Illuminate\Support\Facades\Schema::hasTable('api_integrations')&&\App\Models\ApiIntegration::where('provider','discogs')->where('enabled',true)->exists());
 Artisan::command('clicks:prune',function(){
     do{$ids=\Illuminate\Support\Facades\DB::table('outbound_clicks')->where('clicked_at','<',now()->subDays(30))->limit(1000)->pluck('id');
         if($ids->isNotEmpty())\Illuminate\Support\Facades\DB::table('outbound_clicks')->whereIn('id',$ids)->delete();

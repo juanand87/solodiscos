@@ -7,6 +7,7 @@
 <section class="publication-heading panel" data-disc-format="{{ $format }}">
 @if($cover)<img class="publication-cover" src="{{ $cover }}" alt="{{ $album->artist }} — {{ $album->title }} · {{ $format==='cd'?'CD':'Vinilo' }}" width="230" height="230" fetchpriority="high" referrerpolicy="no-referrer">@endif
 <div><span class="eyebrow">{{ $album->artist }}</span><h1>{{ $album->title }}</h1><div class="format-tabs">@foreach($formats as $otherFormat)<a class="tag {{ $format===$otherFormat?'selected-format':'' }}" href="{{ \App\Services\AlbumUrl::route([$album,$otherFormat]+request()->only('condition','currency','comparison','return_to')) }}">{{ $otherFormat==='cd'?'CD':'Vinilo' }}</a>@endforeach</div>
+@if($album->identity_source_url)<small class="identity-credit">Data provided by Discogs. <a href="{{ $album->identity_source_url }}" target="_blank" rel="noopener">Fuente de identificación ↗</a></small>@endif
 <p>{{ $album->offers->unique('store_id')->count() }} {{ $album->offers->unique('store_id')->count()===1?'tienda':'tiendas' }} para comparar @if(request('condition')) · {{ ['new'=>'Nuevos','used'=>'Usados','unknown'=>'Condición sin especificar'][request('condition')] }} @endif</p>
 @foreach($album->offers->groupBy('currency') as $currency=>$items)<strong class="price">Desde {{ $currency }} {{ number_format($items->min('price'),$currency==='CLP'?0:2,',','.') }}</strong>@endforeach
 <p class="muted">Las ediciones pueden variar. Revisa la descripción de cada tienda.</p></div></section>

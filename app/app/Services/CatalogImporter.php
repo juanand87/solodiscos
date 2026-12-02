@@ -192,7 +192,10 @@ class CatalogImporter {
         return DB::transaction(function() use($store,$external,$title,$description,$url,$image,$price,$stock,$currency,$parsed,$source,$isNeedle) {
             $conditionStore=Store::whereKey($store->id)->lockForUpdate()->firstOrFail();
             $conditionMode=$conditionStore->default_condition;
-            $offer=Offer::firstOrNew(['store_id'=>$store->id,'external_id'=>$external]);
+            // Serialize catalogue refreshes with automatic identity association so a
+            // scrape cannot overwrite an identification committed during its save.
+            $offer=Offer::where(['store_id'=>$store->id,'external_id'=>$external])->lockForUpdate()->first()
+                ?? new Offer(['store_id'=>$store->id,'external_id'=>$external]);
             $previous=$offer->exists?app(StockQuantities::class)->previous($offer):null;
             $quantity=app(StockQuantities::class)->reading($stock,$source);
             $plain=app(ProductDescription::class)->fromHtml($description);
@@ -207,6 +210,7 @@ class CatalogImporter {
             if(in_array($conditionMode,['new','used']))$values['condition']=$conditionMode;
             elseif($conditionMode==='category' && !$offer->reviewed)$values['condition']=app(CategoryConditions::class)->identify($conditionStore,$source);
             $values+=$quantity+['stock_quantity_checked_at'=>now()];
+            app(CatalogIdentity::class)->preserveOnImport($offer,$values);
             $offer->fill($values); $changed=$offer->isDirty(['price','availability','currency','stock_quantity','stock_quantity_source']); $offer->save();
             $observation=['offer_id'=>$offer->id,'price'=>$offer->price,'availability'=>$stock,'currency'=>$offer->currency,
                 'created_at'=>now(),'previous_checked_at'=>$previous['created_at']??null]+$quantity;

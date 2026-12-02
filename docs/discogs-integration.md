@@ -1,0 +1,86 @@
+# Discogs: identificación automática del catálogo
+
+## Alcance
+
+Administración → **Integraciones** (`/admin/integraciones`) permite configurar Discogs, probar la conexión, iniciar la revisión de todo el catálogo con objetivo de 30 días o seleccionar hasta 100 publicaciones. La identificación es automática: los casos ambiguos no requieren aprobación para que el recorrido continúe. No se fuerza una asociación para completar una cuota.
+
+El token se guarda cifrado con la clave Laravel del servidor, no se devuelve en HTML/JSON ni se incluye en Git o en la app. Esta implementación **no modifica `.env`**. Se entrega desactivada, sin token y sin llamadas reales a Discogs. No se han identificado productos reales del catálogo durante el desarrollo.
+
+## Configuración
+
+1. Actualizar código y ejecutar las migraciones antes de abrir Integraciones.
+2. Obtener un token personal en [Discogs → Settings → Developers](https://www.discogs.com/settings/developers) e introducirlo únicamente en el formulario privado.
+3. Verificar con Discogs las condiciones/autorización aplicables a SoloDiscos. Sus términos incluyen restricciones comerciales, de tráfico hacia terceros, almacenamiento, actualización y atribución. La casilla administrativa registra la confirmación del responsable; no obtiene una licencia ni determina que el uso está autorizado. No activar hasta resolverlo.
+4. Guardar y pulsar **Probar conexión**. Solo la prueba usa `/oauth/identity`; no guarda datos del usuario Discogs.
+5. Comenzar con una selección pequeña para revisar las decisiones y, después, iniciar el catálogo completo.
+
+Fuentes oficiales: [API](https://www.discogs.com/developers/), [condiciones de la API](https://support.discogs.com/hc/en-us/articles/360009334593-API-Terms-of-Use), [Master Release](https://support.discogs.com/hc/en-us/articles/360005055493-Database-Guidelines-16-Master-Release).
+
+## Ejecución y pausas
+
+```sh
+cd ~/public_html/solodiscos.cl
+git pull --ff-only origin main
+cd app
+php artisan migrate --force
+php artisan config:clear
+php artisan route:clear
+php artisan view:clear
+php artisan config:cache
+php artisan queue:restart
+```
+
+Requiere cron cada minuto, como el scheduler de Laravel existente. En cPanel, programar cada minuto **una sola** tarea con el siguiente comando, si no existe ya:
+
+```sh
+cd /home/k0s9ax2wijab/public_html/solodiscos.cl/app && /usr/local/bin/php artisan schedule:run >> storage/logs/scheduler.log 2>&1
+```
+
+El scheduler ejecuta `discogs:work --seconds=45`. También se puede ejecutar manualmente un ciclo:
+
+```sh
+cd ~/public_html/solodiscos.cl/app
+/usr/local/bin/php artisan discogs:work --seconds=45
+```
+
+Es un proceso independiente de `queue:drain`: no espera detrás de extracciones de tiendas. El bloqueo del sistema operativo evita dos procesos Discogs simultáneos. El presupuesto se comprueba entre etapas: una solicitud HTTP activa puede terminar después de los 45 segundos. Cada llamada tiene límite de conexión de 8 segundos y de respuesta de 20.
+
+El inicio crea una instantánea de los IDs aptos mediante INSERT SELECT, sin cargar 110.000 modelos en memoria. La cuota de publicaciones se reparte a lo largo de los 30 días; las selecciones manuales no tienen esa espera, pero sí el límite global de llamadas. Se guarda el resultado de cada búsqueda y detalle antes de continuar, por lo que una interrupción no reinicia el recorrido. Las pausas manuales desplazan la planificación al reanudar.
+
+Se incluyen publicaciones de CD, vinilo y formato pendiente que no estén excluidas como productos no musicales. Un formato pendiente sigue pendiente aunque se identifique el álbum: no se sustituye por el formato de Discogs.
+
+El objetivo de 30 días no es un plazo garantizado: una publicación puede requerir una búsqueda y hasta cinco consultas de detalle. Influyen la reutilización de identificaciones, las pausas de la API, los errores y el cron. **Seleccionar 100 publicaciones no hace 100 peticiones simultáneas.**
+
+## Criterios de identificación
+
+- Primero se reutiliza una identificación local confirmada cuando coinciden identificadores válidos, artista, álbum y formato. Se equivalen UPC/EAN mediante GTIN normalizado, sin tratar cualquier SKU como identificador mundial.
+- Se busca por código de barras válido, referencia de catálogo explícita o artista/título. Si no hay resultados por identificador, se intenta artista y álbum. Los SKU internos como `SHOP-123` no se envían como códigos de barras.
+- Se contrastan artista y título; números de volúmenes/partes diferentes no se consideran la misma obra. La similitud es una regla de texto, no una probabilidad estadística.
+- Un código de barras compartido por varios países/prensados no confirma la edición exacta. Si los candidatos contrastados corresponden a una misma obra/master, se puede confirmar artista/álbum y dejar la edición pendiente.
+- Una edición exacta requiere un candidato único, un identificador coincidente y ausencia de contradicciones de formato o datos explícitos de edición. Los datos ausentes no se inventan. Referencias, sello, año y país solo se comparan cuando están identificados explícitamente como datos de la edición.
+- Si hay más de cinco candidatos, no se gastan llamadas en una falsa certeza: se registra como ambiguo y el recorrido sigue.
+- Los casos sin coincidencia conservan la identidad local obtenida por la normalización existente. No se crean artistas/álbumes atribuidos a Discogs sin evidencia suficiente.
+
+## Datos y protección de origen
+
+Se crean artistas centrales con ID de Discogs y alias, álbumes/obras, artistas participantes, ediciones y sus referencias. Se guardan género, estilo, formato de referencia, cantidad de discos, año de edición, país, sellos, códigos y características cuando la fuente los proporciona. El año original del álbum queda vacío si no se ha confirmado; no se deduce del año de una reedición.
+
+**El formato de la tienda siempre prevalece.** Discogs no cambia precio, stock, condición, título original, descripción, URL ni portadas de origen. Cantidad de discos significa los soportes de un producto (2 LP, 2 CD), no sus unidades de stock. Las discrepancias quedan en la evidencia. Cuando la identidad es fiable se reasigna la publicación a un álbum público normalizado; las clasificaciones manuales protegidas no se sobrescriben.
+
+Las extracciones posteriores conservan la asociación. Si cambia título, formato o identificadores de origen, se marca `changed`, sin una nueva consulta externa automática ni una asociación antigua impuesta. Las URL antiguas de álbumes reasignados redirigen solamente cuando hay un destino confirmado, no ambiguo y actualmente público. No se borran los álbumes anteriores ni los historiales.
+
+La ficha administrativa permite ver el resultado y revertir la asociación. La reversión no borra el historial ni provoca un reprocesamiento automático. Los registros completados, ambiguos, sin coincidencia, revertidos o con error final quedan fuera de nuevos recorridos. Los errores temporales permiten cinco intentos con espera creciente, hasta una hora. Un 429/5xx pausa el proceso; un 401/403 desactiva la integración.
+
+## Recursos y procedencia
+
+Ritmo inicial: 15 solicitudes/minuto, configurable entre 1 y 30, siempre limitado adicionalmente por las cabeceras de Discogs. Se comparte entre procesos y pruebas de conexión, con reserva atómica en base de datos. Respuestas públicas de identificación en caché por hasta seis horas; no se consultan precios de Marketplace ni se conservan imágenes o datos de usuarios. Los metadatos normalizados y asociaciones se conservan como resultado del análisis conforme al uso autorizado; esto debe incluirse al confirmar las condiciones con Discogs.
+
+Se añade procedencia en las fichas normalizadas y en tarjetas de catálogo. Las referencias de obras/ediciones enlazan directamente a Discogs. La API móvil incluye `identity_source_url` para que sus consumidores puedan mostrar la misma atribución.
+
+El detalle de las búsquedas/candidatos incompletos es privado y se elimina de la tarea al finalizarla. El resultado final conserva los IDs y evidencias, además de la identidad anterior para reversión. No se transmite información de compradores ni pedidos; las consultas se construyen con datos públicos del disco.
+
+## Tablas y migraciones
+
+`2026_12_03_000000_create_catalog_identity_and_integrations` crea configuración, artistas, alias, álbumes, artistas de álbumes, ediciones, identificaciones, recorridos y tareas. Añade `offers.catalog_identity_id` para que una importación sin identificación no necesite consultar la tabla de asociaciones.
+
+`2026_12_03_000100_add_identity_attribution_to_albums` añade `albums.identity_source_url`. Ninguna migración consulta Discogs ni inicia una normalización masiva.

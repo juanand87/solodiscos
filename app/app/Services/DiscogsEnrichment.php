@@ -1,0 +1,127 @@
+<?php
+namespace App\Services;
+use App\Models\{Offer,DiscogsRun,ApiIntegration};
+use Illuminate\Support\Facades\{DB,Cache};
+
+class DiscogsEnrichment {
+    public function eligible() {
+        return Offer::whereNull('excluded_reason')->whereIn('format',['cd','vinyl','unknown'])->whereNotExists(fn($q)=>$q->selectRaw('1')->from('discogs_identifications')->whereColumn('offer_id','offers.id'));
+    }
+    public function start(?array $ids=null,int $days=30):DiscogsRun {
+        return DB::transaction(function()use($ids,$days){
+            ApiIntegration::where('provider','discogs')->lockForUpdate()->firstOrFail();
+            if(DiscogsRun::whereIn('status',['running','paused'])->exists())throw new \RuntimeException('Ya existe un recorrido activo o pausado. Continúalo o finalízalo antes de crear otro.');
+            $run=DiscogsRun::create(['status'=>'running','mode'=>$ids===null?'catalogue':'selection','duration_days'=>$ids===null?$days:0,'started_at'=>now(),'message'=>'Recorrido preparado; esperando al proceso de identificación.']);
+            $query=$this->eligible();if($ids!==null)$query->whereIn('offers.id',$ids);
+            // Snapshot directly in SQL: no 110,000-model collection in PHP memory.
+            DB::table('discogs_run_items')->insertUsing(['run_id','offer_id','status'],$query->selectRaw('? as run_id, offers.id, ? as status',[$run->id,'pending'])->toBase());
+            $run->update(['total'=>DB::table('discogs_run_items')->where('run_id',$run->id)->count()]);
+            if(!$run->total)$run->update(['status'=>'completed','finished_at'=>now(),'message'=>'No hay publicaciones pendientes de identificar.']);
+            return $run;
+        });
+    }
+    public function tick(int $seconds=40):int {
+        $deadline=microtime(true)+$seconds;$processed=0;
+        while(microtime(true)<$deadline) {
+            $setting=ApiIntegration::discogs();if(!$setting->enabled)break;
+            $run=DiscogsRun::where('status','running')->orderBy('id')->first();if(!$run)break;
+            if($run->mode==='catalogue') {
+                $elapsed=max(0,now()->timestamp-$run->started_at->timestamp-$run->paused_seconds);
+                $due=min($run->total,1+(int)floor($run->total*$elapsed/max(1,$run->duration_days*86400)));
+                if($run->processed>=$due){$run->update(['message'=>'Pausa programada para distribuir el recorrido en '.$run->duration_days.' días.']);break;}
+            }
+            $item=DB::table('discogs_run_items')->where('run_id',$run->id)->where('status','pending')->orderBy('id')->first();
+            if(!$item){$run->update(['status'=>'completed','finished_at'=>now(),'message'=>'Recorrido completado. Los casos ambiguos conservan su información original.']);break;}
+            $next=max($setting->next_request_at?->timestamp??0,$item->next_attempt_at?\Carbon\Carbon::parse($item->next_attempt_at)->timestamp:0);
+            $wait=$next-now()->timestamp;
+            if($wait>0){if($wait>5 || microtime(true)+$wait>=$deadline)break;sleep($wait);continue;}
+            $run->update(['heartbeat_at'=>now(),'message'=>'Identificando publicación '.$item->offer_id.' · '.$run->processed.' de '.$run->total.' terminadas.']);
+            try {if($this->step($item))$processed++;}
+            catch(DiscogsWait $e) {
+                DB::table('discogs_run_items')->where('id',$item->id)->update(['next_attempt_at'=>now()->addSeconds($e->seconds)]);
+                $run->update(['message'=>$e->getMessage()]);break;
+            }catch(\Throwable $e) {
+                $attempts=$item->attempts+1;
+                if($attempts>=5){$offer=Offer::find($item->offer_id);if($offer)$this->finish($item,$offer,['status'=>'error','reason'=>'Se agotaron cinco reintentos. Se conserva la publicación original.']);else $this->completeItem($item);$processed++;}
+                else DB::table('discogs_run_items')->where('id',$item->id)->update(['attempts'=>$attempts,'next_attempt_at'=>now()->addSeconds(min(3600,60*2**($attempts-1)))]);
+                $run->update(['message'=>'Consulta interrumpida. Se guardó el avance y se reintentará con pausa.']);break;
+            }
+        }
+        return $processed;
+    }
+    private function lookupKey(Offer $offer):string {
+        $matcher=app(DiscogsMatcher::class);$expected=$matcher->expected($offer);
+        $ids=$matcher->identifiers($offer);$barcodes=array_keys($ids['barcodes']);sort($barcodes);
+        return hash('sha256',json_encode([$matcher->text($expected['artist']),$matcher->text($expected['title']),$offer->format,$barcodes,$matcher->text($ids['catalog_number'])],JSON_UNESCAPED_UNICODE));
+    }
+    private function step(object $item):bool {
+        $offer=Offer::with('album')->find($item->offer_id);
+        if(!$offer){$this->completeItem($item);return true;}
+        if(DB::table('discogs_identifications')->where('offer_id',$offer->id)->exists()){$this->completeItem($item);return true;}
+        $matcher=app(DiscogsMatcher::class);$identity=app(CatalogIdentity::class);
+        if($offer->excluded_reason || !in_array($offer->format,['cd','vinyl','unknown'])){$this->finish($item,$offer,['status'=>'skipped','reason'=>'La publicación dejó de ser apta para identificación musical.']);return true;}
+        $progress=$item->progress?json_decode($item->progress,true):[];
+        if(!$progress) {
+            $ids=$matcher->identifiers($offer);
+            if($ids['barcodes']||$ids['catalog_number']) {
+                $known=DB::table('discogs_identifications')->where('lookup_key',$this->lookupKey($offer))->where('status','confirmed')->first();
+                if($known) {
+                    DB::transaction(function()use($known,$offer,$item){
+                        $publicId=DB::table('catalog_albums')->where('id',$known->catalog_album_id)->value('public_album_id');
+                        $original=$offer->album_id;$mapping=['catalog_album_id'=>$known->catalog_album_id,'catalog_edition_id'=>$known->catalog_edition_id,'resolved_album_id'=>$offer->reviewed?$offer->album_id:$publicId];
+                        if(!$offer->reviewed && $mapping['resolved_album_id'])$offer->update(['album_id'=>$mapping['resolved_album_id']]);
+                        $this->finish($item,$offer,['status'=>'confirmed','reason'=>'Identificación local reutilizada: mismos identificadores, artista, álbum y formato.','evidence'=>json_decode($known->evidence??'{}',true),'mapping'=>$mapping],$original);
+                    });return true;
+                }
+            }
+            $progress=['fingerprint'=>$identity->fingerprint($offer),'query'=>$matcher->query($offer),'details'=>[]];
+            if(empty($progress['query']['artist'])&&empty($progress['query']['barcode'])&&empty($progress['query']['catno'])){$this->finish($item,$offer,['status'=>'ambiguous','reason'=>'Sin artista ni identificador fiable; se conserva la identidad local.']);return true;}
+        }
+        if($progress['fingerprint']!==$identity->fingerprint($offer)){$this->finish($item,$offer,['status'=>'changed','reason'=>'La tienda modificó la identidad durante el análisis.']);return true;}
+        if(!isset($progress['ids'])) {
+            $data=app(DiscogsClient::class)->get('/database/search',$progress['query']);
+            $results=$data['results']??[];
+            if(!$results && (!empty($progress['query']['barcode'])||!empty($progress['query']['catno'])) && empty($progress['fallback'])) {
+                $expected=$matcher->expected($offer);$progress['query']=array_filter(['type'=>'release','artist'=>$expected['artist'],'release_title'=>$expected['title'],'per_page'=>5]);$progress['fallback']=true;
+                $this->saveProgress($item,$progress);return false;
+            }
+            $progress['total']=(int)($data['pagination']['items']??count($results));
+            $progress['ids']=array_values(array_filter(array_unique(array_map('intval',array_column(array_slice($results,0,5),'id'))),fn($id)=>$id>0));
+            $progress['method']=isset($progress['query']['barcode'])?'barcode':(isset($progress['query']['catno'])?'catalog_number':'text');
+            $this->saveProgress($item,$progress);
+            if(!$progress['ids']){$this->finish($item,$offer,['status'=>'not_found','reason'=>'No se encontraron coincidencias en Discogs.']);return true;}
+            if($progress['total']>5){$this->finish($item,$offer,['status'=>'ambiguous','reason'=>'La búsqueda devuelve más de cinco candidatos; se conserva la identidad local sin gastar llamadas en confirmar una edición incierta.']);return true;}
+            return false;
+        }
+        if(count($progress['details'])<count($progress['ids'])) {
+            $id=$progress['ids'][count($progress['details'])];$detail=app(DiscogsClient::class)->get('/releases/'.$id);
+            // Do not persist marketplace information, user data, images or price suggestions.
+            $progress['details'][]=array_intersect_key($detail,array_flip(['id','title','artists','master_id','formats','year','country','labels','identifiers','genres','styles']));
+            $this->saveProgress($item,$progress);return false;
+        }
+        $decision=$matcher->decide($offer,$progress['details'],$progress['method'],$progress['total']);
+        DB::transaction(function()use($decision,$offer,$item){
+            $original=$offer->album_id;
+            if($decision['status']==='confirmed')$decision['mapping']=app(CatalogIdentity::class)->confirm($offer,$decision);
+            $this->finish($item,$offer,$decision,$original);
+        });return true;
+    }
+    private function saveProgress(object $item,array $progress):void {
+        DB::table('discogs_run_items')->where('id',$item->id)->update(['progress'=>json_encode($progress,JSON_INVALID_UTF8_SUBSTITUTE),'next_attempt_at'=>null]);
+    }
+    private function finish(object $item,Offer $offer,array $decision,int|null|false $original=false):void {
+        $candidates=array_map(fn($r)=>['id'=>$r['release']['id'],'title'=>$r['release']['title'],'master_id'=>$r['release']['master_id']??null,'evidence'=>$r['evidence']],$decision['candidates']??[]);
+        DB::table('discogs_identifications')->insertOrIgnore(($decision['mapping']??[])+[
+            'offer_id'=>$offer->id,'original_album_id'=>$original===false?$offer->album_id:$original,'fingerprint'=>app(CatalogIdentity::class)->fingerprint($offer),'lookup_key'=>$this->lookupKey($offer),'status'=>$decision['status'],
+            'reason'=>mb_substr($decision['reason'],0,1000),'evidence'=>json_encode($decision['evidence']??[]),'candidates'=>json_encode($candidates),
+            'original_identity'=>json_encode(['title'=>$offer->title,'format'=>$offer->format,'artist'=>$offer->album?->artist,'album'=>$offer->album?->title]),'processed_at'=>now(),'created_at'=>now(),'updated_at'=>now(),
+        ]);
+        if($decision['status']==='confirmed')DB::table('offers')->where('id',$offer->id)->update(['catalog_identity_id'=>DB::table('discogs_identifications')->where('offer_id',$offer->id)->value('id')]);
+        $this->completeItem($item);
+    }
+    private function completeItem(object $item):void {
+        if(DB::table('discogs_run_items')->where('id',$item->id)->where('status','pending')->update(['status'=>'done','progress'=>null,'next_attempt_at'=>null]))DiscogsRun::whereKey($item->run_id)->increment('processed');
+        $run=DiscogsRun::find($item->run_id);
+        if($run && $run->status!=='cancelled' && $run->processed>=$run->total)$run->update(['status'=>'completed','finished_at'=>now(),'message'=>'Recorrido completado.']);
+    }
+}

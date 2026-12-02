@@ -11,6 +11,15 @@ class ReviewedAlbumRedirect {
             $offer=Offer::discoverable()->whereKey($change['offer_id']??0)->where('album_id',$change['target_album_id']??0)->where('format',$match->format)->with('album')->first();
             if($offer)$targets[$offer->album_id.':'.$offer->format]=[$offer->album,$offer->format];
         }
+        // Keep old indexed URLs useful after a verified automatic identity association.
+        if(\Illuminate\Support\Facades\Schema::hasTable('discogs_identifications')) {
+            $identifications=\Illuminate\Support\Facades\DB::table('discogs_identifications')->where('original_album_id',$album->id)->where('status','confirmed')->whereNotNull('resolved_album_id')->where('resolved_album_id','!=',$album->id)->get(['offer_id','resolved_album_id']);
+            foreach($identifications as $identification) {
+                $query=Offer::discoverable()->whereKey($identification->offer_id)->where('album_id',$identification->resolved_album_id)->with('album');
+                if($format)$query->where('format',$format);
+                if($offer=$query->first())$targets[$offer->album_id.':'.$offer->format]=[$offer->album,$offer->format];
+            }
+        }
         // No speculative redirects, no redirects after undo, and no ambiguous destinations.
         return count($targets)===1?reset($targets):null;
     }

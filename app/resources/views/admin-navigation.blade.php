@@ -6,7 +6,7 @@
 @auth('web')
 @php($adminLinks=[
  ['admin','Mis tiendas',['admin','stores.*']],['offers','Publicaciones',['offers','offers.edit','offers.update']],
- ['covers.index','Portadas',['covers.*']],['statistics.index','Estadísticas',['statistics.*']],
+ ['covers.index','Portadas',['covers.*']],['admin.integrations','Integraciones',['admin.integrations*']],['statistics.index','Estadísticas',['statistics.*']],
  ['admin.rankings','Rankings',['admin.rankings*']],['admin.corrections','Solicitudes de tiendas',['admin.corrections*']],
  ['admin.feedback','Opiniones',['admin.feedback','feedback.moderate']],['admin.subscribers','Suscriptores',['admin.subscribers*']],
  ['admin.smtp','Correo SMTP',['admin.smtp*']],['admin.chatbot','Chatbot IA',['admin.chatbot*']],['admin.integration.sales','Ventas integradas',['admin.integration.*']]

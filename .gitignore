@@ -5,6 +5,7 @@
 /app/.env
 /app/vendor/
 /app/node_modules/
+/app/storage/framework/discogs-worker.lock
 /mobile/node_modules/
 /mobile/dist/
 /mobile/android/.gradle/

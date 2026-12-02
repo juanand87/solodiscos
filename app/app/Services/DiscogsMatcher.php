@@ -1,0 +1,98 @@
+<?php
+namespace App\Services;
+use App\Models\Offer;
+use Illuminate\Support\Str;
+class DiscogsMatcher {
+    public function text(string $value):string {
+        $value=html_entity_decode($value,ENT_QUOTES|ENT_HTML5,'UTF-8');
+        return trim(preg_replace('/[^a-z0-9]+/',' ',strtolower(Str::ascii($value))));
+    }
+    public function artistName(string $value):string {
+        $value=preg_replace('/^\s*(?:\[?(?:cds?|vinilos?|vinyl|blu[ -]?ray|lp)\]?\s*[:–—-]?\s+)+/iu','',$value);
+        return trim(preg_replace('/\s+\(\d+\)$/','',$value));
+    }
+    public function title(string $value):string {
+        $value=app(ProductNormalizer::class)->albumTitle($value);
+        $value=preg_replace('/\s*\[(?:19|20)\d{2}\](?:\s*Ed\.?\s*[A-Z. ]+)?\s*$/iu','',$value);
+        return trim($value);
+    }
+    private function similarity(string $a,string $b):float {
+        $a=$this->text($a);$b=$this->text($b);if(!$a||!$b)return 0;
+        if($a===$b)return 1;
+        // A volume/part number is identity, not an edition decoration.
+        preg_match_all('/\b\d+\b/',$a,$an);preg_match_all('/\b\d+\b/',$b,$bn);
+        if($an[0]!==$bn[0])return 0;
+        return 1-levenshtein(substr($a,0,250),substr($b,0,250))/max(strlen($a),strlen($b));
+    }
+    public function identifiers(Offer $offer):array {
+        $source=$offer->source_metadata??[];$barcodes=[];
+        foreach(app(ProductIdentifiers::class)->extract($source,$offer->description??'') as $identifier) {
+            if(!empty($identifier['gtin']))$barcodes[$identifier['gtin']]=preg_replace('/[\s-]+/','',$identifier['value']);
+        }
+        return ['barcodes'=>$barcodes,'catalog_number'=>trim((string)($source['catalog_number']??''))];
+    }
+    public function query(Offer $offer):array {
+        $ids=$this->identifiers($offer);
+        if($ids['barcodes'])return ['type'=>'release','barcode'=>array_values($ids['barcodes'])[0],'per_page'=>5];
+        $identity=$this->expected($offer);
+        if($ids['catalog_number'])return array_filter(['type'=>'release','catno'=>$ids['catalog_number'],'artist'=>$identity['artist'],'per_page'=>5]);
+        return array_filter(['type'=>'release','artist'=>$identity['artist'],'release_title'=>$identity['title'],'per_page'=>5]);
+    }
+    public function expected(Offer $offer):array {
+        $source=$offer->source_metadata??[];
+        $parsed=app(ProductNormalizer::class)->parse($offer->title,'','unknown',$source,$offer->description??'');
+        return ['artist'=>$this->artistName((string)($parsed['artist']?:$offer->album?->artist??'')),'title'=>$this->title((string)($parsed['album']?:$offer->album?->title??$offer->title))];
+    }
+    public function evaluate(Offer $offer,array $release,string $method):array {
+        $expected=$this->expected($offer);$artists=$release['artists']??[];
+        $artistScore=0;
+        foreach($artists as $artist)$artistScore=max($artistScore,$this->similarity($expected['artist'],$this->artistName($artist['name']??'')));
+        $titleScore=$this->similarity($expected['title'],$this->title($release['title']??''));
+        $ids=$this->identifiers($offer);$barcode=false;$catalog=false;
+        foreach($release['identifiers']??[] as $identifier)if(strtolower($identifier['type']??'')==='barcode') {
+            $gtin=app(ProductIdentifiers::class)->gtin((string)($identifier['value']??''));
+            if($gtin&&isset($ids['barcodes'][$gtin]))$barcode=true;
+        }
+        foreach($release['labels']??[] as $label)if($ids['catalog_number']!=='' && $this->text($label['catno']??'')===$this->text($ids['catalog_number']))$catalog=true;
+        $formats=array_map(fn($f)=>strtolower($f['name']??''),$release['formats']??[]);
+        $format=in_array('vinyl',$formats)?'vinyl':(in_array('cd',$formats)?'cd':'unknown');
+        $formatMismatch=$format!=='unknown'&&$format!==$offer->format;
+        $source=$offer->source_metadata??[];$conflicts=[];
+        if($formatMismatch)$conflicts[]='Formato distinto del informado por la tienda';
+        if($ids['catalog_number']!==''&&!$catalog)$conflicts[]='Referencia de catálogo distinta';
+        $editionYear=$source['edition_year']??$source['release_year']??null;
+        if(is_numeric($editionYear)&&!empty($release['year'])&&(int)$editionYear!==(int)$release['year'])$conflicts[]='Año de edición distinto';
+        $country=$source['edition_country']??$source['release_country']??'';
+        $countries=['cl'=>'chile','us'=>'us','usa'=>'us','united states'=>'us','uk'=>'uk','gb'=>'uk','united kingdom'=>'uk','ar'=>'argentina','jp'=>'japan','de'=>'germany','eu'=>'europe'];
+        $countryKey=$this->text((string)$country);$releaseCountry=$this->text($release['country']??'');
+        if($countryKey!==''&&$releaseCountry!==''&&($countries[$countryKey]??$countryKey)!==($countries[$releaseCountry]??$releaseCountry))$conflicts[]='País de edición distinto';
+        $label=trim((string)($source['label']??''));
+        if($label!==''&&!collect($release['labels']??[])->contains(fn($l)=>$this->text($l['name']??'')===$this->text($label)))$conflicts[]='Sello distinto';
+        $strong=$barcode||$catalog;
+        $accepted=$artistScore>=.90 && $titleScore>=.90 && ($strong || ($artistScore===1.0 && $titleScore===1.0));
+        // A missing artist can only be recovered through an exact validated identifier
+        // and near-exact album title, never by accepting the first text search result.
+        if(!$expected['artist'] && $barcode && $titleScore>=.95)$accepted=true;
+        return ['accepted'=>$accepted,'artist_score'=>round($artistScore,3),'title_score'=>round($titleScore,3),'barcode'=>$barcode,'catalog_number'=>$catalog,
+            'format_mismatch'=>$formatMismatch,'discogs_format'=>$format,'edition_conflicts'=>$conflicts,'method'=>$method,'score'=>($strong?100:0)+50*$artistScore+50*$titleScore];
+    }
+    public function decide(Offer $offer,array $releases,string $method,int $total):array {
+        $evaluated=[];
+        foreach($releases as $release) {
+            if(empty($release['id'])||empty($release['title'])||empty($release['artists']))continue;
+            $evidence=$this->evaluate($offer,$release,$method);
+            $evaluated[]=['release'=>$release,'evidence'=>$evidence];
+        }
+        $accepted=array_values(array_filter($evaluated,fn($r)=>$r['evidence']['accepted']));
+        usort($accepted,fn($a,$b)=>$b['evidence']['score']<=>$a['evidence']['score']);
+        if(!$accepted)return ['status'=>$releases?'ambiguous':'not_found','reason'=>$releases?'Los candidatos no coinciden de forma suficiente con los datos de la tienda.':'No se encontraron candidatos.','candidates'=>$evaluated];
+        $winner=$accepted[0];$master=(int)($winner['release']['master_id']??0);
+        $sameWork=count($accepted)===count($evaluated)&&$master>0&&collect($accepted)->every(fn($r)=>(int)($r['release']['master_id']??0)===$master);
+        // A barcode may identify several countries/pressings. Never call an edition
+        // exact if other candidates have not been examined or the identifier is absent.
+        $edition=$total===1&&count($accepted)===1&&($winner['evidence']['barcode']||$winner['evidence']['catalog_number'])&&!$winner['evidence']['edition_conflicts'];
+        if(count($accepted)>1&&!$sameWork)return ['status'=>'ambiguous','reason'=>'Hay coincidencias de obras diferentes; se mantiene la identidad original.','candidates'=>$evaluated];
+        if($total>count($releases))return ['status'=>'ambiguous','reason'=>'Hay más candidatos que los contrastados; no se fuerza una asociación.','candidates'=>$evaluated];
+        return ['status'=>'confirmed','edition_confirmed'=>$edition,'release'=>$winner['release'],'evidence'=>$winner['evidence']+['release_id'=>$winner['release']['id'],'edition_confirmed'=>$edition],'reason'=>$edition?'Artista, álbum y edición identificados.':'Artista y álbum identificados; edición pendiente.','candidates'=>$evaluated];
+    }
+}

@@ -1,0 +1,73 @@
+<?php
+namespace App\Http\Controllers;
+use App\Models\{ApiIntegration,DiscogsRun,Offer};
+use App\Services\{DiscogsClient,DiscogsEnrichment,DiscogsWait};
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\{Cache,DB};
+
+class IntegrationController extends Controller {
+    public function index(Request $r) {
+        $filters=$r->validate(['q'=>'nullable|string|max:150','status'=>'nullable|in:pending,confirmed,ambiguous,not_found,error,changed,reverted,skipped','per_page'=>'nullable|integer|in:25,50,100']);
+        $integration=ApiIntegration::discogs();$run=DiscogsRun::latest('id')->first();
+        $query=Offer::with(['album','store'])->whereNull('excluded_reason')->whereIn('format',['cd','vinyl','unknown']);
+        if($r->filled('q'))$query->where('title','like','%'.$r->input('q').'%');
+        if(($filters['status']??'')==='pending')$query->whereNotExists(fn($q)=>$q->selectRaw('1')->from('discogs_identifications')->whereColumn('offer_id','offers.id'));
+        elseif($r->filled('status'))$query->whereIn('id',DB::table('discogs_identifications')->where('status',$filters['status'])->select('offer_id'));
+        $offers=$query->orderBy('id')->paginate((int)($filters['per_page']??25))->withQueryString();
+        $matches=DB::table('discogs_identifications')->whereIn('offer_id',$offers->modelKeys())->get()->keyBy('offer_id');
+        $counts=DB::table('discogs_identifications')->select('status')->selectRaw('COUNT(*) as total')->groupBy('status')->pluck('total','status');
+        return view('integrations.index',compact('integration','run','offers','matches','counts','filters'));
+    }
+    public function save(Request $r) {
+        $data=$r->validate(['enabled'=>'required|boolean','token'=>'nullable|string|min:10|max:500|regex:/^[A-Za-z0-9_\-]+$/','remove_token'=>'sometimes|boolean','requests_per_minute'=>'required|integer|min:1|max:30','usage_authorized'=>'required|boolean']);
+        $integration=ApiIntegration::discogs();
+        if($r->boolean('remove_token'))$integration->secret=null;elseif(!empty($data['token']))$integration->secret=$data['token'];
+        if($r->boolean('enabled')&&(!$integration->secret||!$r->boolean('usage_authorized')))return back()->withErrors(['enabled'=>'Para activar, configura el token y confirma que cuentas con autorización para este uso de la API.']);
+        $integration->fill(['enabled'=>$r->boolean('enabled'),'options'=>['requests_per_minute'=>$data['requests_per_minute'],'usage_authorized'=>$r->boolean('usage_authorized')]])->save();
+        return back()->with('status','Configuración de Discogs guardada. El token no se muestra ni se incluye en el código.');
+    }
+    public function test() {
+        try {app(DiscogsClient::class)->get('/oauth/identity',[],true);ApiIntegration::discogs()->update(['tested_at'=>now(),'connection_status'=>'ok']);return back()->with('status','Conexión con Discogs verificada.');}
+        catch(DiscogsWait $e){return back()->withErrors(['discogs'=>$e->getMessage().' Intenta después de '.$e->seconds.' segundos.']);}
+        catch(\Throwable $e){ApiIntegration::discogs()->update(['tested_at'=>now(),'connection_status'=>'error']);return back()->withErrors(['discogs'=>'No se pudo verificar Discogs. Revisa el token, la autorización y la conexión del servidor.']);}
+    }
+    public function start(Request $r,DiscogsEnrichment $service) {
+        $data=$r->validate(['mode'=>'required|in:catalogue,selection','ids'=>'required_if:mode,selection|array|max:100','ids.*'=>'integer|distinct|exists:offers,id','duration_days'=>'required_if:mode,catalogue|integer|min:1|max:90']);
+        $setting=ApiIntegration::discogs();
+        if(!$setting->enabled||!$setting->secret||!($setting->options['usage_authorized']??false))return back()->withErrors(['discogs'=>'Configura y activa Discogs antes de iniciar el análisis.']);
+        try {$run=$service->start($data['mode']==='selection'?$data['ids']:null,(int)($data['duration_days']??30));return back()->with('status','Recorrido '.$run->id.' preparado: '.$run->total.' publicaciones. El proceso programado continuará automáticamente.');}
+        catch(\RuntimeException $e){return back()->withErrors(['discogs'=>$e->getMessage()]);}
+    }
+    public function control(Request $r,DiscogsRun $run,string $action) {
+        DB::transaction(function()use($run,$action){
+            $run=DiscogsRun::whereKey($run->id)->lockForUpdate()->firstOrFail();
+            if($action==='pause'&&$run->status==='running')$run->update(['status'=>'paused','paused_at'=>now(),'message'=>'Pausado por administración; la consulta en curso puede terminar.']);
+            if($action==='resume'&&$run->status==='paused')$run->update(['status'=>'running','paused_seconds'=>$run->paused_seconds+max(0,(int)$run->paused_at->diffInSeconds(now())),'paused_at'=>null,'message'=>'Recorrido reanudado.']);
+            if($action==='stop'&&in_array($run->status,['running','paused']))$run->update(['status'=>'cancelled','finished_at'=>now(),'message'=>'Recorrido finalizado por administración. Las identificaciones terminadas se conservan.']);
+        });
+        return back()->with('status','Estado del recorrido actualizado.');
+    }
+    public function status() {
+        $run=DiscogsRun::latest('id')->first();
+        return response()->json(['run'=>$run?->only(['id','status','total','processed','message','heartbeat_at']),'requests'=>ApiIntegration::discogs()->requests])->header('Cache-Control','no-store, private');
+    }
+    public function show(Offer $offer) {
+        $offer->load(['album','store']);$match=DB::table('discogs_identifications')->where('offer_id',$offer->id)->first();
+        $work=$match?->catalog_album_id?DB::table('catalog_albums')->find($match->catalog_album_id):null;
+        $edition=$match?->catalog_edition_id?DB::table('catalog_editions')->find($match->catalog_edition_id):null;
+        $candidates=$match?json_decode($match->candidates??'[]',true):[];
+        return view('integrations.show',compact('offer','match','work','edition','candidates'));
+    }
+    public function revert(Offer $offer) {
+        DB::transaction(function()use($offer){
+            $offer=Offer::whereKey($offer->id)->lockForUpdate()->firstOrFail();
+            $match=DB::table('discogs_identifications')->where('offer_id',$offer->id)->where('status','confirmed')->first();
+            if(!$match)return;
+            if(!$offer->reviewed && $offer->album_id===$match->resolved_album_id)$offer->update(['album_id'=>$match->original_album_id]);
+            DB::table('offers')->where('id',$offer->id)->update(['catalog_identity_id'=>null]);
+            DB::table('discogs_identifications')->where('id',$match->id)->update(['status'=>'reverted','reason'=>'Asociación revertida por administración. No se volverá a procesar automáticamente.','updated_at'=>now()]);
+            Cache::forget('seo:discovery:artists:v2');
+        });
+        return back()->with('status','Asociación revertida. Se conservan los datos de origen y el historial.');
+    }
+}

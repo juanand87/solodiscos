@@ -20,14 +20,14 @@ class MobileCatalogue {
     }
     private function card($row,int $store=0):array {
         $offers=$row->album->offers->where('format',$row->format);$own=$store?$offers->where('store_id',$store):$offers;$first=$own->sortBy('price')->first();
-        return ['id'=>$row->album_id,'key'=>$row->album_id.':'.$row->format,'artist'=>$row->album->artist,'title'=>$row->album->title,'format'=>$row->format,'price'=>(int)$first->price,'image'=>$first->image,'stores'=>$offers->unique('store_id')->count()];
+        return ['id'=>$row->album_id,'key'=>$row->album_id.':'.$row->format,'artist'=>$row->album->artist,'title'=>$row->album->title,'identity_source_url'=>$row->album->identity_source_url,'format'=>$row->format,'price'=>(int)$first->price,'image'=>$first->image,'stores'=>$offers->unique('store_id')->count()];
     }
     public function detail(Request $r,Album $album,string $format):array {
         $q=$this->filter($album->offers()->where('format',$format),$r,false)->with('store')->orderBy('price')->orderBy('store_id')->orderBy('id');$offers=$q->get()->unique('store_id')->values();
         abort_if($offers->isEmpty(),404);
         $album->setRelation('offers',$offers);$this->track($r,$album,$format);
         $best=(int)$offers->first()->price;$threshold=$offers->get(2)?->price??$offers->last()->price;
-        return ['id'=>$album->id,'key'=>$album->id.':'.$format,'artist'=>$album->artist,'title'=>$album->title,'format'=>$format,'price'=>$best,'image'=>$offers->firstWhere('image','!=',null)?->image,'stores'=>$offers->count(),'saving'=>(int)$offers->max('price')-$best,'url'=>AlbumUrl::route([$album,$format]),
+        return ['id'=>$album->id,'key'=>$album->id.':'.$format,'artist'=>$album->artist,'title'=>$album->title,'identity_source_url'=>$album->identity_source_url,'format'=>$format,'price'=>$best,'image'=>$offers->firstWhere('image','!=',null)?->image,'stores'=>$offers->count(),'saving'=>(int)$offers->max('price')-$best,'url'=>AlbumUrl::route([$album,$format]),
             'offers'=>$offers->map(fn($o)=>['id'=>$o->id,'store'=>$o->store->name,'logo'=>$o->store->logo_url,'price'=>(int)$o->price,'condition'=>$o->condition,'best'=>(int)$o->price===$best,'difference'=>(int)$o->price-$best,'recommended'=>$o->price<=$threshold,'url'=>route('offers.visit',[$o->id,'utm_source'=>'solodiscos_app']),'history_url'=>route('discounts.history',$o->id)])->all()];
     }
     private function track(Request $r,Album $album,string $format):void {
