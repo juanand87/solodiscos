@@ -176,7 +176,7 @@ class DiscogsEnrichment {
             $values['original_album_id']=$previous->original_album_id;$values['original_identity']=$previous->original_identity;$values['created_at']=$previous->created_at;
             DB::table('discogs_identifications')->where('id',$previous->id)->update($values);
         }else DB::table('discogs_identifications')->insertOrIgnore($values);
-        DB::table('discogs_run_items')->where('id',$item->id)->update(['result'=>json_encode(['status'=>$decision['status'],'reason'=>$decision['reason'],'release_id'=>$decision['release']['id']??null,'similarity'=>$decision['evidence']['cover_similarity']??null,'edition_confirmed'=>$decision['edition_confirmed']??false,'manual_review_required'=>$decision['evidence']['manual_review_required']??false]),'finished_at'=>now()]);
+        DB::table('discogs_run_items')->where('id',$item->id)->update(['result'=>json_encode(['status'=>$decision['status'],'reason'=>$decision['reason'],'release_id'=>$decision['release']['id']??null,'visual_level'=>$decision['evidence']['cover_match']??null,'edition_confirmed'=>$decision['edition_confirmed']??false,'manual_review_required'=>$decision['evidence']['manual_review_required']??false]),'finished_at'=>now()]);
         if($decision['status']==='confirmed')DB::table('offers')->where('id',$offer->id)->update(['catalog_identity_id'=>DB::table('discogs_identifications')->where('offer_id',$offer->id)->value('id')]);
         $this->completeItem($item);
     }

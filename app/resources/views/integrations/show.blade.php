@@ -1,8 +1,8 @@
 @extends('layout')
 @section('title','Identificación de publicación · SoloDiscos')
 @section('content')
-<link rel="stylesheet" href="{{ asset('integrations.css') }}?v=6">
-<script src="{{ asset('discogs-review.js') }}?v=4" defer></script>
+<link rel="stylesheet" href="{{ asset('integrations.css') }}?v=8">
+<script src="{{ asset('discogs-review.js') }}?v=5" defer></script>
 @if(request()->routeIs('admin.discogs.*'))@include('discogs.tabs')@endif
 <a class="back" href="{{ request()->routeIs('admin.discogs.*')?route('admin.discogs.index'):route('admin.integrations') }}">← Volver a {{ request()->routeIs('admin.discogs.*')?'revisión Discogs':'integraciones' }}</a>
 @if(!empty($nextOfferId))<a class="button secondary" href="{{ route('admin.discogs.offer',['offer'=>$nextOfferId,'queue'=>request()->input('queue')==='manual'?'manual':'pending']) }}">Siguiente pendiente →</a>@endif<h1>Identificación de publicación</h1>
@@ -15,7 +15,7 @@
 @if($match)<h3>Identidad anterior a la asociación</h3><pre class="description">{{ json_encode(json_decode($match->original_identity??'{}'),JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE) }}</pre>@endif</section>
 <section class="panel" id="discogs-result" data-discogs-review data-confirm-url="{{ route('admin.integrations.review.confirm',$offer) }}" data-compare-url="{{ route('admin.integrations.review.compare',$offer) }}"><h2>Resultado automático</h2>
 <form method="post" action="{{ route('admin.integrations.review.search',$offer) }}" data-discogs-search-form>@csrf<button class="button" @disabled(!$integration->enabled)>Analizar este disco ahora</button></form>
-<fieldset class="discogs-cover-filter"><legend>Coincidencia de portada · prueba</legend><label><input type="checkbox" data-discogs-cover-enabled checked> Comparar y filtrar portadas</label><label for="discogs-cover-min">Coincidencia mínima: <output data-discogs-cover-value>85%</output></label><input id="discogs-cover-min" type="range" min="0" max="100" step="1" value="85" data-discogs-cover-min><label>Porcentaje <input type="number" min="0" max="100" step="1" value="85" data-discogs-cover-number></label><label><input type="checkbox" data-discogs-cover-discarded> Mostrar también los descartados</label><p class="muted">Cambia el porcentaje para filtrar los candidatos encontrados sin repetir la búsqueda. Es un puntaje visual, no certeza de identificación. Las imágenes que no se puedan comparar se indican aparte.</p></fieldset>
+<fieldset class="discogs-cover-filter"><legend>Comparación de portadas</legend><label><input type="checkbox" data-discogs-cover-enabled checked> Comparar y filtrar portadas</label><label for="discogs-cover-level">Mostrar<select id="discogs-cover-level" data-discogs-cover-level><option value="high">Solo parecido alto</option><option value="low">Parecido alto y bajo</option></select></label><label><input type="checkbox" data-discogs-cover-discarded> Mostrar también los descartados</label><p class="muted">Se comparan estructura y colores. El parecido bajo necesita revisión manual. Una portada parecida no confirma el disco ni su edición. Cambiar el filtro no repite la búsqueda; las imágenes no disponibles se indican aparte.</p></fieldset>
 <p class="muted">Busca hasta cinco candidatos en el formato de la tienda. Revisa la portada y selecciona el disco que corresponde. Buscar no modifica la publicación.</p>
 @if(!$integration->enabled)<p class="muted">Primero configura y activa Discogs en Integraciones.</p>@endif
 <p role="status" aria-live="polite" data-discogs-review-message></p><div data-discogs-review-results></div>

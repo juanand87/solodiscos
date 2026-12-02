@@ -4,10 +4,9 @@
     const results=panel.querySelector('[data-discogs-review-results]'),saved=panel.querySelector('[data-discogs-saved-result]');
     const dialog=document.querySelector('[data-discogs-cover-dialog]'),largeImage=dialog.querySelector('[data-discogs-cover-image]');
     const csrf=form.querySelector('[name="_token"]').value;
-    const enabled=panel.querySelector('[data-discogs-cover-enabled]'),minimum=panel.querySelector('[data-discogs-cover-min]'),number=panel.querySelector('[data-discogs-cover-number]'),output=panel.querySelector('[data-discogs-cover-value]'),discarded=panel.querySelector('[data-discogs-cover-discarded]');
+    const enabled=panel.querySelector('[data-discogs-cover-enabled]'),minimum=panel.querySelector('[data-discogs-cover-level]'),discarded=panel.querySelector('[data-discogs-cover-discarded]');
     let busy=false,currentData=null,comparing=false,comparison={complete:false,results:[]};
-    try{const value=localStorage.getItem('solodiscos:discogs-cover-min');if(value!==null&&Number.isFinite(Number(value)))minimum.value=number.value=String(Math.min(100,Math.max(0,Number(value))));}catch{}
-    output.textContent=`${minimum.value}%`;
+    try{const value=localStorage.getItem('solodiscos:discogs-cover-level:v2');if(['high','low'].includes(value))minimum.value=value;}catch{}
     const node=(tag,text,className)=>{const element=document.createElement(tag);if(text)element.textContent=text;if(className)element.className=className;return element;};
     const setBusy=value=>{busy=value;panel.querySelectorAll('button').forEach(button=>button.disabled=value);};
     const imageUrl=value=>{try{const url=new URL(value);return url.protocol==='https:'&&url.hostname==='i.discogs.com'&&!url.username&&!url.password&&!url.port?url.href:null;}catch{return null;}};
@@ -31,13 +30,14 @@
         const scores=new Map((comparison.results||[]).map(result=>[String(result.release_id),result]));
         for(const card of results.querySelectorAll('[data-discogs-candidate]')){
             const score=scores.get(card.dataset.discogsCandidate),badge=card.querySelector('[data-discogs-score]');
-            const ready=score?.status==='ready'&&Number.isFinite(score.similarity);
-            const rejected=enabled.checked&&ready&&score.similarity<Number(minimum.value);
+            const ready=score?.status==='ready'&&['high','low','none'].includes(score.level);
+            const rejected=enabled.checked&&ready&&(score.level==='none'||(minimum.value==='high'&&score.level==='low'));
             card.hidden=rejected&&!discarded.checked;card.classList.toggle('discogs-cover-rejected',rejected);
             if(rejected)below++;if(!card.hidden)visible++;if(!ready)unknown++;
-            badge.textContent=ready?`Coincidencia visual: ${Number(score.similarity).toLocaleString('es-CL',{maximumFractionDigits:1})}%${rejected?' · Bajo el mínimo':''}`:!enabled.checked?'Comparación desactivada':comparison.complete?'Sin comparación disponible':'Comparando portada…';
+            badge.className=`tag discogs-visual-${ready?score.level:'unknown'}`;
+            badge.textContent=ready?`${({high:'Parecido alto',low:'Parecido bajo · revisar',none:'Sin coincidencia visual'})[score.level]}${rejected?' · Descartado por el filtro':''}`:!enabled.checked?'Comparación desactivada':comparison.complete?'Sin comparación disponible':'Comparando portada…';
         }
-        message.textContent=`${currentData.total} resultados en ${currentData.format==='Vinyl'?'vinilo':'CD'}. ${currentData.candidates.length} candidatos recibidos · ${visible} visibles${enabled.checked?` · ${below} bajo el mínimo de ${minimum.value}%`:''}.`;
+        message.textContent=`${currentData.total} resultados en ${currentData.format==='Vinyl'?'vinilo':'CD'}. ${currentData.candidates.length} candidatos recibidos · ${visible} visibles${enabled.checked?` · ${below} descartados por el filtro`:''}.`;
         if(enabled.checked&&!comparison.complete)message.textContent+=' Comparando portadas por etapas…';
         else if(enabled.checked&&unknown)message.textContent+=` ${unknown} sin comparación: se mantienen visibles para revisión manual.`;
         if(!currentData.candidates.length)message.textContent='No encontramos candidatos en el formato de la tienda. Revisa el artista, el título y el código de barras.';
@@ -49,8 +49,7 @@
         catch(error){comparison.complete=true;filter();message.textContent+=` ${error.message}`;}
         finally{comparing=false;setBusy(false);}
     }
-    function changeMinimum(value){const parsed=Number(value);if(!Number.isFinite(parsed))return;minimum.value=number.value=String(Math.min(100,Math.max(0,Math.round(parsed))));output.textContent=`${minimum.value}%`;try{localStorage.setItem('solodiscos:discogs-cover-min',minimum.value);}catch{}filter();}
-    minimum.addEventListener('input',()=>changeMinimum(minimum.value));number.addEventListener('input',()=>changeMinimum(number.value));
+    minimum.addEventListener('change',()=>{try{localStorage.setItem('solodiscos:discogs-cover-level:v2',minimum.value);}catch{}filter();});
     discarded.addEventListener('change',filter);enabled.addEventListener('change',()=>{filter();if(enabled.checked)compare();});
     function render(data){
         currentData=data;comparison={complete:false,results:[]};

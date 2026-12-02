@@ -1,2 +1,2 @@
-<link rel="stylesheet" href="{{ asset('integrations.css') }}?v=7">
+<link rel="stylesheet" href="{{ asset('integrations.css') }}?v=8">
 <nav class="discogs-tabs" aria-label="Revisión Discogs"><a href="{{ route('admin.discogs.index') }}">Uno por uno</a><a href="{{ route('admin.discogs.artist') }}">Analizar por artista</a><a href="{{ route('admin.discogs.index',['status'=>'manual']) }}">Pendientes manuales</a><a href="{{ route('admin.discogs.logs') }}">Registro de ejecuciones</a></nav>

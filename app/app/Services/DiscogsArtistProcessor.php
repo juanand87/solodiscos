@@ -37,23 +37,23 @@ class DiscogsArtistProcessor {
             unset($state['token'],$state['candidates'],$state['comparison']);$state['details']=[];
             return $this->save($item,$state);
         }
-        if(empty($state['comparison']['complete'])){
+        if(empty($state['comparison']['complete'])||($state['comparison']['algorithm']??null)!==DiscogsVisualMatch::VERSION){
             $state['comparison']=app(DiscogsCoverComparison::class)->advance($offer,$state['token']);return $this->save($item,$state);
         }
-        $scores=collect($state['comparison']['results'])->keyBy('release_id');$minimum=(int)($options['cover_min']??85);
-        $candidates=array_values(array_filter($state['candidates'],fn($c)=>isset($scores[$c['id']])&&is_numeric($scores[$c['id']]['similarity']??null)&&$scores[$c['id']]['similarity']>=$minimum));
+        $scores=collect($state['comparison']['results'])->keyBy('release_id');$minimum=DiscogsVisualMatch::level($options);
+        $candidates=array_values(array_filter($state['candidates'],fn($c)=>isset($scores[$c['id']])&&in_array($scores[$c['id']]['level']??null,$minimum==='high'?['high']:['high','low'])));
         if(count($state['details'])<count($candidates)){
             $candidate=$candidates[count($state['details'])];$state['details'][]=app(DiscogsClient::class)->get('/releases/'.(int)$candidate['id']);return $this->save($item,$state);
         }
         $evaluated=[];$qualified=[];$hint=$options['artist']??null;
         foreach($state['details'] as $release){
             $evidence=app(DiscogsMatcher::class)->evaluate($offer,$release,'automatic',$hint);
-            $evidence+=['cover_similarity'=>$scores[$release['id']]['similarity']??null,'cover_min'=>$minimum,'artist_hint'=>$hint];
+            $evidence+=['cover_match'=>$scores[$release['id']]['level']??'unknown','cover_level'=>$minimum,'artist_hint'=>$hint,'comparison_algorithm'=>DiscogsVisualMatch::VERSION];
             $row=['release'=>$release,'evidence'=>$evidence];$evaluated[]=$row;
-            if($evidence['accepted']&&!$evidence['format_mismatch']&&!$evidence['edition_conflicts'])$qualified[]=$row;
+            if($evidence['cover_match']==='high'&&$evidence['accepted']&&!$evidence['format_mismatch']&&!$evidence['edition_conflicts'])$qualified[]=$row;
         }
         $summaries=array_map(fn($c)=>array_diff_key($c,array_flip(['image','thumbnail'])),$state['candidates']);
-        if(count($qualified)!==1)return $this->finish($item,$offer,['status'=>'ambiguous','reason'=>count($qualified)>1?'Varias versiones superan el mínimo visual y coinciden en identidad; requiere selección manual.':'No hay una coincidencia única con identidad, formato y portada suficientes; requiere revisión manual.','search_candidates'=>$summaries,'evidence'=>['cover_min'=>$minimum,'comparisons'=>$state['comparison']['results']]]);
+        if(count($qualified)!==1)return $this->finish($item,$offer,['status'=>'ambiguous','reason'=>count($qualified)>1?'Varias versiones tienen parecido alto y coinciden en identidad; requiere selección manual.':'No hay una coincidencia única con identidad, formato y parecido alto de portada; requiere revisión manual.','search_candidates'=>$summaries,'evidence'=>['cover_level'=>$minimum,'comparisons'=>$state['comparison']['results']]]);
         $winner=$qualified[0];$edition=$state['total']===1&&($winner['evidence']['barcode']||$winner['evidence']['catalog_number']);
         return $this->finish($item,$offer,['status'=>'confirmed','release'=>$winner['release'],'edition_confirmed'=>$edition,'evidence'=>$winner['evidence']+['release_id'=>$winner['release']['id'],'edition_confirmed'=>$edition,'automatic_selection'=>true,'manual_review_required'=>!$edition],
             'reason'=>$offer->reviewed?'Datos Discogs identificados; se conserva la clasificación manual existente.':($edition?'Artista, álbum y edición identificados automáticamente.':'Artista y álbum identificados automáticamente; referencia seleccionada, edición exacta sin confirmar.'),'candidates'=>$evaluated]);
