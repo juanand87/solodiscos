@@ -24,7 +24,11 @@ class DiscogsEnrichment {
         $deadline=microtime(true)+$seconds;$processed=0;
         while(microtime(true)<$deadline) {
             $setting=ApiIntegration::discogs();if(!$setting->enabled)break;
-            $run=DiscogsRun::whereNotIn('mode',['manual','artist'])->where('status','running')->orderByRaw("CASE WHEN mode = 'incoming' THEN 0 ELSE 1 END")->orderBy('id')->first();if(!$run)break;
+            $run=DiscogsRun::whereIn('mode',['artist','incoming','selection','catalogue'])
+                ->where('status','running')
+                ->orderByRaw("CASE mode WHEN 'artist' THEN 0 WHEN 'incoming' THEN 1 ELSE 2 END")
+                ->orderBy('id')->first();
+            if(!$run)break;
             if($run->mode==='catalogue') {
                 $elapsed=max(0,now()->timestamp-$run->started_at->timestamp-$run->paused_seconds);
                 $due=min($run->total,1+(int)floor($run->total*$elapsed/max(1,$run->duration_days*86400)));

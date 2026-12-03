@@ -556,6 +556,24 @@ class DiscogsIntegrationTest extends TestCase {
         $this->getJson('/admin/integraciones/discogs/directo/'.$run->id)->assertOk()->assertDontSee($this->token);
         Http::assertNothingSent();
     }
+    public function test_cron_continues_a_partially_processed_artist_run_after_resume():void {
+        $this->settings();
+        $first=$this->offer();
+        $second=$this->offer();
+        $this->fakeArtistReferences();
+        $run=app(\App\Services\DiscogsArtistRuns::class)->start('Pink Floyd');
+        $this->advance($run,3);
+        $this->assertSame(1,$run->fresh()->processed);
+        $run->update(['status'=>'paused']);
+        $service=app(DiscogsEnrichment::class);
+        $this->assertSame(0,$service->tick(1));
+        $run->update(['status'=>'running']);
+        $this->travel(1)->minutes();
+        $this->assertSame(1,$service->tick(2));
+        $this->assertSame('completed',$run->fresh()->status);
+        $this->assertSame(['Rock'],$first->fresh()->discogs_genres);
+        $this->assertSame(['Rock'],$second->fresh()->discogs_genres);
+    }
     public function test_the_scheduled_worker_never_processes_a_browser_only_selection():void {
         $this->settings();$offer=$this->offer();$run=app(DiscogsEnrichment::class)->startDirect([$offer->id]);
         $this->assertSame(0,app(DiscogsEnrichment::class)->tick(1));
