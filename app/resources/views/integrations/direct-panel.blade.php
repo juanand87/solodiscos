@@ -1,4 +1,5 @@
 <section class="panel" id="discogs-direct" hidden data-discogs-direct-panel
+ @isset($artistRunId) data-artist-run="{{ $artistRunId }}" @endisset
  data-storage-key="{{ $directStorageKey??'solodiscos:discogs-direct-run' }}"
  data-status-template="{{ route('admin.integrations.direct.status',['run'=>'__RUN__']) }}"
  data-step-template="{{ route('admin.integrations.direct.step',['run'=>'__RUN__']) }}"

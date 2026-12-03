@@ -55,6 +55,7 @@
             active=false;forget();message.textContent=data.status==='completed'?'Selección terminada. Puedes revisar cada resultado o actualizar la página.':'Recorrido finalizado. Los resultados terminados se conservan.';
             pause.hidden=true;resume.hidden=true;refresh.hidden=false;
         }else{
+            if(data.status==='paused')active=false;
             pause.hidden=!active;resume.hidden=active;refresh.hidden=false;
             if(!data.enabled){active=false;pause.hidden=true;resume.hidden=false;message.textContent='Discogs está desactivado. Actívalo en Integraciones; el avance se conserva.';}
             else if(active&&!data.busy&&Number(data.retry_after)>1)message.textContent+=` Próxima consulta en aproximadamente ${Math.ceil(data.retry_after)} segundos.`;
@@ -95,9 +96,15 @@
             const data=await request(url(panel.dataset.statusTemplate,run.id));active=data.status==='running';paint(data);schedule(data.retry_after||1);
         }catch(error){message.textContent=error.message;}finally{resume.disabled=false;}
     });
-    const saved=location.hash.match(/^#discogs-direct-([1-9][0-9]*)$/)?.[1]||stored();
+    const saved=panel.dataset.artistRun||location.hash.match(/^#discogs-direct-([1-9][0-9]*)$/)?.[1]||stored();
     if(saved&&/^[1-9][0-9]*$/.test(saved))request(url(panel.dataset.statusTemplate,saved)).then(data=>{
-        if(run||busy)return;paint(data);
-        if(!['completed','cancelled'].includes(data.status))message.textContent='Hay una selección guardada. Pulsa «Continuar esta selección» para procesarla desde aquí, sin cron.';
+        if(run||busy)return;
+        active=String(data.id)===panel.dataset.artistRun&&data.status==='running'&&data.enabled;
+        paint(data);
+        if(active){
+            schedule(data.retry_after||1);
+        }else if(data.enabled&&!['completed','cancelled'].includes(data.status)){
+            message.textContent='Pulsa «Continuar esta selección» para retomar el análisis desde el avance guardado.';
+        }
     }).catch(()=>forget());
 })();
