@@ -22,7 +22,11 @@ class DiscogsTaxonomy {
         foreach($releases as $release){
             if(!collect($release['artists']??[])->contains(fn($a)=>(int)($a['id']??0)===$artistId))continue;
             if(!collect($release['formats']??[])->contains(fn($f)=>($f['name']??'')===$matcher->searchFormat($offer)))continue;
-            if(!in_array($this->titleKey($release['title']??'',$artistName),$keys,true))continue;
+            $releaseTitle=$this->titleKey($release['title']??'',$artistName);
+            if(!in_array($releaseTitle,$keys,true)){
+                $nearTitle=collect($keys)->contains(fn($key)=>$matcher->albumTitleRank($key,$releaseTitle)>0);
+                if(!$nearTitle||!$matcher->evaluate($offer,$release,'barcode')['barcode'])continue;
+            }
             if(!empty($release['master_id']))$masters[(int)$release['master_id']]=true;
             $matched[(int)$release['id']]=$release;
         }

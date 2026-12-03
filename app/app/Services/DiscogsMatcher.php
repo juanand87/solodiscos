@@ -80,6 +80,9 @@ class DiscogsMatcher {
     public function expected(Offer $offer):array {
         $source=$offer->source_metadata??[];
         $parsed=app(ProductNormalizer::class)->parse($offer->title,'','unknown',$source,$offer->description??'');
+        if(!$offer->album && preg_match('/^\s*(?:vinilo|vinyl|cd|lp)\s+([^:]+?)\s+:\s+(.+)$/iu',$offer->title,$parts)){
+            return ['artist'=>$this->artistName($parts[1]),'title'=>$this->title($parts[2])];
+        }
         return ['artist'=>$this->artistName((string)($parsed['artist']?:$offer->album?->artist??'')),'title'=>$this->title((string)($parsed['album']?:$offer->album?->title??$offer->title))];
     }
     public function evaluate(Offer $offer,array $release,string $method,?string $artistHint=null):array {

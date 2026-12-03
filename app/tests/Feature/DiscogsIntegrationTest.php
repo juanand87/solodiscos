@@ -366,6 +366,20 @@ class DiscogsIntegrationTest extends TestCase {
         }while($step!==null);
         $response->assertJsonCount(1,'candidates')->assertJsonPath('candidates.0.title','Pink Floyd - A Saucerful of Secrets');
     }
+    public function test_manual_barcode_lookup_of_unclassified_misspelled_store_title():void {
+        $this->settings();
+        $offer=$this->offer(['album_id'=>null,'title'=>'VINILO PINK FLOYD : OBSURED BY CLOUDS','source_metadata'=>['barcode'=>'888751842410']]);
+        Http::fake(['api.discogs.com/database/search*'=>Http::response(['results'=>[
+            ['id'=>101,'title'=>'Pink Floyd - Obscured By Clouds','format'=>['Vinyl'],'barcode'=>['8 88751 84241 0']],
+            ['id'=>102,'title'=>'Pink Floyd - Obscured By Clouds','format'=>['Vinyl'],'barcode'=>['0888751842410']],
+            ['id'=>103,'title'=>'Pink Floyd - Obscured By Clouds','format'=>['CD'],'barcode'=>['888751842410']],
+        ]])]);
+        $expected=app(DiscogsMatcher::class)->expected($offer);
+        $this->assertSame('PINK FLOYD',$expected['artist']);
+        $this->actingAs(User::factory()->create())->postJson('/admin/integraciones/discogs/publicaciones/'.$offer->id.'/buscar')
+            ->assertOk()->assertJsonCount(2,'candidates')->assertJsonPath('candidates.0.id',101);
+        Http::assertSent(fn($request)=>$request['barcode']==='888751842410'&&$request['format']==='Vinyl');
+    }
     private function offer(array $extra=[],?Store $store=null):Offer {
         $store??=Store::create(['name'=>'Shop '.Store::count(),'url'=>'https://shop'.Store::count().'.example','platform'=>'woocommerce','active'=>true]);
         $album=Album::firstOrCreate(['match_key'=>'dirty-pink'],['artist'=>'Vinilo Pink Floyd','title'=>'The Wall']);

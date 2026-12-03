@@ -42,6 +42,11 @@ class DiscogsReview {
                 $album=explode(' = ',end($name),2)[0];
                 $rank=0;
                 foreach($titles as $title)$rank=max($rank,$matcher->albumTitleRank($title,$album));
+                if(isset($query['barcode'])){
+                    $ids=app(ProductIdentifiers::class);
+                    $codes=array_map(fn($code)=>$ids->gtin($code),$summary['barcodes']);
+                    if(in_array($ids->gtin($query['barcode']),$codes,true))$rank+=3;
+                }
                 if(!$rank)continue;
                 $summary['title_rank']=$rank;
             }
