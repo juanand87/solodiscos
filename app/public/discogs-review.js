@@ -24,7 +24,7 @@
     function openCover(url,title){largeImage.src=url;largeImage.alt=title;largeImage.referrerPolicy='no-referrer';dialog.showModal();}
     function render(data){
         results.replaceChildren();saved.hidden=true;document.querySelector('[data-discogs-previous-candidates]')?.setAttribute('hidden','');
-        message.textContent=data.candidates.length?`${data.total} resultados en ${data.format==='Vinyl'?'vinilo':'CD'}. Mostrando ${data.candidates.length} referencias para identificar al artista, sin comparar portadas ni asignar una edición.`:'No encontramos candidatos en el formato de la tienda. Revisa el artista, el título y el código de barras.';
+        message.textContent=data.candidates.length?`${data.total} resultados en ${data.format==='Vinyl'?'vinilo':'CD'}. Mostrando ${data.candidates.length} referencias para identificar al artista, sin comparar portadas ni asignar una edición.`:'No encontramos candidatos en el formato de la tienda. Prueba otro título en «Buscar en Discogs».';
         const list=node('ul',null,'discogs-review-candidates');
         for(const candidate of data.candidates.slice(0,5)){
             const card=node('li'),image=imageUrl(candidate.image),thumbnail=imageUrl(candidate.thumbnail)||image;card.dataset.discogsCandidate=String(candidate.id);
@@ -49,10 +49,10 @@
         }
         results.append(list);if(data.candidates.length)results.append(node('small','Data provided by Discogs. Las portadas se muestran solo como referencia visual y no intervienen en la clasificación.'));
     }
-    form.addEventListener('submit',async event=>{
-        event.preventDefault();if(busy)return;setBusy(true);message.textContent='Buscando referencias del artista en Discogs…';results.replaceChildren();saved.hidden=true;
+    async function search(searchForm,values){
+        if(busy)return;setBusy(true);message.textContent='Buscando referencias en Discogs…';results.replaceChildren();saved.hidden=true;
         try{
-            let data=await post(form.action,{search_step:'0'});
+            let data=await post(searchForm.action,values);
             for(let attempt=0;data.fallback&&attempt<4;attempt++){message.textContent='No hubo coincidencias. Probando otra variante con el mismo formato…';data=await post(form.action,{search_step:String(data.next_step)});}
             if(data.classified){location.reload();return;}
             if(data.automatic_id){
@@ -62,6 +62,15 @@
             }
             render(data);
         }catch(error){message.textContent=error.message;saved.hidden=false;}finally{setBusy(false);}
+    }
+    form.addEventListener('submit',event=>{
+        event.preventDefault();
+        return search(form,{search_step:'0'});
+    });
+    panel.querySelector('[data-discogs-manual-search]')?.addEventListener('submit',event=>{
+        event.preventDefault();
+        const manualForm=event.currentTarget;
+        return search(manualForm,{query:new FormData(manualForm).get('query').trim()});
     });
     dialog.querySelector('[data-discogs-cover-close]').addEventListener('click',()=>dialog.close());
     document.querySelector('[data-discogs-store-cover]')?.addEventListener('click',event=>openCover(event.currentTarget.dataset.coverUrl,event.currentTarget.dataset.coverTitle));

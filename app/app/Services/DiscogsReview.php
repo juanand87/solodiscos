@@ -12,10 +12,12 @@ class DiscogsReview {
         $parts=parse_url($url);
         return ($parts['scheme']??'')==='https'&&($parts['host']??'')==='i.discogs.com'&&!isset($parts['user'])&&!isset($parts['pass'])&&!isset($parts['port'])?$url:null;
     }
-    public function search(Offer $offer,bool $fallback=false,int $step=0,?string $artistHint=null,bool $artistOnly=false,int $candidateLimit=5,bool $albumReview=false):array {
+    public function search(Offer $offer,bool $fallback=false,int $step=0,?string $artistHint=null,bool $artistOnly=false,int $candidateLimit=5,bool $albumReview=false,?string $manualQuery=null):array {
         $offer->load('album');$matcher=app(DiscogsMatcher::class);
         if(!$matcher->searchFormat($offer))throw ValidationException::withMessages(['format'=>'Primero indica CD o vinilo en la publicación de la tienda.']);
-        $queries=$matcher->searchQueries($offer,$artistHint);
+        $queries=$manualQuery!==null
+            ? [['type'=>'release','q'=>trim($manualQuery),'format'=>$matcher->searchFormat($offer)]]
+            : $matcher->searchQueries($offer,$artistHint);
         if($albumReview){
             $expected=$matcher->expected($offer);
             $titles=array_filter([$expected['title'],$offer->album?->title,$offer->title]);

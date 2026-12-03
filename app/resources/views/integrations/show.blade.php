@@ -2,7 +2,7 @@
 @section('title','Identificación de publicación · SoloDiscos')
 @section('content')
 <link rel="stylesheet" href="{{ asset('integrations.css') }}?v=8">
-<script src="{{ asset('discogs-review.js') }}?v=8" defer></script>
+<script src="{{ asset('discogs-review.js') }}?v=9" defer></script>
 @if(request()->routeIs('admin.discogs.*'))@include('discogs.tabs')@endif
 <a class="back" href="{{ request()->routeIs('admin.discogs.*')?route('admin.discogs.index'):route('admin.integrations') }}">← Volver a {{ request()->routeIs('admin.discogs.*')?'revisión Discogs':'integraciones' }}</a>
 @if(!empty($nextOfferId))<a class="button secondary" href="{{ route('admin.discogs.offer',['offer'=>$nextOfferId,'queue'=>request()->input('queue')==='manual'?'manual':'pending']) }}">Siguiente pendiente →</a>@endif<h1>Identificación de publicación</h1>
@@ -15,6 +15,14 @@
 @if($match)<h3>Identidad anterior a la asociación</h3><pre class="description">{{ json_encode(json_decode($match->original_identity??'{}'),JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE) }}</pre>@endif</section>
 <section class="panel" id="discogs-result" data-discogs-review data-confirm-url="{{ route('admin.integrations.review.confirm',$offer) }}"><h2>Resultado automático</h2>
 <form method="post" action="{{ route('admin.integrations.review.search',$offer) }}" data-discogs-search-form>@csrf<button class="button" @disabled(!$integration->enabled)>Analizar este disco ahora</button></form>
+<form method="post" action="{{ route('admin.integrations.review.search',$offer) }}" data-discogs-manual-search class="integration-test">
+    @csrf
+    <label for="discogs-manual-query">Buscar en Discogs</label>
+    <div class="integration-controls">
+        <input id="discogs-manual-query" type="search" name="query" required minlength="2" maxlength="200" placeholder="Artista y título del disco">
+        <button type="submit" class="button secondary" @disabled(!$integration->enabled)>Buscar</button>
+    </div>
+</form>
 <p class="muted">Busca referencias en el formato de la tienda para identificar al artista y obtener género y estilo del mismo álbum. No se comparan portadas ni se asigna una edición; el título actual del álbum se conserva.</p>
 @if(!$integration->enabled)<p class="muted">Primero configura y activa Discogs en Integraciones.</p>@endif
 <p role="status" aria-live="polite" data-discogs-review-message></p><div data-discogs-review-results></div>

@@ -486,6 +486,21 @@ class DiscogsIntegrationTest extends TestCase {
         $this->assertSame('Pink Floyd',$offer->fresh()->album->artist);
         $this->assertSame(['Rock'],$offer->fresh()->discogs_genres);
     }
+    public function test_manual_search_uses_entered_album_text_and_keeps_store_format():void {
+        $this->settings();
+        $offer=$this->offer(['title'=>'Vinilo – Pink Floyd – Wish You Were Here – 50 – (3LP BOX SET 50th Anniversary) | Envío Gratis']);
+        $query='Pink Floyd – Wish You Were Here BOX SET 50th Anniversary';
+        Http::fake(['api.discogs.com/database/search*'=>Http::response(['results'=>[
+            ['id'=>101,'title'=>'Pink Floyd - Wish You Were Here','format'=>['Vinyl'],'barcode'=>['0696998021211']],
+            ['id'=>102,'title'=>'Pink Floyd - Wish You Were Here','format'=>['CD']],
+        ]])]);
+        $path='/admin/integraciones/discogs/publicaciones/'.$offer->id;
+        $this->actingAs(User::factory()->create())->get($path)->assertOk()->assertSee('Buscar en Discogs');
+        $this->postJson($path.'/buscar',['query'=>$query])->assertOk()->assertJsonCount(1,'candidates')
+            ->assertJsonPath('candidates.0.id',101)->assertJsonPath('automatic_id',null)->assertJsonPath('fallback',false);
+        Http::assertSent(fn($request)=>$request['q']===$query&&$request['format']==='Vinyl'&&!isset($request['barcode']));
+        $this->assertDatabaseCount('discogs_identifications',0);
+    }
     private function offer(array $extra=[],?Store $store=null):Offer {
         $store??=Store::create(['name'=>'Shop '.Store::count(),'url'=>'https://shop'.Store::count().'.example','platform'=>'woocommerce','active'=>true]);
         $album=Album::firstOrCreate(['match_key'=>'dirty-pink'],['artist'=>'Vinilo Pink Floyd','title'=>'The Wall']);
