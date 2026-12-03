@@ -496,9 +496,11 @@ class DiscogsIntegrationTest extends TestCase {
         ]])]);
         $path='/admin/integraciones/discogs/publicaciones/'.$offer->id;
         $this->actingAs(User::factory()->create())->get($path)->assertOk()->assertSee('Buscar en Discogs');
-        $this->postJson($path.'/buscar',['query'=>$query])->assertOk()->assertJsonCount(1,'candidates')
+        $this->postJson($path.'/buscar',['query'=>'Vinilo – '.$query.' [Vinyl]'])->assertOk()->assertJsonCount(1,'candidates')
             ->assertJsonPath('candidates.0.id',101)->assertJsonPath('automatic_id',null)->assertJsonPath('fallback',false);
         Http::assertSent(fn($request)=>$request['q']===$query&&$request['format']==='Vinyl'&&!isset($request['barcode']));
+        $cd=$this->offer(['title'=>'CD – Pink Floyd – The Wall Discovery Edition','format'=>'cd','source_metadata'=>[]]);
+        $this->assertSame(['type'=>'release','artist'=>'Pink Floyd','release_title'=>'The Wall Discovery Edition','format'=>'CD','per_page'=>5],app(DiscogsMatcher::class)->textQuery($cd));
         $this->assertDatabaseCount('discogs_identifications',0);
     }
     private function offer(array $extra=[],?Store $store=null):Offer {

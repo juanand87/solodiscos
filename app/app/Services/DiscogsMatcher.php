@@ -9,15 +9,20 @@ class DiscogsMatcher {
         return trim(preg_replace('/[^a-z0-9]+/',' ',strtolower(Str::ascii($value))));
     }
     public function artistName(string $value):string {
-        $value=$this->cleanArtistMarkers($value);
-        $value=preg_replace('~^\s*(?:\[?'.self::FORMAT_PREFIX.'\]?(?:\s*[:|–—-]\s*|\s+))+~iu','',$value);
+        $value=$this->withoutFormatLabels($this->cleanArtistMarkers($value));
         return trim(preg_replace('/\s+\(\d+\)$/','',$value));
+    }
+    public function withoutFormatLabels(string $value): string {
+        $format=self::FORMAT_PREFIX;
+        $value=preg_replace('~^\s*(?:\[?'.$format.'\]?(?:\s*[:|–—-]\s*|\s+))+~iu','',$value);
+        $value=preg_replace('~(?:\s*(?:[:|–—]|\s-)\s*'.$format.'\s*|\s*[\[(]'.$format.'[\])]\s*)$~iu','',$value);
+        return trim($value);
     }
     public function cleanArtistMarkers(string $value):string {
         return trim(preg_replace('/\s+/u',' ',str_replace('*','',html_entity_decode($value,ENT_QUOTES|ENT_HTML5,'UTF-8'))));
     }
     public function title(string $value):string {
-        $value=app(ProductNormalizer::class)->albumTitle($value);
+        $value=$this->withoutFormatLabels(app(ProductNormalizer::class)->albumTitle($value));
         $value=preg_replace('/\s*(?:[;|,]|\s+[-–—])\s*(?:single\s*)?(?:7|10|12)\s*(?:["″“”]|in(?:ch(?:es)?)?|pulgadas?)\s*(?:single)?\s*$/iu','',$value);
         $value=preg_replace('/\s*[\[(]\s*(?:\d+(?:st|nd|rd|th|[º°o])?\s*(?:anniversary|aniversario)(?:\s+(?:edition|edici[oó]n))?|(?:edici[oó]n\s+)?\d+\s+aniversario|(?:(?:19|20)\d{2}\s+)?(?:remaster(?:ed|izado)?|reedici[oó]n|reissue)(?:\s+(?:19|20)\d{2})?)\s*[\])]\s*$/iu','',$value);
         $value=preg_replace('/\s*\[(?:19|20)\d{2}\](?:\s*Ed\.?\s*[A-Z. ]+)?\s*$/iu','',$value);
