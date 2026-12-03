@@ -9,7 +9,7 @@ class DiscogsTaxonomy {
         $matcher=app(DiscogsMatcher::class);
         $key=$matcher->text($matcher->title($value));$prefix=$matcher->text($artist);
         if($prefix!==''&&str_starts_with($key,$prefix.' '))$key=trim(substr($key,strlen($prefix)));
-        return preg_replace('/^the\s+/','',$key);
+        return preg_replace('/^the\s+/','',$matcher->albumMatchText($key));
     }
     public function missing(string $status='unmatched_album'):array {
         return ['version'=>self::VERSION,'status'=>$status,'genres'=>[],'styles'=>[],'release_ids'=>[],

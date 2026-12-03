@@ -2,7 +2,7 @@
 @section('title','Identificación de publicación · SoloDiscos')
 @section('content')
 <link rel="stylesheet" href="{{ asset('integrations.css') }}?v=8">
-<script src="{{ asset('discogs-review.js') }}?v=9" defer></script>
+<script src="{{ asset('discogs-review.js') }}?v=10" defer></script>
 @if(request()->routeIs('admin.discogs.*'))@include('discogs.tabs')@endif
 <a class="back" href="{{ request()->routeIs('admin.discogs.*')?route('admin.discogs.index'):route('admin.integrations') }}">← Volver a {{ request()->routeIs('admin.discogs.*')?'revisión Discogs':'integraciones' }}</a>
 @if(!empty($nextOfferId))<a class="button secondary" href="{{ route('admin.discogs.offer',['offer'=>$nextOfferId,'queue'=>request()->input('queue')==='manual'?'manual':'pending']) }}">Siguiente pendiente →</a>@endif<h1>Identificación de publicación</h1>
@@ -19,7 +19,7 @@
     @csrf
     <label for="discogs-manual-query">Buscar en Discogs</label>
     <div class="integration-controls">
-        <input id="discogs-manual-query" type="search" name="query" required minlength="2" maxlength="200" placeholder="Artista y título del disco">
+        <input id="discogs-manual-query" type="search" name="query" required minlength="2" maxlength="200" placeholder="Artista, título o código de barras">
         <button type="submit" class="button secondary" @disabled(!$integration->enabled)>Buscar</button>
     </div>
 </form>

@@ -53,7 +53,7 @@
         if(busy)return;setBusy(true);message.textContent='Buscando referencias en Discogs…';results.replaceChildren();saved.hidden=true;
         try{
             let data=await post(searchForm.action,values);
-            for(let attempt=0;data.fallback&&attempt<4;attempt++){message.textContent='No hubo coincidencias. Probando otra variante con el mismo formato…';data=await post(form.action,{search_step:String(data.next_step)});}
+            for(let attempt=0;data.fallback&&attempt<5;attempt++){message.textContent='No hubo coincidencias. Probando otra variante con el mismo formato…';data=await post(searchForm.action,{...values,search_step:String(data.next_step)});}
             if(data.classified){location.reload();return;}
             if(data.automatic_id){
                 message.textContent='Confirmando el disco por código de barras…';

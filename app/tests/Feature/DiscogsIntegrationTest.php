@@ -503,6 +503,37 @@ class DiscogsIntegrationTest extends TestCase {
         $this->assertSame(['type'=>'release','artist'=>'Pink Floyd','release_title'=>'The Wall Discovery Edition','format'=>'CD','per_page'=>5],app(DiscogsMatcher::class)->textQuery($cd));
         $this->assertDatabaseCount('discogs_identifications',0);
     }
+    public function test_barcode_search_fallback_and_taxonomy_match_annotated_store_titles():void {
+        $this->settings();
+        $this->actingAs(User::factory()->create());
+        $searchResults=[];
+        Http::fake(['api.discogs.com/database/search*'=>function($request)use(&$searchResults){
+            return Http::response(['results'=>$searchResults[$request['q']??'']??[]]);
+        }]);
+        foreach([
+            ['194397403312','vinyl','Vinyl','vVINILO PINK FLOYD : LIVE IN KNEBWORTH 1990 (2LP)','Live At Knebworth 1990'],
+            ['0198029936520','cd','CD','PINK FLOYD : LIVE FROM THE LOS ANGELES SPORTS ARENA, APRIL 26TH, 1975 (2CD) (RSD 2026)','Live From The Los Angeles Sports Arena, April 26th , 1975'],
+        ] as $index=>[$code,$format,$discogsFormat,$title,$reference]){
+            $offer=$this->offer(['album_id'=>null,'title'=>$title,'format'=>$format,'source_metadata'=>['barcode'=>$code]]);
+            $id=201+$index;
+            $searchResults[$code]=[['id'=>$id,'title'=>'Pink Floyd - '.$reference,'format'=>[$discogsFormat],'barcode'=>[$code]]];
+            Http::fake([
+                'api.discogs.com/releases/'.$id=>Http::response($this->release(['id'=>$id,'title'=>$reference,'formats'=>[['name'=>$discogsFormat]],'identifiers'=>[['type'=>'Barcode','value'=>$code]]])),
+            ]);
+            $path='/admin/integraciones/discogs/publicaciones/'.$offer->id;
+            foreach([[],['query'=>$code]] as $input){
+                $this->travel(1)->minutes();
+                $this->postJson($path.'/buscar',$input)->assertOk()->assertJsonPath('next_step',1);
+                $this->travel(1)->minutes();
+                $token=$this->postJson($path.'/buscar',$input+['search_step'=>1])->assertOk()
+                    ->assertJsonPath('automatic_id',$id)->json('review_token');
+            }
+            $this->travel(1)->minutes();
+            $this->postJson($path.'/seleccionar',['review_token'=>$token,'release_id'=>$id,'automatic'=>1])->assertOk();
+            $this->assertSame(['Rock'],$offer->fresh()->discogs_genres);
+            $this->assertSame(['Progressive Rock'],$offer->fresh()->discogs_styles);
+        }
+    }
     private function offer(array $extra=[],?Store $store=null):Offer {
         $store??=Store::create(['name'=>'Shop '.Store::count(),'url'=>'https://shop'.Store::count().'.example','platform'=>'woocommerce','active'=>true]);
         $album=Album::firstOrCreate(['match_key'=>'dirty-pink'],['artist'=>'Vinilo Pink Floyd','title'=>'The Wall']);

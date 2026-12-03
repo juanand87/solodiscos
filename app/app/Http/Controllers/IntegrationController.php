@@ -114,9 +114,9 @@ class IntegrationController extends Controller {
         finally{flock($file,LOCK_UN);fclose($file);}
     }
     public function searchReview(Request $request,Offer $offer,\App\Services\DiscogsReview $review) {
-        $data=$request->validate(['fallback'=>'sometimes|boolean','search_step'=>'sometimes|integer|min:0|max:4','query'=>'sometimes|required|string|min:2|max:200']);
+        $data=$request->validate(['fallback'=>'sometimes|boolean','search_step'=>'sometimes|integer|min:0|max:5','query'=>'sometimes|required|string|min:2|max:200']);
         return $this->reviewAction(function()use($request,$offer,$review,$data){
-            if(isset($data['query']))return $review->search($offer,manualQuery:$data['query']);
+            if(isset($data['query']))return $review->search($offer,step:(int)($data['search_step']??0),manualQuery:$data['query']);
             $categories=app(\App\Services\DiscCategory::class);
             if($classified=$categories->review($offer))return $classified;
             $result=$review->search($offer,$request->boolean('fallback'),(int)$request->input('search_step',0),albumReview:true);

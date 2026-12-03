@@ -15,24 +15,39 @@ class DiscogsReview {
     public function search(Offer $offer,bool $fallback=false,int $step=0,?string $artistHint=null,bool $artistOnly=false,int $candidateLimit=5,bool $albumReview=false,?string $manualQuery=null):array {
         $offer->load('album');$matcher=app(DiscogsMatcher::class);
         if(!$matcher->searchFormat($offer))throw ValidationException::withMessages(['format'=>'Primero indica CD o vinilo en la publicación de la tienda.']);
+        $ids=app(ProductIdentifiers::class);
+        $manualCode=$manualQuery===null?null:$ids->gtin($manualQuery);
         $queries=$manualQuery!==null
             ? [['type'=>'release','q'=>$matcher->withoutFormatLabels($manualQuery),'format'=>$matcher->searchFormat($offer)]]
             : $matcher->searchQueries($offer,$artistHint);
-        if($albumReview){
+        if($manualCode!==null){
+            $queries[0]['q']=preg_replace('/[\s-]+/u','',$manualQuery);
+            $queries=[array_replace($queries[0],['barcode'=>$queries[0]['q']]),$queries[0]];
+            unset($queries[0]['q']);
+        }
+        if($albumReview||$manualCode!==null){
             $expected=$matcher->expected($offer);
             $titles=array_filter([$expected['title'],$offer->album?->title,$offer->title]);
             $artist=$matcher->leadCredit($expected['artist']);
             $words=array_values(array_filter(explode(' ',$matcher->text($expected['title'])),fn($word)=>strlen($word)>=4));
             // Try separate title words so one retailer typo cannot hide the album.
-            if($artist&&count($words)>1)foreach([end($words),reset($words)] as $word){
+            if($albumReview&&$artist&&count($words)>1)foreach([end($words),reset($words)] as $word){
                 if(count($queries)>=5)break;
                 $queries[]=['type'=>'release','artist'=>$artist,'release_title'=>$word,'format'=>$matcher->searchFormat($offer)];
             }
         }
         if($artistOnly){$artist=$artistHint??$matcher->expected($offer)['artist'];if($artist!=='')$queries[]=array_filter(['type'=>'release','artist'=>$matcher->artistName($artist),'format'=>$matcher->searchFormat($offer),'per_page'=>5]);}
-        $step=$fallback?1:$step;$query=$queries[$step]??null;
+        if($manualQuery===null&&isset($queries[0]['barcode'])){
+            $lookup=array_replace($queries[0],['q'=>$queries[0]['barcode']]);
+            unset($lookup['barcode']);
+            array_splice($queries,1,0,[$lookup]);
+            if($fallback)$step=2; // Legacy callers explicitly request the next title search.
+        }elseif($fallback){$step=1;}
+        $query=$queries[$step]??null;
         if(!$query)throw ValidationException::withMessages(['identity'=>'No hay otra variante de búsqueda. Revisa el artista y el título.']);
-        if($manualQuery!==null&&$query['q']==='')throw ValidationException::withMessages(['query'=>'Escribe el artista o el título del disco.']);
+        if($manualQuery!==null&&($query['q']??$query['barcode'])==='')throw ValidationException::withMessages(['query'=>'Escribe el artista o el título del disco.']);
+        $queryCode=$ids->gtin($query['barcode']??$query['q']??'');
+        $storeCode=$queryCode!==null && isset($matcher->identifiers($offer)['barcodes'][$queryCode]);
         $query['per_page']=$candidateLimit;
         $data=app(DiscogsClient::class)->get('/database/search',$query);
         $candidates=[];
@@ -40,7 +55,9 @@ class DiscogsReview {
             if(!empty($result['type'])&&$result['type']!=='release')continue;
             if(!in_array($matcher->searchFormat($offer),(array)($result['format']??[]),true))continue;
             $summary=app(DiscogsEnrichment::class)->searchCandidates([$result])[0]??null;if(!$summary)continue;
-            if($albumReview){
+            $codes=$queryCode===null?[]:array_map(fn($code)=>$ids->gtin($code),$summary['barcodes']);
+            $barcodeMatch=$queryCode!==null&&in_array($queryCode,$codes,true);
+            if($albumReview||$manualCode!==null){
                 $name=explode(' - ',$summary['title'],2);
                 $album=explode(' = ',end($name),2)[0];
                 $rank=0;
@@ -55,18 +72,14 @@ class DiscogsReview {
                         $rank=max($rank,2);
                     }
                 }
-                if(isset($query['barcode'])){
-                    $ids=app(ProductIdentifiers::class);
-                    $codes=array_map(fn($code)=>$ids->gtin($code),$summary['barcodes']);
-                    if(in_array($ids->gtin($query['barcode']),$codes,true))$rank+=3;
-                }
-                if(!$rank)continue;
+                if($barcodeMatch&&$storeCode)$rank+=3;
+                if(!$rank&&$manualCode===null)continue;
                 $summary['title_rank']=$rank;
             }
             $summary['image']=$this->image($result['cover_image']??null)??$this->image($result['thumb']??null);
             $summary['thumbnail']=$this->image($result['thumb']??null)??$summary['image'];$candidates[]=$summary;
         }
-        if($albumReview)usort($candidates,fn($a,$b)=>$b['title_rank']<=>$a['title_rank']);
+        if($albumReview||$manualCode!==null)usort($candidates,fn($a,$b)=>$b['title_rank']<=>$a['title_rank']);
         $exact=collect($candidates)->filter(fn($c)=>($c['title_rank']??0)>=3);
         $sameRecord=$exact->map(fn($c)=>$matcher->text($c['title']))->unique()->count()===1;
         $automaticId=$sameRecord?(int)$exact->first()['id']:null;

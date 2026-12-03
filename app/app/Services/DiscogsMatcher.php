@@ -3,7 +3,7 @@ namespace App\Services;
 use App\Models\Offer;
 use Illuminate\Support\Str;
 class DiscogsMatcher {
-    private const FORMAT_PREFIX='(?:vinilos?|vinyl|\d*\s*cds?|\d*\s*lps?|blu[ -]?ray)';
+    private const FORMAT_PREFIX='(?:v?vinilos?|vinyl|\d*\s*cds?|\d*\s*lps?|blu[ -]?ray)';
     public function text(string $value):string {
         $value=html_entity_decode($value,ENT_QUOTES|ENT_HTML5,'UTF-8');
         return trim(preg_replace('/[^a-z0-9]+/',' ',strtolower(Str::ascii($value))));
@@ -22,6 +22,7 @@ class DiscogsMatcher {
         return trim(preg_replace('/\s+/u',' ',str_replace('*','',html_entity_decode($value,ENT_QUOTES|ENT_HTML5,'UTF-8'))));
     }
     public function title(string $value):string {
+        $value=preg_replace('/\s*[\[(]\s*(?:RSD|Record Store Day)(?:\s+(?:Black Friday|(?:19|20)\d{2}))*\s*[\])]\s*$/iu','',$value);
         $value=$this->withoutFormatLabels(app(ProductNormalizer::class)->albumTitle($value));
         $value=preg_replace('/\s*(?:[;|,]|\s+[-–—])\s*(?:single\s*)?(?:7|10|12)\s*(?:["″“”]|in(?:ch(?:es)?)?|pulgadas?)\s*(?:single)?\s*$/iu','',$value);
         $value=preg_replace('/\s*[\[(]\s*(?:\d+(?:st|nd|rd|th|[º°o])?\s*(?:anniversary|aniversario)(?:\s+(?:edition|edici[oó]n))?|(?:edici[oó]n\s+)?\d+\s+aniversario|(?:(?:19|20)\d{2}\s+)?(?:remaster(?:ed|izado)?|reedici[oó]n|reissue)(?:\s+(?:19|20)\d{2})?)\s*[\])]\s*$/iu','',$value);
@@ -47,7 +48,7 @@ class DiscogsMatcher {
         return ['barcodes'=>$barcodes,'catalog_number'=>trim((string)($source['catalog_number']??''))];
     }
     public function albumTitleRank(string $source,string $candidate):int {
-        $normalize=fn($value)=>preg_replace('/^(?:a|an|the) /','',$this->text($this->title($value)));
+        $normalize=fn($value)=>preg_replace('/^(?:a|an|the) /','',$this->albumMatchText($value));
         $left=$normalize($source);
         $right=$normalize($candidate);
         if($left===''||$right==='')return 0;
@@ -62,6 +63,9 @@ class DiscogsMatcher {
             $changes++;
         }
         return $changes===1?1:0;
+    }
+    public function albumMatchText(string $title):string {
+        return preg_replace('/^live in /','live at ',$this->text($this->title($title)));
     }
     public function query(Offer $offer):array {
         $ids=$this->identifiers($offer);
