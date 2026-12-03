@@ -27,6 +27,11 @@
 <details class="album-price-history"><summary><span><strong>Historial de precios</strong><small>Revisa cómo ha variado el precio en cada tienda.</small></span></summary><div class="album-history-links">@foreach($album->offers as $historyOffer)<a href="{{ route('discounts.history',$historyOffer) }}">{{ $historyOffer->store->name }} · {{ $historyOffer->currency }} {{ number_format($historyOffer->price,$historyOffer->currency==='CLP'?0:2,',','.') }} →</a>@endforeach</div></details>
 @endif
 @include('purchase-notice')
+<section class="panel" aria-labelledby="rating-title"><h2 id="rating-title">¿Qué te pareció este disco?</h2>
+<p>{{ $ratings->votes ? number_format($ratings->average,1,',','.').' de 5 · '.$ratings->votes.' '.($ratings->votes==1?'voto':'votos') : 'Sé la primera persona en valorarlo.' }}</p>
+<form method="post" action="{{ route('albums.rate',$album->id) }}">@csrf
+<div class="disc-rating">@for($star=1;$star<=5;$star++)<button type="submit" name="stars" value="{{ $star }}" aria-label="Valorar con {{ $star }} de 5 estrellas" title="{{ $star }} de 5">★</button>@endfor</div></form>
+@if(session('rating_saved'))<p role="status">Tu valoración quedó guardada.</p>@endif</section>
 <nav class="album-discovery-links" aria-label="Explorar más discos"><a href="{{ url($artistPath) }}">Más discos de {{ $album->artist }} →</a></nav>
 <a class="catalog-back-button catalog-back-bottom" data-catalog-return href="{{ $backUrl }}"><span aria-hidden="true">←</span> Volver al catálogo</a>
 @if($relatedAlbums->isNotEmpty())<section class="related-albums"><h2>Más de {{ $album->artist }} en {{ $format==='cd'?'CD':'vinilo' }}</h2><div class="album-grid">@foreach($relatedAlbums as $publication)@include('storefront.album-card')@endforeach</div><p><a href="{{ url($artistPath) }}">Ver todos sus discos →</a></p></section>@endif

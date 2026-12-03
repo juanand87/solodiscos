@@ -2,6 +2,8 @@
 namespace App\Http\Controllers;
 use App\Models\{Album,Offer,Store};
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\{Cache,DB};
+use Illuminate\Support\Str;
 class CatalogController extends Controller {
     public function index(Request $r) {
         $settings=$r->validate(['per_page'=>'nullable|integer|in:25,50,100,250','page'=>'nullable|integer|min:1|max:100000']);
@@ -14,6 +16,17 @@ class CatalogController extends Controller {
         $query=Offer::select('album_id','format'); $filter($query);
         if ($r->filled('q')) $query->whereHas('album',fn($q)=>$q->where(fn($q)=>$q->where('title','like','%'.$r->string('q').'%')->orWhere('artist','like','%'.$r->string('q').'%')));
         $query->groupBy('album_id','format');
+        if(!$r->filled('q')&&!$r->filled('format')&&!$r->filled('condition')&&!$r->filled('sort')){
+            $popular=Cache::remember('home:popular-pick:v1',now()->addMinutes(15),function(){
+                $artists=DB::table('engagement_days as e')->join('albums as a','a.id','=','e.album_id')
+                    ->where('e.kind','album_view')->where('e.day','>=',today()->subDays(29))
+                    ->whereNotNull('a.artist')->where('a.artist','<>','')->groupBy('a.artist')
+                    ->orderByRaw('SUM(e.total) DESC')->orderBy('a.artist')->limit(50)->pluck('a.artist');
+                return Offer::available()->whereHas('album',fn($q)=>$q->whereIn('artist',$artists))
+                    ->select('album_id','format')->groupBy('album_id','format')->inRandomOrder()->first()?->only(['album_id','format'])??[];
+            });
+            if($popular)$query->orderByRaw('CASE WHEN album_id = ? AND format = ? THEN 0 ELSE 1 END',[$popular['album_id'],$popular['format']]);
+        }
         if ($r->input('sort','stores')==='stores') $query->orderByRaw('COUNT(DISTINCT store_id) DESC');
         elseif ($r->sort==='recent') $query->orderByRaw('MAX(updated_at) DESC');
         $publications=$query->orderBy(Album::select('artist')->whereColumn('albums.id','offers.album_id')->limit(1))->orderBy('album_id')->orderBy('format')->paginate($perPage)->withQueryString();
@@ -21,13 +34,21 @@ class CatalogController extends Controller {
         $publications->load(['album.offers'=>function($q)use($filter){$q->with('store');$filter($q);}]);
         app(\App\Services\InitialPriceDiscounts::class)->attach($publications->getCollection()->flatMap(fn($publication)=>$publication->album->offers)->unique('id')->values());
         $landing=!$r->filled('q')&&!$r->filled('format')&&!$r->filled('condition')&&(int)$r->input('page',1)===1;
-        $partnerStores=$landing?Store::where('active',true)->whereIn('id',Offer::available()->select('store_id')->distinct())->orderBy('name')->get(['id','name','logo_url']):collect();
+        $partnerStores=collect();
+        if($landing){
+            [$fixed,$others]=Store::where('active',true)->get(['id','name','logo_url','url'])->partition(
+                fn($store)=>in_array(Str::slug($store->name),['cdmania','viniloteca'],true)
+                    ||in_array(preg_replace('/^www\./','',parse_url($store->url,PHP_URL_HOST)??''),['cdmania.cl','viniloteca.cl'],true)
+            );
+            foreach($fixed as $store)$store->featured_link=true;
+            $partnerStores=$fixed->concat($others->filter(fn($store)=>filled($store->logo_url))->shuffle()->take(max(0,7-$fixed->count())))->take(7)->shuffle();
+        }
         // Only the landing banner uses this one cover; do not sort the whole catalogue by polling time.
         $bannerCovers=$landing?Offer::available()->where('format','cd')->whereNotNull('image')->orderByDesc('id')->limit(1)->get(['image','title']):collect();
         $featuredPublications=collect();
         if($landing){
-            $featuredPublications=Offer::available()->whereNotNull('image')->select('album_id','format')->groupBy('album_id','format')
-                ->orderByRaw('COUNT(DISTINCT store_id) DESC')->orderBy('album_id')->orderBy('format')->limit(10)->get();
+            $featuredPublications=Offer::available()->select('album_id','format')->groupBy('album_id','format')
+                ->havingRaw('COUNT(DISTINCT store_id) > 5')->inRandomOrder()->limit(10)->get();
             $featuredPublications->load(['album.offers'=>fn($q)=>$q->available()->with('store')]);
             app(\App\Services\InitialPriceDiscounts::class)->attach($featuredPublications->flatMap(fn($p)=>$p->album->offers)->unique('id')->values());
         }
@@ -62,6 +83,14 @@ class CatalogController extends Controller {
         app(\App\Services\EngagementTracker::class)->album($r,$album,$format);
         $discovery=app(\App\Services\CatalogDiscovery::class);$artistProfile=$discovery->artists()[$discovery->artistKey($album->artist)]??null;
         $artistPath=$artistProfile['path']??route('catalog',['q'=>$album->artist],false);$relatedAlbums=$discovery->related($album,$format);
-        return view('album',compact('album','format','formats','backUrl','artistPath','relatedAlbums','cover'));
+        $ratings=DB::table('album_ratings')->where('album_id',$album->id)->selectRaw('count(*) as votes, avg(stars) as average')->first();
+        return view('album',compact('album','format','formats','backUrl','artistPath','relatedAlbums','cover','ratings'));
+    }
+    public function rate(Request $request,Album $album){
+        $data=$request->validate(['stars'=>'required|integer|between:1,5']);
+        abort_unless($album->offers()->discoverable()->exists(),404);
+        $voter=$request->cookie('album_voter')?:hash_hmac('sha256','album-voter:'.$request->session()->getId(),config('app.key'));
+        DB::table('album_ratings')->upsert([['album_id'=>$album->id,'voter'=>hash_hmac('sha256',$voter,config('app.key')),'stars'=>$data['stars']]],['album_id','voter'],['stars']);
+        return back()->with('rating_saved',true)->cookie('album_voter',$voter,525600);
     }
 }

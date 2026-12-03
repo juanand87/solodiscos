@@ -50,3 +50,5 @@ html{scroll-behavior:smooth;scroll-padding-top:24px}body{font-family:"Segoe UI",
 .storefront .music-search .search-input-wrap input::placeholder{color:#596c4d;opacity:1}
 .storefront .music-search .search-input-wrap:focus-within{border-color:#416a36;background:#fff;box-shadow:0 0 0 4px #8caf3d26}
 @media(max-width:580px){.storefront .music-search .search-input-wrap{padding:0 12px;min-height:54px}.storefront .music-search .search-input-wrap input{min-height:50px;font-size:16px}}
+
+.disc-rating{display:inline-flex}.disc-rating button{background:transparent;border:0;color:#637d13;font-size:1.8rem;min-width:44px;min-height:44px;cursor:pointer}.disc-rating:has(button:is(:hover,:focus-visible)) button{color:#777}.disc-rating button:is(:hover,:focus-visible),.disc-rating button:has(~button:is(:hover,:focus-visible)){color:#527100}
