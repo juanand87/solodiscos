@@ -115,7 +115,7 @@ class IntegrationController extends Controller {
     }
     public function searchReview(Request $request,Offer $offer,\App\Services\DiscogsReview $review) {
         $request->validate(['fallback'=>'sometimes|boolean','search_step'=>'sometimes|integer|min:0|max:4']);
-        return $this->reviewAction(fn()=>$review->search($offer,$request->boolean('fallback'),(int)$request->input('search_step',0),null,true));
+        return $this->reviewAction(fn()=>$review->search($offer,$request->boolean('fallback'),(int)$request->input('search_step',0),albumReview:true));
     }
     public function confirmReview(Request $request,Offer $offer,\App\Services\DiscogsReview $review) {
         $data=$request->validate(['review_token'=>'required|string|size:40','release_id'=>'required|integer|min:1']);

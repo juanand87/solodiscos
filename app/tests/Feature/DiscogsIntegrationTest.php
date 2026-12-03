@@ -348,6 +348,24 @@ class DiscogsIntegrationTest extends TestCase {
         $this->assertSame(['Style 102'],$offer->fresh()->discogs_styles);
         Http::assertNotSent(fn($request)=>str_ends_with($request->url(),'/releases/104'));
     }
+    public function test_single_review_recovers_a_misspelled_album_without_showing_other_albums():void {
+        $this->settings();
+        $album=Album::create(['artist'=>'Pink Floyd','title'=>'Saurcerful Of Secrets','match_key'=>'needle-secrets']);
+        $offer=$this->offer(['album_id'=>$album->id,'title'=>$album->title,'source_metadata'=>[]]);
+        Http::fake(function($request){
+            $titles=['Atom Heart Mother','Not Now John'];
+            if(($request['release_title']??null)==='secrets')$titles[]='A Saucerful of Secrets';
+            return Http::response(['results'=>array_map(fn($i,$t)=>['id'=>101+$i,'title'=>'Pink Floyd - '.$t,'format'=>['Vinyl']],array_keys($titles),$titles)]);
+        });
+        $this->actingAs(User::factory()->create());
+        $step=0;
+        do{
+            $this->travel(1)->minutes();
+            $response=$this->postJson('/admin/integraciones/discogs/publicaciones/'.$offer->id.'/buscar',['search_step'=>$step])->assertOk();
+            $step=$response->json('next_step');
+        }while($step!==null);
+        $response->assertJsonCount(1,'candidates')->assertJsonPath('candidates.0.title','Pink Floyd - A Saucerful of Secrets');
+    }
     private function offer(array $extra=[],?Store $store=null):Offer {
         $store??=Store::create(['name'=>'Shop '.Store::count(),'url'=>'https://shop'.Store::count().'.example','platform'=>'woocommerce','active'=>true]);
         $album=Album::firstOrCreate(['match_key'=>'dirty-pink'],['artist'=>'Vinilo Pink Floyd','title'=>'The Wall']);

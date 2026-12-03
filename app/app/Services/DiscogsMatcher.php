@@ -35,6 +35,23 @@ class DiscogsMatcher {
         }
         return ['barcodes'=>$barcodes,'catalog_number'=>trim((string)($source['catalog_number']??''))];
     }
+    public function albumTitleRank(string $source,string $candidate):int {
+        $normalize=fn($value)=>preg_replace('/^(?:a|an|the) /','',$this->text($this->title($value)));
+        $left=$normalize($source);
+        $right=$normalize($candidate);
+        if($left===''||$right==='')return 0;
+        if($left===$right)return 2;
+        $words=explode(' ',$left);
+        $other=explode(' ',$right);
+        if(count($words)!==count($other))return 0;
+        $changes=0;
+        foreach($words as $i=>$word){
+            if($word===$other[$i])continue;
+            if(min(strlen($word),strlen($other[$i]))<5||!ctype_alpha($word.$other[$i])||levenshtein($word,$other[$i])!==1)return 0;
+            $changes++;
+        }
+        return $changes===1?1:0;
+    }
     public function query(Offer $offer):array {
         $ids=$this->identifiers($offer);
         if($ids['barcodes'])return array_filter(['type'=>'release','barcode'=>array_values($ids['barcodes'])[0],'format'=>$this->searchFormat($offer),'per_page'=>5]);

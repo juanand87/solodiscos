@@ -12,10 +12,21 @@ class DiscogsReview {
         $parts=parse_url($url);
         return ($parts['scheme']??'')==='https'&&($parts['host']??'')==='i.discogs.com'&&!isset($parts['user'])&&!isset($parts['pass'])&&!isset($parts['port'])?$url:null;
     }
-    public function search(Offer $offer,bool $fallback=false,int $step=0,?string $artistHint=null,bool $artistOnly=false,int $candidateLimit=5):array {
+    public function search(Offer $offer,bool $fallback=false,int $step=0,?string $artistHint=null,bool $artistOnly=false,int $candidateLimit=5,bool $albumReview=false):array {
         $offer->load('album');$matcher=app(DiscogsMatcher::class);
         if(!$matcher->searchFormat($offer))throw ValidationException::withMessages(['format'=>'Primero indica CD o vinilo en la publicación de la tienda.']);
         $queries=$matcher->searchQueries($offer,$artistHint);
+        if($albumReview){
+            $expected=$matcher->expected($offer);
+            $titles=array_filter([$expected['title'],$offer->album?->title,$offer->title]);
+            $artist=$offer->album?->artist?:$expected['artist'];
+            $words=array_values(array_filter(explode(' ',$matcher->text($expected['title'])),fn($word)=>strlen($word)>=4));
+            // Try separate title words so one retailer typo cannot hide the album.
+            if($artist&&count($words)>1)foreach([end($words),reset($words)] as $word){
+                if(count($queries)>=5)break;
+                $queries[]=['type'=>'release','artist'=>$artist,'release_title'=>$word,'format'=>$matcher->searchFormat($offer)];
+            }
+        }
         if($artistOnly){$artist=$artistHint??$matcher->expected($offer)['artist'];if($artist!=='')$queries[]=array_filter(['type'=>'release','artist'=>$matcher->artistName($artist),'format'=>$matcher->searchFormat($offer),'per_page'=>5]);}
         $step=$fallback?1:$step;$query=$queries[$step]??null;
         if(!$query)throw ValidationException::withMessages(['identity'=>'No hay otra variante de búsqueda. Revisa el artista y el título.']);
@@ -26,9 +37,18 @@ class DiscogsReview {
             if(!empty($result['type'])&&$result['type']!=='release')continue;
             if(!in_array($matcher->searchFormat($offer),(array)($result['format']??[]),true))continue;
             $summary=app(DiscogsEnrichment::class)->searchCandidates([$result])[0]??null;if(!$summary)continue;
+            if($albumReview){
+                $name=explode(' - ',$summary['title'],2);
+                $album=explode(' = ',end($name),2)[0];
+                $rank=0;
+                foreach($titles as $title)$rank=max($rank,$matcher->albumTitleRank($title,$album));
+                if(!$rank)continue;
+                $summary['title_rank']=$rank;
+            }
             $summary['image']=$this->image($result['cover_image']??null)??$this->image($result['thumb']??null);
             $summary['thumbnail']=$this->image($result['thumb']??null)??$summary['image'];$candidates[]=$summary;
         }
+        if($albumReview)usort($candidates,fn($a,$b)=>$b['title_rank']<=>$a['title_rank']);
         $token=Str::random(40);$identity=app(CatalogIdentity::class);
         Cache::put('discogs:review:'.$token,['offer_id'=>$offer->id,'fingerprint'=>$identity->fingerprint($offer),'store_image'=>$offer->image,'candidates'=>$candidates,'total'=>(int)($data['pagination']['items']??count($candidates))],now()->addHours(6));
         return ['review_token'=>$token,'candidates'=>$candidates,'total'=>(int)($data['pagination']['items']??count($candidates)),
