@@ -48,6 +48,16 @@ class JumpsellerCatalogTest extends TestCase
         app(JumpsellerCatalog::class)->listing('https://music.example', '<p class="theme-filters__count">1-30 de 480 productos</p>', 1);
     }
 
+    public function test_literal_backslash_in_description_preserves_stock_and_valid_escapes(): void
+    {
+        $url = 'https://misticavinilos.cl/disco';
+        $json = '{"@type":"Product","url":"'.$url.'","name":"Disco \"77\"","description":"sello\música","offers":{"priceCurrency":"CLP","price":26900,"availability":"OutOfStock"}}';
+        $product = app(JumpsellerCatalog::class)->parseDetail('<script type="application/ld+json">'.$json.'</script>', $url);
+        $this->assertSame('Disco "77"', $product['title']);
+        $this->assertSame('sello\música', $product['description']);
+        $this->assertSame('out_of_stock', $product['availability']);
+    }
+
     public function test_failed_detail_keeps_current_page_for_retry(): void
     {
         config(['scraping.transport' => 'http']);

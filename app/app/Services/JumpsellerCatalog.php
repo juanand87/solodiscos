@@ -103,6 +103,12 @@ class JumpsellerCatalog
         $xpath = $this->xpath($html);
         foreach ($xpath->query('//script[@type="application/ld+json"]') as $script) {
             $data = json_decode($script->textContent, true);
+            if ($data === null && json_last_error() === JSON_ERROR_SYNTAX) {
+                // Some product descriptions contain a literal backslash such as "\música".
+                // Consume valid escape pairs first so escaped quotes and backslashes survive.
+                $json = preg_replace('~\\\\(?:["\\\\/bfnrt]|u[0-9a-fA-F]{4})(*SKIP)(*F)|\\\\~', '\\\\\\\\', $script->textContent);
+                $data = json_decode($json, true);
+            }
             if (!is_array($data)) continue;
             foreach ($data['@graph'] ?? (array_is_list($data) ? $data : [$data]) as $node) {
                 if (!is_array($node) || ($node['@type'] ?? null) !== 'Product' || rtrim($node['url'] ?? '', '/') !== rtrim($url, '/')) continue;
@@ -144,6 +150,6 @@ class JumpsellerCatalog
                     }];
             }
         }
-        throw new RuntimeException('No se encontró la ficha estructurada del producto Jumpseller.');
+        throw new RuntimeException('No se encontró la ficha estructurada del producto Jumpseller: '.$url);
     }
 }
