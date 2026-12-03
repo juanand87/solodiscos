@@ -24,7 +24,7 @@ class JumpsellerCatalogTest extends TestCase
             $this->assertSame('misticavinilos.cl', parse_url($request->url(), PHP_URL_HOST));
             $path = parse_url($request->url(), PHP_URL_PATH);
             if ($path === '/vinilos') return Http::response($this->listing(['lp', 'preventa-lp']));
-            if ($path === '/cd') return Http::response($this->listing(['compact-disc'], 10));
+            if ($path === '/cd') return Http::response($this->listing(['lp', 'preventa-lp', 'compact-disc']));
             $title = $path === '/preventa-lp' ? 'Artist - New Album (Preventa)' : 'Artist - Album';
             return Http::response('<script type="application/ld+json">'.json_encode([
                 '@type' => 'Product', 'url' => $base.$path, 'name' => $title, 'sku' => '194397403312',
@@ -36,8 +36,12 @@ class JumpsellerCatalogTest extends TestCase
         app(CatalogImporter::class)->run($run);
         $this->assertSame('queued', $run->fresh()->status, $run->fresh()->message);
         $this->assertNull($store->fresh()->last_success_at);
+        $state = $run->fresh()->continuation_state;
+        $state['jumpseller_ids'] = array_fill_keys(array_keys($state['jumpseller_ids']), true);
+        $run->update(['continuation_state' => $state]);
         app(CatalogImporter::class)->run($run->fresh());
         $this->assertSame('success', $run->fresh()->status, $run->fresh()->message);
+        $this->assertEquals(2, $run->fresh()->imported);
         $this->assertSame(['cd', 'vinyl'], Offer::available()->orderBy('format')->pluck('format')->all());
         $this->assertDatabaseMissing('offers', ['url' => $base.'/preventa-lp', 'availability' => 'in_stock']);
     }

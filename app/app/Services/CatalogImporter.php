@@ -50,11 +50,24 @@ class CatalogImporter {
                         throw new RuntimeException('El total de la categoría cambió durante la extracción. Se conservan las publicaciones ausentes.');
                     }
                     $state[$stateKey.'total']=$batch['total'];
+                    $sharedProducts=[];
+                    // At the start of CDs, all IDs in a legacy checkpoint came from vinyl.
+                    if($store->platform==='jumpseller' && $collection===1 && $sourcePage===1){
+                        foreach($state[$stateKey.'ids']??[] as $id=>$origin){
+                            if($origin===true)$state[$stateKey.'ids'][$id]=0;
+                        }
+                    }
                     foreach($products as $product){
                         if(isset($state[$stateKey.'ids'][$product['id']])){
+                            $previous=$state[$stateKey.'ids'][$product['id']];
+                            if($store->platform==='jumpseller' && $collection===1 && $previous===0){
+                                $sharedProducts[$product['id']]=true;
+                                $state[$stateKey.'ids'][$product['id']]=$collection;
+                                continue;
+                            }
                             throw new RuntimeException($store->name.' repitió productos entre páginas o categorías; se conserva el catálogo para revisión.');
                         }
-                        $state[$stateKey.'ids'][$product['id']]=true;
+                        $state[$stateKey.'ids'][$product['id']]=$store->platform==='jumpseller'?$collection:true;
                     }
                     $run->update(['message'=>$store->name.' · '.$batch['category'].' · página '.$sourcePage.' de '.max(1,(int)ceil($batch['total']/$pageSize)).'.']);
                 } elseif ($store->platform==='cdmania') {
@@ -94,6 +107,7 @@ class CatalogImporter {
                             ['product_type'=>$product['product_type']??'','vendor'=>$product['vendor']??'','reported_stock_quantity'=>(!array_key_exists('inventory_management',$variant) || $variant['inventory_management'])?($variant['inventory_quantity']??null):null,'tags'=>is_array($product['tags']??null)?$product['tags']:explode(',',$product['tags']??''),'sku'=>$variant['sku']??null,'barcode'=>$variant['barcode']??null,'variant_title'=>($variant['title']??'')==='Default Title'?'':($variant['title']??'')]);
                         }
                     } elseif (in_array($store->platform,['bsale','cdmania','prestashop','jumpseller'],true)) {
+                        if(isset($sharedProducts[$product['id']]))continue;
                         if($store->platform==='cdmania'){
                             if(isset($cdmaniaIds[$product['id']]))throw new RuntimeException('CDManía repitió una página del catálogo; recorrido detenido.');
                             $cdmaniaIds[$product['id']]=true;
