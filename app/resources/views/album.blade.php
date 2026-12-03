@@ -1,7 +1,7 @@
 @extends('layout')
 @section('title',$album->artist.' — '.$album->title.' · '.($format==='cd'?'CD':'Vinilo').' | SoloDiscos')
 @section('content')
-<link rel="stylesheet" href="{{ asset('album-desktop.css') }}?v=3">
+<link rel="stylesheet" href="{{ asset('album-desktop.css') }}?v=4">
 <a class="catalog-back-button" data-catalog-return href="{{ $backUrl }}"><span aria-hidden="true">←</span> Volver al catálogo</a>
 <nav class="discovery-breadcrumb" aria-label="Ruta de navegación"><a href="{{ route('catalog') }}">Inicio</a><span aria-hidden="true">›</span><a href="{{ url($artistPath) }}">{{ $album->artist }}</a><span aria-hidden="true">›</span><span>{{ $album->title }} · {{ $format==='cd'?'CD':'Vinilo' }}</span></nav>
 <section class="publication-heading panel" data-disc-format="{{ $format }}">
@@ -11,11 +11,23 @@
 <p>{{ $album->offers->unique('store_id')->count() }} {{ $album->offers->unique('store_id')->count()===1?'tienda':'tiendas' }} para comparar @if(request('condition')) · {{ ['new'=>'Nuevos','used'=>'Usados','unknown'=>'Condición sin especificar'][request('condition')] }} @endif</p>
 @foreach($album->offers->groupBy('currency') as $currency=>$items)<strong class="price">Desde {{ $currency }} {{ number_format($items->min('price'),$currency==='CLP'?0:2,',','.') }}</strong>@endforeach
 <p class="muted">Las ediciones pueden variar. Revisa la descripción de cada tienda.</p></div>
-<section class="album-header-rating" aria-labelledby="rating-title"><h2 id="rating-title">Califica este disco</h2>
-<p>{{ $ratings->votes ? number_format($ratings->average,1,',','.').' de 5 · '.$ratings->votes.' '.($ratings->votes==1?'voto':'votos') : 'Aún sin votos.' }}</p>
-<form method="post" action="{{ route('albums.rate',$album->id) }}">@csrf
-<div class="disc-rating">@for($star=1;$star<=5;$star++)<button type="submit" name="stars" value="{{ $star }}" aria-label="Valorar con {{ $star }} de 5 estrellas" title="{{ $star }} de 5">★</button>@endfor</div></form>
-@if(session('rating_saved'))<p role="status">Tu valoración quedó guardada.</p>@endif</section>
+<section class="album-header-rating" aria-label="Calificación del disco">
+    <div class="album-rating-score">
+        @if($ratings->votes)
+        <strong>{{ number_format($ratings->average,1,',','.') }}<span class="sr-only"> de 5</span></strong>
+        @endif
+        <span class="album-rating-stars" aria-hidden="true" style="--rating-fill: {{ (float)$ratings->average * 20 }}%">★★★★★</span>
+    </div>
+    <p class="album-rating-count">{{ $ratings->votes ? '('.number_format($ratings->votes,0,',','.').' '.($ratings->votes==1?'calificación':'calificaciones').')' : 'Sin calificaciones' }}</p>
+    <details class="album-rating-vote">
+        <summary><span aria-hidden="true">☆</span> Calificar este disco</summary>
+        <form method="post" action="{{ route('albums.rate',$album->id) }}">
+            @csrf
+            <div class="disc-rating">@for($star=1;$star<=5;$star++)<button type="submit" name="stars" value="{{ $star }}" aria-label="Valorar con {{ $star }} de 5 estrellas" title="{{ $star }} de 5">★</button>@endfor</div>
+        </form>
+    </details>
+    @if(session('rating_saved'))<p role="status">Tu valoración quedó guardada.</p>@endif
+</section>
 </section>
 
 

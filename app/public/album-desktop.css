@@ -77,14 +77,22 @@
 @media(max-width:640px){body.storefront .album-offer .offer-price-details:not(:has(p)){display:none}}
 
 .album-header-rating{position:relative;z-index:1;text-align:center;grid-column:1/-1}
-.album-header-rating h2{font-size:1rem;margin:0}
 .album-header-rating form{margin:0}
+.album-rating-score{display:flex;align-items:center;justify-content:center;gap:8px}
+.album-rating-score strong{font-size:1.8rem;line-height:1.15;color:#244117}
+.album-rating-stars{font-size:1.22rem;line-height:1.25;letter-spacing:1px;background:linear-gradient(90deg,#709500 var(--rating-fill),#9da88e var(--rating-fill));background-clip:text;color:transparent}
+.album-header-rating .album-rating-count{margin:2px 0 9px;color:#535d69}
+.album-rating-vote summary{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:2px 11px;border:1px solid #c9d7ae;border-radius:999px;background:#f9fbf3;color:#314815;font-size:13px;font-weight:700;cursor:pointer;list-style:none}
+.album-rating-vote summary::-webkit-details-marker{display:none}
+.album-rating-vote summary span{font-size:1.12rem;line-height:1}
+.album-rating-vote .disc-rating button{font-size:1.25rem}
 @media(min-width:1001px){
   body.storefront .publication-heading{padding-right:310px}
   body.storefront .publication-heading>div{flex:1;max-width:none}
-  .album-header-rating{flex:none;align-self:flex-start}
+  .album-header-rating{flex:none;align-self:center;border-left:1px solid #dce2d4;padding-left:16px}
 }
 @media(min-width:641px) and (max-width:1000px){
   body.storefront .publication-heading{flex-wrap:wrap;padding-right:145px}
   .album-header-rating{flex-basis:100%;text-align:left}
+  .album-rating-score{justify-content:flex-start}
 }
