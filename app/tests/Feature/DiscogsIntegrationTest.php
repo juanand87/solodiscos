@@ -467,6 +467,25 @@ class DiscogsIntegrationTest extends TestCase {
         $this->assertSame(['artist'=>'AC/DC','title'=>'Live Vol. 2'],$matcher->expected($other));
         $this->assertSame(0,$matcher->albumTitleRank('Live Vol. 2','Live Vol. 1'));
     }
+    public function test_discogs_search_normalizes_featured_credits_and_single_size():void {
+        $this->settings();
+        $offer=$this->offer(['title'=>'Pink Floyd Featuring Andriy Khlyvnyuk – Hey Hey Rise Up; Single 7”','album_id'=>null,'source_metadata'=>[]]);
+        $release=$this->release(['title'=>'Hey Hey Rise Up','artists'=>[['id'=>45,'name'=>'Pink Floyd'],['id'=>46,'name'=>'Андрій Хливнюк']]]);
+        Http::fake([
+            'api.discogs.com/database/search*'=>Http::response(['results'=>[
+                ['id'=>101,'title'=>'Pink Floyd Featuring Андрій Хливнюк - Hey Hey Rise Up','format'=>['Vinyl','7"','Single']],
+            ]]),
+            'api.discogs.com/releases/101'=>Http::response($release),
+        ]);
+        $path='/admin/integraciones/discogs/publicaciones/'.$offer->id;
+        $this->actingAs(User::factory()->create())->postJson($path.'/buscar')->assertOk()
+            ->assertJsonCount(1,'candidates')->assertJsonPath('candidates.0.id',101);
+        Http::assertSent(fn($request)=>$request['artist']==='Pink Floyd'&&$request['release_title']==='Hey Hey Rise Up'&&$request['format']==='Vinyl');
+        $run=app(\App\Services\DiscogsArtistRuns::class)->start('Pink Floyd');
+        $this->advance($run);
+        $this->assertSame('Pink Floyd',$offer->fresh()->album->artist);
+        $this->assertSame(['Rock'],$offer->fresh()->discogs_genres);
+    }
     private function offer(array $extra=[],?Store $store=null):Offer {
         $store??=Store::create(['name'=>'Shop '.Store::count(),'url'=>'https://shop'.Store::count().'.example','platform'=>'woocommerce','active'=>true]);
         $album=Album::firstOrCreate(['match_key'=>'dirty-pink'],['artist'=>'Vinilo Pink Floyd','title'=>'The Wall']);

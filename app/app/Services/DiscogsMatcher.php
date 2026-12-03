@@ -18,9 +18,13 @@ class DiscogsMatcher {
     }
     public function title(string $value):string {
         $value=app(ProductNormalizer::class)->albumTitle($value);
+        $value=preg_replace('/\s*(?:[;|,]|\s+[-–—])\s*(?:single\s*)?(?:7|10|12)\s*(?:["″“”]|in(?:ch(?:es)?)?|pulgadas?)\s*(?:single)?\s*$/iu','',$value);
         $value=preg_replace('/\s*[\[(]\s*(?:\d+(?:st|nd|rd|th|[º°o])?\s*(?:anniversary|aniversario)(?:\s+(?:edition|edici[oó]n))?|(?:edici[oó]n\s+)?\d+\s+aniversario|(?:(?:19|20)\d{2}\s+)?(?:remaster(?:ed|izado)?|reedici[oó]n|reissue)(?:\s+(?:19|20)\d{2})?)\s*[\])]\s*$/iu','',$value);
         $value=preg_replace('/\s*\[(?:19|20)\d{2}\](?:\s*Ed\.?\s*[A-Z. ]+)?\s*$/iu','',$value);
         return trim($value);
+    }
+    public function leadCredit(string $credit): string {
+        return trim(preg_split('/\s+(?:featuring|feat\.?|ft\.?)\s+/iu',$credit,2)[0]);
     }
     private function similarity(string $a,string $b):float {
         $a=$this->text($a);$b=$this->text($b);if(!$a||!$b)return 0;
@@ -64,7 +68,7 @@ class DiscogsMatcher {
     }
     public function textQuery(Offer $offer):array {
         $identity=$this->expected($offer);
-        return array_filter(['type'=>'release','artist'=>$identity['artist'],'release_title'=>$identity['title'],'format'=>$this->searchFormat($offer),'per_page'=>5]);
+        return array_filter(['type'=>'release','artist'=>$this->leadCredit($identity['artist']),'release_title'=>$identity['title'],'format'=>$this->searchFormat($offer),'per_page'=>5]);
     }
     public function searchQueries(Offer $offer,?string $artistHint=null):array {
         $queries=[];$primary=$this->query($offer);$structured=$this->textQuery($offer);
@@ -112,6 +116,16 @@ class DiscogsMatcher {
         $releaseTitle=$this->title($release['title']??'');
         $titleScore=max($this->similarity($expected['title'],$releaseTitle),
             $this->similarity($expected['title'],$this->compilationTitle($releaseTitle,$expected['artist'])));
+        $lead=$this->leadCredit($sourceArtist);
+        if($titleScore===1.0 && $lead!==$sourceArtist && $lead!==''){
+            foreach($artists as $credit){
+                $name=$this->artistName($credit['name']??'');
+                if($this->text($name)===$this->text($lead)){
+                    $sourceArtistScore=1.0;
+                    if($this->text($this->leadCredit($expected['artist']))===$this->text($lead))$artistScore=1.0;
+                }
+            }
+        }
         if($artistHint){
             $prefix=$this->text($expected['artist']);$full=$this->text($this->artistName($this->title($offer->title)));$candidate=$this->text($this->title($release['title']??''));
             if($prefix!==''&&str_starts_with($full,$prefix.' ')){
