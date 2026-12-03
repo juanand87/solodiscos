@@ -17,15 +17,31 @@ class CatalogController extends Controller {
         if ($r->filled('q')) $query->whereHas('album',fn($q)=>$q->where(fn($q)=>$q->where('title','like','%'.$r->string('q').'%')->orWhere('artist','like','%'.$r->string('q').'%')));
         $query->groupBy('album_id','format');
         if(!$r->filled('q')&&!$r->filled('format')&&!$r->filled('condition')&&!$r->filled('sort')){
-            $popular=Cache::remember('home:popular-pick:v1',now()->addMinutes(15),function(){
-                $artists=DB::table('engagement_days as e')->join('albums as a','a.id','=','e.album_id')
-                    ->where('e.kind','album_view')->where('e.day','>=',today()->subDays(29))
-                    ->whereNotNull('a.artist')->where('a.artist','<>','')->groupBy('a.artist')
-                    ->orderByRaw('SUM(e.total) DESC')->orderBy('a.artist')->limit(50)->pluck('a.artist');
-                return Offer::available()->whereHas('album',fn($q)=>$q->whereIn('artist',$artists))
-                    ->select('album_id','format')->groupBy('album_id','format')->inRandomOrder()->first()?->only(['album_id','format'])??[];
-            });
-            if($popular)$query->orderByRaw('CASE WHEN album_id = ? AND format = ? THEN 0 ELSE 1 END',[$popular['album_id'],$popular['format']]);
+            $previous=$r->session()->get('home.editorial',[]);
+            $picks=$previous;
+            if((int)$r->input('page',1)===1 || !$picks){
+                $pool=Cache::remember('home:editorial-pool:v1',300,function(){
+                    return Offer::available()->join('albums as artist_album','artist_album.id','=','offers.album_id')
+                        ->whereIn(DB::raw('LOWER(artist_album.artist)'),array_map('mb_strtolower',config('home_artists')))
+                        ->select('offers.album_id','offers.format','artist_album.artist')->groupBy('offers.album_id','offers.format','artist_album.artist')
+                        ->havingRaw('COUNT(DISTINCT offers.store_id) >= 4')->toBase()->get();
+                });
+                $lastIds=array_column($previous,'album_id');
+                $choices=$pool->groupBy(fn($row)=>mb_strtolower($row->artist))->shuffle()->map(function($albums)use($lastIds){
+                    $fresh=$albums->whereNotIn('album_id',$lastIds);
+                    return ($fresh->isEmpty()?$albums:$fresh)->random();
+                })->sortBy(fn($row)=>(int)in_array($row->album_id,$lastIds));
+                $picks=$choices->take(5)->map(fn($row)=>['album_id'=>$row->album_id,'format'=>$row->format])->values()->all();
+                $r->session()->put('home.editorial',$picks);
+            }
+            if($picks){
+                $cases=[];$bindings=[];
+                foreach($picks as $position=>$pick){
+                    $cases[]="WHEN album_id = ? AND format = ? AND COUNT(DISTINCT store_id) >= 4 THEN $position";
+                    array_push($bindings,$pick['album_id'],$pick['format']);
+                }
+                $query->orderByRaw('CASE '.implode(' ',$cases).' ELSE 5 END',$bindings);
+            }
         }
         if ($r->input('sort','stores')==='stores') $query->orderByRaw('COUNT(DISTINCT store_id) DESC');
         elseif ($r->sort==='recent') $query->orderByRaw('MAX(updated_at) DESC');

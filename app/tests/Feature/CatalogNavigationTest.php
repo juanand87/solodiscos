@@ -65,12 +65,13 @@ class CatalogNavigationTest extends TestCase {
     }
     public function test_featured_shops_popular_first_disc_and_guest_rating():void {
         $offer=$this->catalogue(3);
-        $offer->album->update(['artist'=>'Popular Artist']);
+        $offer->album->update(['artist'=>'Soda Stereo']);
         \Illuminate\Support\Facades\DB::table('engagement_days')->insert([
             'metric_key'=>hash('sha256','popular'),'kind'=>'album_view','day'=>today(),'album_id'=>$offer->album_id,'format'=>'cd','total'=>12
         ]);
         foreach(['CDManía','Viniloteca','A','B','C','D','E','F','G'] as $i=>$name){
-            Store::create(['name'=>$name,'url'=>"https://s$i.example",'platform'=>'shopify','active'=>true,'logo_url'=>"https://s$i.example/logo.png"]);
+            $store=Store::create(['name'=>$name,'url'=>"https://s$i.example",'platform'=>'shopify','active'=>true,'logo_url'=>"https://s$i.example/logo.png"]);
+            if($i<3){$extra=$offer->replicate();$extra->store_id=$store->id;$extra->save();}
         }
         $page=$this->get('/')->assertOk();
         $this->assertSame($offer->album_id,$page->viewData('publications')->first()->album_id);
