@@ -168,7 +168,7 @@ class DiscogsEnrichment {
         }
         return $candidates;
     }
-    public function finish(object $item,Offer $offer,array $decision,int|null|false $original=false,bool $replaceUnresolved=false):void {
+    public function finish(object $item,Offer $offer,array $decision,int|null|false $original=false,bool $replaceUnresolved=false,bool $replaceClassification=false):void {
         $candidates=$decision['search_candidates']??array_map(fn($r)=>['id'=>$r['release']['id'],'title'=>$r['release']['title'],'master_id'=>$r['release']['master_id']??null,'evidence'=>$r['evidence']],$decision['candidates']??[]);
         $previous=DB::table('discogs_identifications')->where('offer_id',$offer->id)->first();
         $values=($decision['mapping']??[])+[
@@ -178,7 +178,7 @@ class DiscogsEnrichment {
         ];
         if($previous?->status==='confirmed'&&($decision['taxonomy_only_update']??false)){
             DB::table('discogs_identifications')->where('id',$previous->id)->update(['evidence'=>$values['evidence'],'reason'=>$values['reason'],'processed_at'=>now(),'updated_at'=>now()]);
-        }elseif($replaceUnresolved&&$previous&&!in_array($previous->status,['confirmed','reverted'])){
+        }elseif($previous&&($replaceClassification||($replaceUnresolved&&!in_array($previous->status,['confirmed','reverted'])))){
             $values['original_album_id']=$previous->original_album_id;$values['original_identity']=$previous->original_identity;$values['created_at']=$previous->created_at;
             DB::table('discogs_identifications')->where('id',$previous->id)->update($values);
         }else DB::table('discogs_identifications')->insertOrIgnore($values);

@@ -25,6 +25,9 @@ class CatalogIdentity {
             $artist=implode(' / ',$names);$title=$matcher->title($release['title']);
             if($decision['artist_only']??false){
                 $localTitle=$offer->album?->title??$matcher->expected($offer)['title'];
+                if(!$offer->album && $matcher->text($matcher->artistName($localTitle))===$matcher->text($artist.' '.$title)){
+                    $localTitle=$title;
+                }
                 $public=Album::firstOrCreate(['match_key'=>hash('sha256',json_encode(['discogs-artist-only',$artistIds,$localTitle],JSON_UNESCAPED_UNICODE))],['artist'=>mb_substr($artist,0,255),'title'=>mb_substr($localTitle,0,255)]);
                 $credit='https://www.discogs.com/artist/'.(int)$release['artists'][0]['id'];
                 if(!$public->identity_source_url)$public->update(['identity_source_url'=>$credit]);

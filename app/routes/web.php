@@ -101,6 +101,7 @@ Route::middleware('auth:web')->prefix('admin')->group(function() {
     Route::get('/integraciones/discogs/publicaciones/{offer}',[$integrations,'show'])->name('admin.integrations.show');
     Route::post('/integraciones/discogs/publicaciones/{offer}/buscar',[$integrations,'searchReview'])->middleware('throttle:60,1')->name('admin.integrations.review.search');
     Route::post('/integraciones/discogs/publicaciones/{offer}/seleccionar',[$integrations,'confirmReview'])->middleware('throttle:60,1')->name('admin.integrations.review.confirm');
+    Route::post('/integraciones/discogs/publicaciones/{offer}/clasificar',[$integrations,'classifyReview'])->name('admin.integrations.review.classify');
     Route::post('/integraciones/discogs/publicaciones/{offer}/candidatos',[$integrations,'candidates'])->middleware('throttle:10,1')->name('admin.integrations.candidates');
     Route::post('/integraciones/discogs/publicaciones/{offer}/revertir',[$integrations,'revert'])->name('admin.integrations.revert');
     Route::get('/chatbot',[\App\Http\Controllers\AiChatController::class,'settings'])->name('admin.chatbot');

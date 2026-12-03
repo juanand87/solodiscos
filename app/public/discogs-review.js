@@ -54,6 +54,7 @@
         try{
             let data=await post(form.action,{search_step:'0'});
             for(let attempt=0;data.fallback&&attempt<4;attempt++){message.textContent='No hubo coincidencias. Probando otra variante con el mismo formato…';data=await post(form.action,{search_step:String(data.next_step)});}
+            if(data.classified){location.reload();return;}
             if(data.automatic_id){
                 message.textContent='Confirmando el disco por código de barras…';
                 const result=await post(panel.dataset.confirmUrl,{review_token:data.review_token,release_id:String(data.automatic_id),automatic:'1'});

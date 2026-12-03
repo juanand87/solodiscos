@@ -15,8 +15,11 @@ class DiscogsArtistProcessor {
             if($sourceChanged)$decision=['status'=>'changed','reason'=>'La publicación cambió durante el análisis; requiere revisión manual.'];
             $previous=DB::table('discogs_identifications')->where('offer_id',$fresh->id)->first();
             if($previous?->status==='reverted')$decision=['status'=>'skipped','reason'=>'La asociación fue revertida; se conserva.'];
+            elseif(!$sourceChanged && isset($decision['local_category']) && $previous?->status!=='confirmed'){
+                $decision=app(DiscCategory::class)->decision($fresh,$decision['local_category']);
+            }
             elseif($previous?->status==='confirmed'){
-                if($sourceChanged||$decision['status']==='skipped')$decision=['status'=>'skipped','reason'=>'Se conserva la identificación anterior; sin cambios en su clasificación.'];
+                if($sourceChanged||isset($decision['local_category'])||$decision['status']==='skipped')$decision=['status'=>'skipped','reason'=>'Se conserva la identificación anterior; sin cambios en su clasificación.'];
                 else{
                     $taxonomy=$decision['taxonomy']??app(DiscogsTaxonomy::class)->missing();
                     $evidence=json_decode($previous->evidence??'[]',true)?:[];$evidence['taxonomy']=$taxonomy;
@@ -35,8 +38,13 @@ class DiscogsArtistProcessor {
         $service=app(DiscogsEnrichment::class);$offer=Offer::with('album')->find($item->offer_id);
         if(!$offer){$service->completeItem($item);return true;}
         $previous=DB::table('discogs_identifications')->where('offer_id',$offer->id)->first();
-        if($previous?->status==='reverted'||($previous?->status==='confirmed'&&$offer->discogs_taxonomy_checked_at))return $this->finish($item,$offer,['status'=>'skipped','reason'=>'Identificación y análisis de género/estilo ya realizados; se conservan.']);
+        $localCategory=json_decode($previous?->evidence??'{}',true)['local_category']??null;
+        if($previous?->status==='reverted'||($previous?->status==='confirmed'&&($offer->discogs_taxonomy_checked_at||$localCategory)))return $this->finish($item,$offer,['status'=>'skipped','reason'=>'Identificación anterior conservada.']);
         if($offer->excluded_reason||!in_array($offer->format,['cd','vinyl']))return $this->finish($item,$offer,['status'=>'skipped','reason'=>'El producto dejó de ser apto o no tiene formato CD/vinilo.']);
+        $categories=app(DiscCategory::class);
+        if($previous?->status!=='confirmed' && ($category=$categories->detect($offer))){
+            return $this->finish($item,$offer,['local_category'=>$category]);
+        }
         $state=$item->progress?json_decode($item->progress,true):[];$identity=app(CatalogIdentity::class);$options=$run->options??[];
         $state+=['fingerprint'=>$identity->fingerprint($offer),'search_step'=>0,'details'=>[]];
         unset($state['token'],$state['image'],$state['comparison']);
@@ -45,6 +53,9 @@ class DiscogsArtistProcessor {
             $remaining=3-count($state['examined_ids']??[]);
             $data=app(DiscogsReview::class)->search($offer,false,$state['search_step'],$options['artist']??null,true,$remaining);
             if($data['fallback']){$state['search_step']=$data['next_step'];return $this->save($item,$state);}
+            if(!$data['candidates'] && $previous?->status!=='confirmed' && $categories->missingArtist($offer)){
+                return $this->finish($item,$offer,['local_category'=>'Varios']);
+            }
             if(!$data['candidates'])return $this->finish($item,$offer,['status'=>'not_found','reason'=>'Sin candidatos en el formato de la tienda; pendiente de revisión manual.']);
             $state['candidates']=$data['candidates'];$state['total']=$data['total'];$state['next_search_step']=$data['next_search_step']??null;return $this->save($item,$state);
         }
@@ -77,6 +88,9 @@ class DiscogsArtistProcessor {
             $id=(int)($known['artist_discogs_id']??$reference['release']['artists'][0]['id']??0);$name=$known['artist_name']??$offer->album?->artist??'';
             $taxonomy=app(DiscogsTaxonomy::class)->classify($offer,isset($artists[$id])?[$artists[$id]['release']]:[],$id,$name);
             return $this->finish($item,$offer,['status'=>'confirmed','taxonomy'=>$taxonomy]);
+        }
+        if(!$artists && $categories->missingArtist($offer)){
+            return $this->finish($item,$offer,['local_category'=>'Varios']);
         }
         if(count($artists)!==1)return $this->finish($item,$offer,['status'=>'ambiguous','reason'=>count($artists)>1?'Los candidatos corresponden a artistas diferentes con nombres similares; requiere revisión manual.':'No se pudo confirmar el artista con los datos de la tienda; requiere revisión manual.','search_candidates'=>$summaries,'evidence'=>['scope'=>'artist_only']]);
         $winner=reset($artists);$artist=$winner['release']['artists'][0];

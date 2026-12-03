@@ -393,6 +393,44 @@ class DiscogsIntegrationTest extends TestCase {
         $this->assertTrue(json_decode(DB::table('discogs_identifications')->value('evidence'),true)['automatic_selection']);
         $this->assertSame(['Rock'],$offer->fresh()->discogs_genres);
     }
+    public function test_local_categories_classify_explicit_markers_and_allow_manual_correction():void {
+        $this->settings();
+        Http::fake();
+        $compilation=$this->offer(['album_id'=>null,'title'=>'VINILO VARIOUS ARTISTS / The Many Faces of Pink Floyd']);
+        $soundtrack=$this->offer(['album_id'=>null,'title'=>'Pink Floyd - More (OST)']);
+        $run=app(\App\Services\DiscogsArtistRuns::class)->start('Pink Floyd');
+        $this->advance($run);
+        $this->assertSame('Varios',$compilation->fresh()->album->artist);
+        $this->assertSame('OST',$soundtrack->fresh()->album->artist);
+        $this->assertSame('The Many Faces of Pink Floyd',$compilation->fresh()->album->title);
+        $path='/admin/integraciones/discogs/publicaciones/'.$compilation->id;
+        $this->actingAs(User::factory()->create())->postJson($path.'/buscar')->assertOk()->assertJsonPath('classified',true);
+        $this->post($path.'/clasificar',['category'=>'OST'])->assertRedirect();
+        $this->assertSame('OST',$compilation->fresh()->album->artist);
+        $this->post($path.'/revertir')->assertRedirect();
+        $this->assertNull($compilation->fresh()->album_id);
+        Http::assertNothingSent();
+    }
+    public function test_review_recognizes_artist_and_album_without_separator_in_cd_title():void {
+        $this->settings();
+        $offer=$this->offer(['album_id'=>null,'title'=>'PINK FLOYD The Wall','format'=>'cd','source_metadata'=>[]]);
+        Http::fake([
+            'api.discogs.com/database/search*'=>Http::response(['results'=>[
+                ['id'=>101,'title'=>'Pink Floyd - The Wall','format'=>['CD']],
+                ['id'=>102,'title'=>'Pink Floyd - The Wall','format'=>['Vinyl']],
+                ['id'=>103,'title'=>'Pink Floyd - Animals','format'=>['CD']],
+            ]]),
+            'api.discogs.com/releases/101'=>Http::response($this->release(['formats'=>[['name'=>'CD']]])),
+        ]);
+        $path='/admin/integraciones/discogs/publicaciones/'.$offer->id;
+        $token=$this->actingAs(User::factory()->create())->postJson($path.'/buscar')->assertOk()
+            ->assertJsonCount(1,'candidates')->assertJsonPath('candidates.0.id',101)->json('review_token');
+        Http::assertSent(fn($request)=>$request['q']==='pink floyd the wall'&&$request['format']==='CD');
+        $this->travel(1)->minutes();
+        $this->postJson($path.'/seleccionar',['review_token'=>$token,'release_id'=>101])->assertOk();
+        $this->assertSame('The Wall',$offer->fresh()->album->title);
+        $this->assertSame('Pink Floyd',$offer->fresh()->album->artist);
+    }
     private function offer(array $extra=[],?Store $store=null):Offer {
         $store??=Store::create(['name'=>'Shop '.Store::count(),'url'=>'https://shop'.Store::count().'.example','platform'=>'woocommerce','active'=>true]);
         $album=Album::firstOrCreate(['match_key'=>'dirty-pink'],['artist'=>'Vinilo Pink Floyd','title'=>'The Wall']);

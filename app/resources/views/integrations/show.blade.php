@@ -2,7 +2,7 @@
 @section('title','Identificación de publicación · SoloDiscos')
 @section('content')
 <link rel="stylesheet" href="{{ asset('integrations.css') }}?v=8">
-<script src="{{ asset('discogs-review.js') }}?v=7" defer></script>
+<script src="{{ asset('discogs-review.js') }}?v=8" defer></script>
 @if(request()->routeIs('admin.discogs.*'))@include('discogs.tabs')@endif
 <a class="back" href="{{ request()->routeIs('admin.discogs.*')?route('admin.discogs.index'):route('admin.integrations') }}">← Volver a {{ request()->routeIs('admin.discogs.*')?'revisión Discogs':'integraciones' }}</a>
 @if(!empty($nextOfferId))<a class="button secondary" href="{{ route('admin.discogs.offer',['offer'=>$nextOfferId,'queue'=>request()->input('queue')==='manual'?'manual':'pending']) }}">Siguiente pendiente →</a>@endif<h1>Identificación de publicación</h1>
@@ -18,6 +18,13 @@
 <p class="muted">Busca referencias en el formato de la tienda para identificar al artista y obtener género y estilo del mismo álbum. No se comparan portadas ni se asigna una edición; el título actual del álbum se conserva.</p>
 @if(!$integration->enabled)<p class="muted">Primero configura y activa Discogs en Integraciones.</p>@endif
 <p role="status" aria-live="polite" data-discogs-review-message></p><div data-discogs-review-results></div>
+@if(in_array($offer->format,['cd','vinyl'],true)&&!$offer->excluded_reason)
+<form method="post" action="{{ route('admin.integrations.review.classify',$offer) }}" class="integration-controls">
+    @csrf
+    <button class="button secondary" name="category" value="Varios">Clasificar como Varios</button>
+    <button class="button secondary" name="category" value="OST">Clasificar como OST</button>
+</form>
+@endif
 <div data-discogs-saved-result><span class="tag">{{ ['confirmed'=>'Identificado','ambiguous'=>'Coincidencias por confirmar','not_found'=>'Sin coincidencias','error'=>'Error de consulta','changed'=>'Origen modificado','reverted'=>'Revertido','skipped'=>'Omitido'][$match?->status]??'Pendiente' }}</span><p>{{ $match?->reason??'Todavía no se ha procesado.' }}</p>
 @php($evidence=$match?json_decode($match->evidence??'[]',true):[])
 @if($match?->status==='confirmed')<h3>Género y estilo</h3><p>Género: <strong>{{ implode(', ',$offer->discogs_genres??[])?:'Sin información confirmada' }}</strong><br>Estilo: <strong>{{ implode(', ',$offer->discogs_styles??[])?:'Sin información confirmada' }}</strong></p><p class="muted">{{ $evidence['taxonomy']['reason']??'Este registro todavía no tiene el nuevo análisis de género y estilo. Puedes completarlo desde Analizar por artista.' }}</p>@foreach($evidence['taxonomy']['release_ids']??[] as $reference)<a href="https://www.discogs.com/release/{{ (int)$reference }}" target="_blank" rel="noopener">Referencia de clasificación {{ (int)$reference }} ↗</a> @endforeach @endif

@@ -42,6 +42,13 @@ class DiscogsReview {
                 $album=explode(' = ',end($name),2)[0];
                 $rank=0;
                 foreach($titles as $title)$rank=max($rank,$matcher->albumTitleRank($title,$album));
+                if(count($name)===2){
+                    $credit=$matcher->artistName(explode(' = ',$name[0],2)[0]);
+                    $fullStoreTitle=$matcher->text($matcher->artistName($matcher->title($offer->title)));
+                    if($credit!=='' && $fullStoreTitle===$matcher->text($credit.' '.$album)){
+                        $rank=max($rank,2);
+                    }
+                }
                 if(isset($query['barcode'])){
                     $ids=app(ProductIdentifiers::class);
                     $codes=array_map(fn($code)=>$ids->gtin($code),$summary['barcodes']);
