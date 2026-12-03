@@ -158,7 +158,8 @@ class CatalogImporter {
                     $run->update(['continuation_state'=>['skipped'=>$skipped,'invalid_prices'=>$this->invalidPrices,'ignored_unavailable'=>$this->ignoredUnavailable],'status'=>'queued','message'=>'Avance guardado hasta la página '.$page.'. El siguiente lote continuará automáticamente.','heartbeat_at'=>now()]);
                     return;
                 }
-                sleep(2);
+                $pauseMs=(int)($wooSettings['page_pause_ms']??2000);
+                usleep($pauseMs * 1000);
             }
             $previous=$store->offers()->count();
             $total=$store->offers()->where('checked_at','>=',$started)->count();
