@@ -10,6 +10,7 @@ class StockAvailabilityVerifier {
         $store=$offer->store;
         if($store->platform==='prestashop')return app(PrestashopCatalog::class)->availability($store->url,$offer->url,$offer->external_id);
         if($store->platform==='cdmania')return app(CdmaniaCatalog::class)->availability($store->url,$offer->external_id);
+        if($store->platform==='jumpseller')return app(JumpsellerCatalog::class)->detail($store->url,$offer->url)['availability'];
         if($store->platform==='woocommerce'){
             $path=config('scraping.woocommerce_endpoints',[])[parse_url($store->url,PHP_URL_HOST)]??'/wp-json/wc/store/v1/products';
             $p=$this->client->get($store->url,$path.'/'.rawurlencode($offer->external_id),[],false);

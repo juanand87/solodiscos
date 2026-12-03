@@ -1,0 +1,56 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\{Offer, ScrapeRun, Store};
+use App\Services\{CatalogImporter, JumpsellerCatalog, StoreClient};
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class JumpsellerCatalogTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_import_completes_both_categories_without_publishing_preorders(): void
+    {
+        config(['scraping.jumpseller_pause_us' => 0]);
+        $base = 'https://music.example';
+        $store = Store::create(['name' => 'Music', 'url' => $base, 'platform' => 'jumpseller', 'active' => true, 'currency' => 'CLP', 'logo_checked_at' => now()]);
+        $client = \Mockery::mock(StoreClient::class);
+        $client->shouldReceive('html')->andReturnUsing(function ($origin, $path) use ($base) {
+            if ($path === '/vinilos') return $this->listing(['lp', 'preventa-lp']);
+            if ($path === '/cd') return $this->listing(['compact-disc'], 10);
+            $title = $path === '/preventa-lp' ? 'Artist - New Album (Preventa)' : 'Artist - Album';
+            return '<script type="application/ld+json">'.json_encode([
+                '@type' => 'Product', 'url' => $base.$path, 'name' => $title, 'sku' => '194397403312',
+                'offers' => ['availability' => 'https://schema.org/InStock', 'price' => '19900.0', 'priceCurrency' => 'CLP'],
+            ]).'</script>';
+        });
+        $this->app->instance(StoreClient::class, $client);
+        $run = ScrapeRun::create(['store_id' => $store->id]);
+        app(CatalogImporter::class)->run($run);
+        $this->assertSame('queued', $run->fresh()->status, $run->fresh()->message);
+        $this->assertNull($store->fresh()->last_success_at);
+        app(CatalogImporter::class)->run($run->fresh());
+        $this->assertSame('success', $run->fresh()->status, $run->fresh()->message);
+        $this->assertSame(['cd', 'vinyl'], Offer::available()->orderBy('format')->pluck('format')->all());
+        $this->assertDatabaseMissing('offers', ['url' => $base.'/preventa-lp', 'availability' => 'in_stock']);
+    }
+
+    public function test_listing_rejects_a_response_with_missing_cards(): void
+    {
+        $this->expectException(\RuntimeException::class);
+        app(JumpsellerCatalog::class)->listing('https://music.example', '<p class="theme-filters__count">1-30 de 480 productos</p>', 1);
+    }
+
+    private function listing(array $paths, int $id = 0): string
+    {
+        $count = count($paths);
+        $html = "<p class='theme-filters__count'>1-$count de $count productos</p>";
+        foreach ($paths as $path) {
+            $id++;
+            $html .= "<article class='product-block' data-product-id='$id'><a class='product-block__name' href='/$path'>Disco</a></article>";
+        }
+        return $html;
+    }
+}
