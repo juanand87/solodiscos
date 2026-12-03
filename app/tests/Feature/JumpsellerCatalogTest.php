@@ -14,10 +14,11 @@ class JumpsellerCatalogTest extends TestCase
     public function test_import_completes_both_categories_without_publishing_preorders(): void
     {
         config(['scraping.jumpseller_pause_us' => 0]);
-        $base = 'https://music.example';
-        $store = Store::create(['name' => 'Music', 'url' => $base, 'platform' => 'jumpseller', 'active' => true, 'currency' => 'CLP', 'logo_checked_at' => now()]);
+        $base = 'https://misticavinilos.cl';
+        $store = Store::create(['name' => 'Mística Vinilos', 'url' => 'https://www.misticavinilos.cl', 'platform' => 'jumpseller', 'active' => true, 'currency' => 'CLP', 'logo_checked_at' => now()]);
         $client = \Mockery::mock(StoreClient::class);
         $client->shouldReceive('html')->andReturnUsing(function ($origin, $path) use ($base) {
+            $this->assertSame($base, $origin);
             if ($path === '/vinilos') return $this->listing(['lp', 'preventa-lp']);
             if ($path === '/cd') return $this->listing(['compact-disc'], 10);
             $title = $path === '/preventa-lp' ? 'Artist - New Album (Preventa)' : 'Artist - Album';

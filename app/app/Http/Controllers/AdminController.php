@@ -50,6 +50,7 @@ class AdminController extends Controller {
         $url=rtrim(trim((string)$r->input('url')),'/');
         if($r->input('platform')==='cdmania'&&in_array(strtolower(parse_url($url,PHP_URL_HOST)??''),['cdmania.cl','www.cdmania.cl'],true)&&in_array(parse_url($url,PHP_URL_PATH)??'',['','/'],true))$url=\App\Services\CdmaniaCatalog::URL;
         if($r->input('platform')==='prestashop'&&in_array(strtolower(parse_url($url,PHP_URL_HOST)??''),['elevenstore.cl','www.elevenstore.cl'],true))$url=\App\Services\PrestashopCatalog::URL;
+        if($r->input('platform')==='jumpseller')$url=\App\Services\JumpsellerCatalog::origin($url);
         if($r->input('platform')==='woocommerce')$url=preg_replace('~/(?:tienda|shop)$~i','',$url);
         $r->merge(['url'=>$url]);
         $duplicateRule=function($attribute,$value,$fail)use($store){

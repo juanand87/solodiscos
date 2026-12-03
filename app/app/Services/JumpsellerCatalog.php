@@ -8,12 +8,20 @@ use RuntimeException;
 
 class JumpsellerCatalog
 {
+    public const MISTICA_URL = 'https://misticavinilos.cl';
     public const COLLECTIONS = [
         ['path' => '/vinilos', 'name' => 'Vinilo'],
         ['path' => '/cd', 'name' => 'CD'],
     ];
 
     public function __construct(private StoreClient $client) {}
+
+    public static function origin(string $base): string
+    {
+        return preg_match('~^https?://(?:www\.)?misticavinilos\.cl/?$~iD', $base)
+            ? self::MISTICA_URL
+            : rtrim($base, '/');
+    }
 
     private function xpath(string $html): DOMXPath
     {
@@ -30,6 +38,7 @@ class JumpsellerCatalog
 
     public function page(string $base, int $collection, int $page): array
     {
+        $base = self::origin($base);
         $category = self::COLLECTIONS[$collection];
         $source = $this->client->html($base, $category['path'], ['page' => $page]);
         $listing = $this->listing($base, $source, $page);
@@ -84,6 +93,7 @@ class JumpsellerCatalog
 
     public function detail(string $base, string $url): array
     {
+        $base = self::origin($base);
         return $this->parseDetail($this->client->html($base, $this->productPath($base, $url)), $url);
     }
 
