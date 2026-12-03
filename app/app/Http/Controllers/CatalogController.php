@@ -2,7 +2,7 @@
 namespace App\Http\Controllers;
 use App\Models\{Album,Offer,Store};
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\{Cache,DB};
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 class CatalogController extends Controller {
     public function index(Request $r) {
@@ -16,28 +16,29 @@ class CatalogController extends Controller {
         $query=Offer::select('album_id','format'); $filter($query);
         if ($r->filled('q')) $query->whereHas('album',fn($q)=>$q->where(fn($q)=>$q->where('title','like','%'.$r->string('q').'%')->orWhere('artist','like','%'.$r->string('q').'%')));
         $query->groupBy('album_id','format');
-        if(!$r->filled('q')&&!$r->filled('format')&&!$r->filled('condition')&&!$r->filled('sort')){
-            $previous=$r->session()->get('home.editorial',[]);
-            $picks=$previous;
+        if($r->input('sort')==='featured'){
+            $artists=array_map('mb_strtolower',config('home_artists'));
+            $query->whereHas('album',fn($q)=>$q->whereIn(DB::raw('LOWER(artist)'),$artists))
+                ->havingRaw('COUNT(DISTINCT store_id) >= 3');
+
+            $context=$r->only('q','format','condition');
+            $saved=$r->session()->get('home.featured',[]);
+            $picks=($saved['filters']??null)===$context?($saved['picks']??[]):[];
             if((int)$r->input('page',1)===1 || !$picks){
-                $pool=Cache::remember('home:editorial-pool:v1',300,function(){
-                    return Offer::available()->join('albums as artist_album','artist_album.id','=','offers.album_id')
-                        ->whereIn(DB::raw('LOWER(artist_album.artist)'),array_map('mb_strtolower',config('home_artists')))
-                        ->select('offers.album_id','offers.format','artist_album.artist')->groupBy('offers.album_id','offers.format','artist_album.artist')
-                        ->havingRaw('COUNT(DISTINCT offers.store_id) >= 4')->toBase()->get();
-                });
-                $lastIds=array_column($previous,'album_id');
-                $choices=$pool->groupBy(fn($row)=>mb_strtolower($row->artist))->shuffle()->map(function($albums)use($lastIds){
+                $pool=(clone $query)->with('album:id,artist')->get();
+                $lastIds=array_column($picks,'album_id');
+                $choices=$pool->groupBy(fn($row)=>Str::slug($row->album->artist))->shuffle()->map(function($albums)use($lastIds){
                     $fresh=$albums->whereNotIn('album_id',$lastIds);
                     return ($fresh->isEmpty()?$albums:$fresh)->random();
-                })->sortBy(fn($row)=>(int)in_array($row->album_id,$lastIds));
-                $picks=$choices->take(5)->map(fn($row)=>['album_id'=>$row->album_id,'format'=>$row->format])->values()->all();
-                $r->session()->put('home.editorial',$picks);
+                })->sortBy(fn($row)=>(int)in_array($row->album_id,$lastIds,true));
+                $picks=$choices->take(5)->map(fn($row)=>$row->only(['album_id','format']))->values()->all();
+                $r->session()->put('home.featured',['filters'=>$context,'picks'=>$picks]);
             }
             if($picks){
-                $cases=[];$bindings=[];
+                $cases=[];
+                $bindings=[];
                 foreach($picks as $position=>$pick){
-                    $cases[]="WHEN album_id = ? AND format = ? AND COUNT(DISTINCT store_id) >= 4 THEN $position";
+                    $cases[]="WHEN album_id = ? AND format = ? THEN $position";
                     array_push($bindings,$pick['album_id'],$pick['format']);
                 }
                 $query->orderByRaw('CASE '.implode(' ',$cases).' ELSE 5 END',$bindings);

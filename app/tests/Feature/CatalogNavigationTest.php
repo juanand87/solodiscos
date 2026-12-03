@@ -66,15 +66,14 @@ class CatalogNavigationTest extends TestCase {
     public function test_featured_shops_popular_first_disc_and_guest_rating():void {
         $offer=$this->catalogue(3);
         $offer->album->update(['artist'=>'Soda Stereo']);
-        \Illuminate\Support\Facades\DB::table('engagement_days')->insert([
-            'metric_key'=>hash('sha256','popular'),'kind'=>'album_view','day'=>today(),'album_id'=>$offer->album_id,'format'=>'cd','total'=>12
-        ]);
         foreach(['CDManía','Viniloteca','A','B','C','D','E','F','G'] as $i=>$name){
             $store=Store::create(['name'=>$name,'url'=>"https://s$i.example",'platform'=>'shopify','active'=>true,'logo_url'=>"https://s$i.example/logo.png"]);
-            if($i<3){$extra=$offer->replicate();$extra->store_id=$store->id;$extra->save();}
+            if($i<2){$extra=$offer->replicate();$extra->store_id=$store->id;$extra->save();}
         }
-        $page=$this->get('/')->assertOk();
+        $page=$this->get('/?sort=featured')->assertOk()->assertSee('Destacados');
+        $this->assertSame(1,$page->viewData('publications')->total());
         $this->assertSame($offer->album_id,$page->viewData('publications')->first()->album_id);
+        $this->assertSame(3,$this->get('/?sort=stores')->assertOk()->viewData('publications')->total());
         $shops=$page->viewData('partnerStores');
         $this->assertCount(7,$shops);
         $this->assertEqualsCanonicalizing(['CDManía','Viniloteca'],$shops->where('featured_link',true)->pluck('name')->all());
