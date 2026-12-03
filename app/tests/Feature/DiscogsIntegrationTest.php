@@ -180,6 +180,7 @@ class DiscogsIntegrationTest extends TestCase {
         $this->assertDatabaseMissing('discogs_identifications',['offer_id'=>$other->id]);
         $this->get('/admin/publicaciones/revision-discogs/registro/'.$run->id)->assertOk()->assertSee('Pink Floyd')->assertSee('Ver artista en Discogs');
         $this->get('/admin/publicaciones/revision-discogs?status=manual')->assertOk()->assertDontSee($offer->title);
+        $this->travel(1)->minutes();
         $token=$this->postJson('/admin/integraciones/discogs/publicaciones/'.$offer->id.'/buscar')->assertOk()->json('review_token');
         $this->postJson('/admin/integraciones/discogs/publicaciones/'.$offer->id.'/seleccionar',['review_token'=>$token,'release_id'=>101])->assertOk();
         $this->assertFalse(app(\App\Services\DiscogsArtistRuns::class)->manual()->where('id',$offer->id)->exists());
@@ -329,6 +330,23 @@ class DiscogsIntegrationTest extends TestCase {
         ApiIntegration::where('provider','discogs')->update(['next_request_at'=>null]);
         $this->postJson($path.'/seleccionar',['review_token'=>$token,'release_id'=>101])->assertOk();
         $this->assertSame(['Rock'],$offer->fresh()->discogs_genres);$this->assertSame(['Progressive Rock'],$offer->fresh()->discogs_styles);
+    }
+    public function test_artist_batch_checks_three_references_and_uses_the_best_album():void {
+        $this->settings();
+        $offer=$this->offer();
+        $responses=[];
+        $results=[];
+        foreach(['Animals','The Wall','Meddle','The Wall'] as $index=>$title){
+            $id=101+$index;
+            $results[]=['id'=>$id,'title'=>'Pink Floyd - '.$title,'format'=>['Vinyl']];
+            $responses['api.discogs.com/releases/'.$id]=Http::response($this->release(['id'=>$id,'title'=>$title,'styles'=>['Style '.$id]]));
+        }
+        $responses['api.discogs.com/database/search*']=Http::response(['results'=>$results]);
+        Http::fake($responses);
+        $run=app(\App\Services\DiscogsArtistRuns::class)->start('Pink Floyd');
+        $this->advance($run);
+        $this->assertSame(['Style 102'],$offer->fresh()->discogs_styles);
+        Http::assertNotSent(fn($request)=>str_ends_with($request->url(),'/releases/104'));
     }
     private function offer(array $extra=[],?Store $store=null):Offer {
         $store??=Store::create(['name'=>'Shop '.Store::count(),'url'=>'https://shop'.Store::count().'.example','platform'=>'woocommerce','active'=>true]);

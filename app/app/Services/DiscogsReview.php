@@ -12,16 +12,17 @@ class DiscogsReview {
         $parts=parse_url($url);
         return ($parts['scheme']??'')==='https'&&($parts['host']??'')==='i.discogs.com'&&!isset($parts['user'])&&!isset($parts['pass'])&&!isset($parts['port'])?$url:null;
     }
-    public function search(Offer $offer,bool $fallback=false,int $step=0,?string $artistHint=null,bool $artistOnly=false):array {
+    public function search(Offer $offer,bool $fallback=false,int $step=0,?string $artistHint=null,bool $artistOnly=false,int $candidateLimit=5):array {
         $offer->load('album');$matcher=app(DiscogsMatcher::class);
         if(!$matcher->searchFormat($offer))throw ValidationException::withMessages(['format'=>'Primero indica CD o vinilo en la publicación de la tienda.']);
         $queries=$matcher->searchQueries($offer,$artistHint);
         if($artistOnly){$artist=$artistHint??$matcher->expected($offer)['artist'];if($artist!=='')$queries[]=array_filter(['type'=>'release','artist'=>$matcher->artistName($artist),'format'=>$matcher->searchFormat($offer),'per_page'=>5]);}
         $step=$fallback?1:$step;$query=$queries[$step]??null;
         if(!$query)throw ValidationException::withMessages(['identity'=>'No hay otra variante de búsqueda. Revisa el artista y el título.']);
+        $query['per_page']=$candidateLimit;
         $data=app(DiscogsClient::class)->get('/database/search',$query);
         $candidates=[];
-        foreach(array_slice($data['results']??[],0,5) as $result) {
+        foreach(array_slice($data['results']??[],0,$candidateLimit) as $result) {
             if(!empty($result['type'])&&$result['type']!=='release')continue;
             if(!in_array($matcher->searchFormat($offer),(array)($result['format']??[]),true))continue;
             $summary=app(DiscogsEnrichment::class)->searchCandidates([$result])[0]??null;if(!$summary)continue;

@@ -42,14 +42,20 @@ class DiscogsArtistProcessor {
         unset($state['token'],$state['image'],$state['comparison']);
         if($state['fingerprint']!==$identity->fingerprint($offer))return $this->finish($item,$offer,['status'=>'changed','reason'=>'Cambió la publicación; requiere revisión manual.']);
         if(!isset($state['candidates'])){
-            $data=app(DiscogsReview::class)->search($offer,false,$state['search_step'],$options['artist']??null,true);
+            $remaining=3-count($state['examined_ids']??[]);
+            $data=app(DiscogsReview::class)->search($offer,false,$state['search_step'],$options['artist']??null,true,$remaining);
             if($data['fallback']){$state['search_step']=$data['next_step'];return $this->save($item,$state);}
             if(!$data['candidates'])return $this->finish($item,$offer,['status'=>'not_found','reason'=>'Sin candidatos en el formato de la tienda; pendiente de revisión manual.']);
             $state['candidates']=$data['candidates'];$state['total']=$data['total'];$state['next_search_step']=$data['next_search_step']??null;return $this->save($item,$state);
         }
-        $loaded=array_column($state['details'],'id');
+        $state['candidates']=array_slice($state['candidates'],0,3-count($state['examined_ids']??[]));
+        $state['details']=array_slice($state['details'],0,count($state['candidates']));
+        $loaded=array_merge(array_column($state['details'],'id'),$state['examined_ids']??[]);
         foreach($state['candidates'] as $candidate)if(!in_array((int)$candidate['id'],$loaded)){
-            $state['details'][]=app(DiscogsClient::class)->get('/releases/'.(int)$candidate['id']);return $this->save($item,$state);
+            $state['details'][]=app(DiscogsClient::class)->get('/releases/'.(int)$candidate['id']);
+            $loaded[]=(int)$candidate['id'];
+            if(array_diff(array_column($state['candidates'],'id'),$loaded))return $this->save($item,$state);
+            break;
         }
         $evaluated=[];$artists=[];$hint=$options['artist']??null;
         foreach($state['details'] as $release){
@@ -58,21 +64,24 @@ class DiscogsArtistProcessor {
                 $single=$release;$single['artists']=[$artist];
                 $evidence=app(DiscogsMatcher::class)->evaluate($offer,$single,'artist-only',$hint??$artist['name']);
                 $evaluated[]=['release'=>$single,'evidence'=>$evidence];
-                if($evidence['artist_score']>=.90&&!$evidence['format_mismatch'])$artists[(int)$artist['id']]=['release'=>$single,'evidence'=>$evidence];
+                if($evidence['artist_score']<.90||$evidence['format_mismatch'])continue;
+                $rank=[$evidence['title_score'],$evidence['barcode'],$evidence['catalog_number']??false,$evidence['artist_score']];
+                $id=(int)$artist['id'];
+                if(!isset($artists[$id])||$rank>$artists[$id]['rank'])$artists[$id]=['release'=>$single,'evidence'=>$evidence,'rank'=>$rank];
             }
         }
         $summaries=array_map(fn($c)=>array_diff_key($c,array_flip(['image','thumbnail'])),$state['candidates']);
-        if(!$artists&&isset($state['next_search_step'])){$state['search_step']=$state['next_search_step'];unset($state['candidates'],$state['next_search_step']);$state['details']=[];return $this->save($item,$state);}
+        if(!$artists&&count($loaded)<3&&isset($state['next_search_step'])){$state['examined_ids']=$loaded;$state['search_step']=$state['next_search_step'];unset($state['candidates'],$state['next_search_step']);$state['details']=[];return $this->save($item,$state);}
         if($previous?->status==='confirmed'){
             $known=json_decode($previous->evidence??'[]',true)?:[];$reference=count($artists)===1?reset($artists):null;
             $id=(int)($known['artist_discogs_id']??$reference['release']['artists'][0]['id']??0);$name=$known['artist_name']??$offer->album?->artist??'';
-            $taxonomy=app(DiscogsTaxonomy::class)->classify($offer,$state['details'],$id,$name);
+            $taxonomy=app(DiscogsTaxonomy::class)->classify($offer,isset($artists[$id])?[$artists[$id]['release']]:[],$id,$name);
             return $this->finish($item,$offer,['status'=>'confirmed','taxonomy'=>$taxonomy]);
         }
         if(count($artists)!==1)return $this->finish($item,$offer,['status'=>'ambiguous','reason'=>count($artists)>1?'Los candidatos corresponden a artistas diferentes con nombres similares; requiere revisión manual.':'No se pudo confirmar el artista con los datos de la tienda; requiere revisión manual.','search_candidates'=>$summaries,'evidence'=>['scope'=>'artist_only']]);
         $winner=reset($artists);$artist=$winner['release']['artists'][0];
         $winner['evidence']['accepted']=true;
-        $taxonomy=app(DiscogsTaxonomy::class)->classify($offer,$state['details'],(int)$artist['id'],app(DiscogsMatcher::class)->artistName($artist['name']));
+        $taxonomy=app(DiscogsTaxonomy::class)->classify($offer,[$winner['release']],(int)$artist['id'],app(DiscogsMatcher::class)->artistName($artist['name']));
         return $this->finish($item,$offer,['status'=>'confirmed','artist_only'=>true,'release'=>$winner['release'],'edition_confirmed'=>false,
             'taxonomy'=>$taxonomy,'evidence'=>$winner['evidence']+['artist_only'=>true,'scope'=>'artist_taxonomy','artist_discogs_id'=>(int)$artist['id'],'artist_name'=>app(DiscogsMatcher::class)->artistName($artist['name']),'edition_confirmed'=>false,'automatic_selection'=>true,'manual_review_required'=>false,'taxonomy'=>$taxonomy],
             'reason'=>'Artista identificado y normalizado. '.$taxonomy['reason'],'candidates'=>$evaluated]);
