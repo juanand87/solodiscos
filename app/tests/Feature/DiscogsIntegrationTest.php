@@ -451,6 +451,22 @@ class DiscogsIntegrationTest extends TestCase {
         $this->assertSame('Pink Floyd',$offer->fresh()->album->artist);
         $this->assertSame(['Rock'],$offer->fresh()->discogs_genres);
     }
+    public function test_discogs_search_ignores_format_prefix_and_anniversary_without_losing_album_numbers():void {
+        $this->settings();
+        $album=Album::create(['artist'=>'LP','title'=>'Pink Floyd / The Dark Side Of The Moon (50th Anniversary)','match_key'=>'format-as-artist']);
+        $offer=$this->offer(['title'=>'LP – '.$album->title,'album_id'=>$album->id,'source_metadata'=>[]]);
+        Http::fake(['api.discogs.com/database/search*'=>Http::response(['results'=>[
+            ['id'=>101,'title'=>'Pink Floyd - The Dark Side Of The Moon','format'=>['Vinyl']],
+            ['id'=>102,'title'=>'Pink Floyd - The Dark Side Of The Moon','format'=>['CD']],
+        ]])]);
+        $this->actingAs(User::factory()->create())->postJson('/admin/integraciones/discogs/publicaciones/'.$offer->id.'/buscar')
+            ->assertOk()->assertJsonCount(1,'candidates')->assertJsonPath('candidates.0.id',101);
+        Http::assertSent(fn($request)=>$request['artist']==='Pink Floyd'&&$request['release_title']==='The Dark Side Of The Moon'&&$request['format']==='Vinyl');
+        $matcher=app(DiscogsMatcher::class);
+        $other=$this->offer(['album_id'=>null,'title'=>'2CD | AC/DC / Live Vol. 2 [30 aniversario]','format'=>'cd']);
+        $this->assertSame(['artist'=>'AC/DC','title'=>'Live Vol. 2'],$matcher->expected($other));
+        $this->assertSame(0,$matcher->albumTitleRank('Live Vol. 2','Live Vol. 1'));
+    }
     private function offer(array $extra=[],?Store $store=null):Offer {
         $store??=Store::create(['name'=>'Shop '.Store::count(),'url'=>'https://shop'.Store::count().'.example','platform'=>'woocommerce','active'=>true]);
         $album=Album::firstOrCreate(['match_key'=>'dirty-pink'],['artist'=>'Vinilo Pink Floyd','title'=>'The Wall']);

@@ -19,7 +19,7 @@ class DiscogsReview {
         if($albumReview){
             $expected=$matcher->expected($offer);
             $titles=array_filter([$expected['title'],$offer->album?->title,$offer->title]);
-            $artist=$offer->album?->artist?:$expected['artist'];
+            $artist=$expected['artist'];
             $words=array_values(array_filter(explode(' ',$matcher->text($expected['title'])),fn($word)=>strlen($word)>=4));
             // Try separate title words so one retailer typo cannot hide the album.
             if($artist&&count($words)>1)foreach([end($words),reset($words)] as $word){

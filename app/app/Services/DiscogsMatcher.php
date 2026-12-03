@@ -3,13 +3,14 @@ namespace App\Services;
 use App\Models\Offer;
 use Illuminate\Support\Str;
 class DiscogsMatcher {
+    private const FORMAT_PREFIX='(?:vinilos?|vinyl|\d*\s*cds?|\d*\s*lps?|blu[ -]?ray)';
     public function text(string $value):string {
         $value=html_entity_decode($value,ENT_QUOTES|ENT_HTML5,'UTF-8');
         return trim(preg_replace('/[^a-z0-9]+/',' ',strtolower(Str::ascii($value))));
     }
     public function artistName(string $value):string {
         $value=$this->cleanArtistMarkers($value);
-        $value=preg_replace('/^\s*(?:\[?(?:cds?|vinilos?|vinyl|blu[ -]?ray|lp)\]?\s*[:–—-]?\s+)+/iu','',$value);
+        $value=preg_replace('~^\s*(?:\[?'.self::FORMAT_PREFIX.'\]?(?:\s*[:|–—-]\s*|\s+))+~iu','',$value);
         return trim(preg_replace('/\s+\(\d+\)$/','',$value));
     }
     public function cleanArtistMarkers(string $value):string {
@@ -17,6 +18,7 @@ class DiscogsMatcher {
     }
     public function title(string $value):string {
         $value=app(ProductNormalizer::class)->albumTitle($value);
+        $value=preg_replace('/\s*[\[(]\s*(?:\d+(?:st|nd|rd|th|[º°o])?\s*(?:anniversary|aniversario)(?:\s+(?:edition|edici[oó]n))?|(?:edici[oó]n\s+)?\d+\s+aniversario|(?:(?:19|20)\d{2}\s+)?(?:remaster(?:ed|izado)?|reedici[oó]n|reissue)(?:\s+(?:19|20)\d{2})?)\s*[\])]\s*$/iu','',$value);
         $value=preg_replace('/\s*\[(?:19|20)\d{2}\](?:\s*Ed\.?\s*[A-Z. ]+)?\s*$/iu','',$value);
         return trim($value);
     }
@@ -81,6 +83,14 @@ class DiscogsMatcher {
         $source=$offer->source_metadata??[];
         $parsed=app(ProductNormalizer::class)->parse($offer->title,'','unknown',$source,$offer->description??'');
         $storeTitle=$this->artistName($offer->title);
+        $artist=$this->artistName((string)($parsed['artist']?:$offer->album?->artist??''));
+        $formatAsArtist=preg_match('~^\[?'.self::FORMAT_PREFIX.'\]?$~iu',$artist);
+        if (($artist==='' || $formatAsArtist) && $storeTitle!==$offer->title) {
+            $parts=preg_split('~\s+[-–—/|]\s+|\s*:\s*~u',$storeTitle,2);
+            if(count($parts)===2 && trim($parts[0])!=='' && trim($parts[1])!==''){
+                return ['artist'=>trim($parts[0]),'title'=>$this->title($parts[1])];
+            }
+        }
         if (preg_match('~^(.+?)\s+(?:the\s+)?best\s+of\s*/\s*(.+)$~iu',$storeTitle,$parts)) {
             return ['artist'=>trim($parts[1]),'title'=>$this->title($parts[2])];
         }
