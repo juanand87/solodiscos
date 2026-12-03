@@ -54,28 +54,35 @@ class DiscogsReview {
             $summary['thumbnail']=$this->image($result['thumb']??null)??$summary['image'];$candidates[]=$summary;
         }
         if($albumReview)usort($candidates,fn($a,$b)=>$b['title_rank']<=>$a['title_rank']);
+        $exact=collect($candidates)->filter(fn($c)=>($c['title_rank']??0)>=3);
+        $sameRecord=$exact->map(fn($c)=>$matcher->text($c['title']))->unique()->count()===1;
+        $automaticId=$sameRecord?(int)$exact->first()['id']:null;
         $token=Str::random(40);$identity=app(CatalogIdentity::class);
-        Cache::put('discogs:review:'.$token,['offer_id'=>$offer->id,'fingerprint'=>$identity->fingerprint($offer),'store_image'=>$offer->image,'candidates'=>$candidates,'total'=>(int)($data['pagination']['items']??count($candidates))],now()->addHours(6));
-        return ['review_token'=>$token,'candidates'=>$candidates,'total'=>(int)($data['pagination']['items']??count($candidates)),
+        Cache::put('discogs:review:'.$token,['automatic_id'=>$automaticId,'offer_id'=>$offer->id,'fingerprint'=>$identity->fingerprint($offer),'store_image'=>$offer->image,'candidates'=>$candidates,'total'=>(int)($data['pagination']['items']??count($candidates))],now()->addHours(6));
+        return ['automatic_id'=>$automaticId,'review_token'=>$token,'candidates'=>$candidates,'total'=>(int)($data['pagination']['items']??count($candidates)),
             'fallback'=>!$candidates&&isset($queries[$step+1]),'next_step'=>!$candidates&&isset($queries[$step+1])?$step+1:null,
             'next_search_step'=>isset($queries[$step+1])?$step+1:null,
             'format'=>$matcher->searchFormat($offer),'method'=>isset($query['barcode'])?'barcode':(isset($query['q'])?'general':'text')];
     }
-    public function confirm(Offer $offer,string $token,int $releaseId,int $userId):array {
+    public function confirm(Offer $offer,string $token,int $releaseId,int $userId,bool $automatic=false):array {
         $snapshot=Cache::get('discogs:review:'.$token);$identity=app(CatalogIdentity::class);$matcher=app(DiscogsMatcher::class);
         if(!$snapshot||$snapshot['offer_id']!==$offer->id||!collect($snapshot['candidates'])->contains(fn($c)=>(int)$c['id']===$releaseId))throw ValidationException::withMessages(['candidate'=>'La selección venció o no corresponde a los candidatos mostrados. Busca nuevamente.']);
         if($snapshot['fingerprint']!==$identity->fingerprint($offer))throw ValidationException::withMessages(['offer'=>'La publicación cambió. Busca nuevamente antes de seleccionar.']);
         $release=app(DiscogsClient::class)->get('/releases/'.$releaseId);
         $format=$matcher->searchFormat($offer);
         if(!$format||!collect($release['formats']??[])->contains(fn($f)=>($f['name']??'')===$format)||(int)($release['id']??0)!==$releaseId||empty($release['artists'])||empty($release['title']))throw ValidationException::withMessages(['candidate'=>'La edición no coincide con el formato de la tienda o está incompleta. Elige otro candidato.']);
-        DB::transaction(function()use($offer,$snapshot,$release,$releaseId,$identity,$matcher,$userId){
+        if($automatic && (($snapshot['automatic_id']??null)!==$releaseId || !$matcher->evaluate($offer,$release,'barcode')['barcode'])){
+            return ['manual_required'=>true];
+        }
+        $selection=$automatic?'Artista identificado automáticamente por código de barras.':'Artista seleccionado por administración.';
+        DB::transaction(function()use($offer,$snapshot,$release,$releaseId,$identity,$matcher,$userId,$automatic,$selection){
             $offer=Offer::whereKey($offer->id)->lockForUpdate()->firstOrFail();$offer->load('album');
             if($snapshot['fingerprint']!==$identity->fingerprint($offer))throw ValidationException::withMessages(['offer'=>'La publicación cambió durante la consulta. Busca nuevamente.']);
             $previous=DB::table('discogs_identifications')->where('offer_id',$offer->id)->lockForUpdate()->first();
             $original=$previous?$previous->original_album_id:$offer->album_id;
             $originalIdentity=$previous?->original_identity??json_encode(['title'=>$offer->title,'format'=>$offer->format,'artist'=>$offer->album?->artist,'album'=>$offer->album?->title]);
-            $evidence=$matcher->evaluate($offer,$release,'manual');
-            $evidence['discogs_format']=$offer->format;$evidence['manual_selection']=true;$evidence['selected_by']=$userId;$evidence['selected_at']=now()->toIso8601String();$evidence['release_id']=$releaseId;
+            $evidence=$matcher->evaluate($offer,$release,$automatic?'barcode':'manual');
+            $evidence['discogs_format']=$offer->format;$evidence['manual_selection']=!$automatic;$evidence['automatic_selection']=$automatic;$evidence['selected_by']=$userId;$evidence['selected_at']=now()->toIso8601String();$evidence['release_id']=$releaseId;
             // A reference identifies the artist; its album and edition are not
             // assigned to the store product in this workflow.
             $evidence['edition_confirmed']=false;$evidence['artist_only']=true;$evidence['scope']='artist_taxonomy';$evidence['manual_review_required']=false;
@@ -86,13 +93,13 @@ class DiscogsReview {
             app(DiscogsTaxonomy::class)->save($offer,$taxonomy);
             DB::table('discogs_identifications')->updateOrInsert(['offer_id'=>$offer->id],$mapping+[
                 'original_album_id'=>$original,'fingerprint'=>$snapshot['fingerprint'],'lookup_key'=>app(DiscogsEnrichment::class)->lookupKey($offer),'status'=>'confirmed',
-                'reason'=>'Artista seleccionado por administración. '.$taxonomy['reason'],
+                'reason'=>$selection.' '.$taxonomy['reason'],
                 'evidence'=>json_encode($evidence),'candidates'=>json_encode(array_map(fn($c)=>array_diff_key($c,array_flip(['image','thumbnail'])),$snapshot['candidates'])),
                 'original_identity'=>$originalIdentity,'processed_at'=>now(),'created_at'=>$previous?->created_at??now(),'updated_at'=>now(),
             ]);
             $offer->update(['catalog_identity_id'=>DB::table('discogs_identifications')->where('offer_id',$offer->id)->value('id')]);
-            $run=\App\Models\DiscogsRun::create(['mode'=>'single','status'=>'completed','duration_days'=>0,'total'=>1,'processed'=>1,'started_at'=>now(),'finished_at'=>now(),'options'=>['selected_by'=>$userId,'scope'=>'artist_taxonomy'],'message'=>'Artista elegido en revisión individual.']);
-            DB::table('discogs_run_items')->insert(['run_id'=>$run->id,'offer_id'=>$offer->id,'status'=>'done','attempts'=>0,'finished_at'=>now(),'result'=>json_encode(['status'=>'confirmed','reason'=>'Artista elegido por administración. '.$taxonomy['reason'],'artist_only'=>true,'artist_id'=>$evidence['artist_discogs_id'],'artist_name'=>$evidence['artist_name'],'edition_confirmed'=>false,'taxonomy'=>$taxonomy])]);
+            $run=\App\Models\DiscogsRun::create(['mode'=>'single','status'=>'completed','duration_days'=>0,'total'=>1,'processed'=>1,'started_at'=>now(),'finished_at'=>now(),'options'=>['selected_by'=>$userId,'scope'=>'artist_taxonomy'],'message'=>$selection]);
+            DB::table('discogs_run_items')->insert(['run_id'=>$run->id,'offer_id'=>$offer->id,'status'=>'done','attempts'=>0,'finished_at'=>now(),'result'=>json_encode(['status'=>'confirmed','reason'=>$selection.' '.$taxonomy['reason'],'artist_only'=>true,'artist_id'=>$evidence['artist_discogs_id'],'artist_name'=>$evidence['artist_name'],'edition_confirmed'=>false,'taxonomy'=>$taxonomy])]);
         });
         Cache::forget('discogs:review:'.$token);
         return ['message'=>'Artista guardado. Género y estilo se completan cuando la referencia corresponde al mismo álbum. Se conservan los datos de la tienda.'];

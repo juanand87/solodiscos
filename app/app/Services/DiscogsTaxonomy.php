@@ -6,7 +6,8 @@ use Illuminate\Support\Facades\DB;
 class DiscogsTaxonomy {
     public const VERSION=1;
     private function titleKey(string $value,string $artist):string {
-        $matcher=app(DiscogsMatcher::class);$key=$matcher->text($matcher->title($value));$prefix=$matcher->text($artist);
+        $matcher=app(DiscogsMatcher::class);$value=preg_replace('/\s*\(\d+(?:st|nd|rd|th) anniversary(?: edition)?\)\s*$/iu','',$value);
+        $key=$matcher->text($matcher->title($value));$prefix=$matcher->text($artist);
         if($prefix!==''&&str_starts_with($key,$prefix.' '))$key=trim(substr($key,strlen($prefix)));
         return preg_replace('/^the\s+/','',$key);
     }

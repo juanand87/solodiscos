@@ -119,7 +119,7 @@ class IntegrationController extends Controller {
     }
     public function confirmReview(Request $request,Offer $offer,\App\Services\DiscogsReview $review) {
         $data=$request->validate(['review_token'=>'required|string|size:40','release_id'=>'required|integer|min:1']);
-        return $this->reviewAction(fn()=>$review->confirm($offer,$data['review_token'],(int)$data['release_id'],(int)$request->user()->id));
+        return $this->reviewAction(fn()=>$review->confirm($offer,$data['review_token'],(int)$data['release_id'],(int)$request->user()->id,$request->boolean('automatic')));
     }
     public function revert(Offer $offer) {
         DB::transaction(function()use($offer){

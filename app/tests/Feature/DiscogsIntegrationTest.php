@@ -380,6 +380,19 @@ class DiscogsIntegrationTest extends TestCase {
             ->assertOk()->assertJsonCount(2,'candidates')->assertJsonPath('candidates.0.id',101);
         Http::assertSent(fn($request)=>$request['barcode']==='888751842410'&&$request['format']==='Vinyl');
     }
+    public function test_equivalent_barcodes_auto_confirm_artist_and_anniversary_album_taxonomy():void {
+        $this->settings();
+        $offer=$this->offer(['title'=>'VINILO PINK FLOYD : DARK SIDE OF THE MOON (50TH ANNIVERSARY)','album_id'=>null,'source_metadata'=>['barcode'=>'196587202712']]);
+        $candidate=['id'=>101,'title'=>'Pink Floyd - The Dark Side Of The Moon','barcode'=>['0196587202712'],'format'=>['Vinyl']];
+        $release=$this->release(['title'=>'The Dark Side Of The Moon','identifiers'=>[['type'=>'Barcode','value'=>'1 96587 20271 2']]]);
+        Http::fake(['api.discogs.com/database/search*'=>Http::response(['results'=>[$candidate,array_replace($candidate,['id'=>102])]]),'api.discogs.com/releases/101'=>Http::response($release)]);
+        $path='/admin/integraciones/discogs/publicaciones/'.$offer->id;
+        $token=$this->actingAs(User::factory()->create())->postJson($path.'/buscar')->assertOk()->assertJsonPath('automatic_id',101)->json('review_token');
+        $this->travel(1)->minutes();
+        $this->postJson($path.'/seleccionar',['review_token'=>$token,'release_id'=>101,'automatic'=>1])->assertOk();
+        $this->assertTrue(json_decode(DB::table('discogs_identifications')->value('evidence'),true)['automatic_selection']);
+        $this->assertSame(['Rock'],$offer->fresh()->discogs_genres);
+    }
     private function offer(array $extra=[],?Store $store=null):Offer {
         $store??=Store::create(['name'=>'Shop '.Store::count(),'url'=>'https://shop'.Store::count().'.example','platform'=>'woocommerce','active'=>true]);
         $album=Album::firstOrCreate(['match_key'=>'dirty-pink'],['artist'=>'Vinilo Pink Floyd','title'=>'The Wall']);

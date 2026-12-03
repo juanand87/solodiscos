@@ -2,7 +2,7 @@
 @section('title','Identificación de publicación · SoloDiscos')
 @section('content')
 <link rel="stylesheet" href="{{ asset('integrations.css') }}?v=8">
-<script src="{{ asset('discogs-review.js') }}?v=6" defer></script>
+<script src="{{ asset('discogs-review.js') }}?v=7" defer></script>
 @if(request()->routeIs('admin.discogs.*'))@include('discogs.tabs')@endif
 <a class="back" href="{{ request()->routeIs('admin.discogs.*')?route('admin.discogs.index'):route('admin.integrations') }}">← Volver a {{ request()->routeIs('admin.discogs.*')?'revisión Discogs':'integraciones' }}</a>
 @if(!empty($nextOfferId))<a class="button secondary" href="{{ route('admin.discogs.offer',['offer'=>$nextOfferId,'queue'=>request()->input('queue')==='manual'?'manual':'pending']) }}">Siguiente pendiente →</a>@endif<h1>Identificación de publicación</h1>
