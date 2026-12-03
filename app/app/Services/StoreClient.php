@@ -24,6 +24,50 @@ class StoreClient {
         return $data;
     }
     public function html(string $base,string $path='/',array $query=[],bool $retry=true): string { return $this->request($base,$path,$query,'text/html',$retry); }
+    /** Fetch product pages in listing order, slowing down after a transient HTTP error. */
+    public function productPages(string $base, array $paths): \Generator {
+        $parallel = config('scraping.transport') !== 'system';
+        $pause = (int) config('scraping.jumpseller_pause_us', 200000);
+        foreach (array_chunk($paths, 2) as $pair) {
+            if (!$parallel || count($pair) === 1) {
+                foreach ($pair as $path) {
+                    yield $this->html($base, $path);
+                    usleep($pause);
+                }
+                continue;
+            }
+            $ips = $this->validateUrl($base);
+            $host = parse_url($base, PHP_URL_HOST);
+            $port = parse_url($base, PHP_URL_PORT) ?? (parse_url($base, PHP_URL_SCHEME) === 'https' ? 443 : 80);
+            $address = str_contains($ips[0], ':') ? '['.$ips[0].']' : $ips[0];
+            $responses = Http::pool(function ($pool) use ($pair, $base, $host, $port, $address) {
+                foreach ($pair as $path) {
+                    $pool->accept('text/html')->withUserAgent('SoloDiscos/1.0 catalog comparison')
+                        ->connectTimeout(10)->timeout(40)->withOptions([
+                            'allow_redirects' => false,
+                            'curl' => [CURLOPT_RESOLVE => ["$host:$port:$address"]],
+                            'progress' => static function ($total, $downloaded) {
+                                if ($downloaded > 20971520) throw new RuntimeException('Respuesta demasiado grande.');
+                            },
+                        ])->get($base.$path);
+                }
+            });
+            foreach ($responses as $index => $response) {
+                if ($response instanceof \Throwable) throw $response;
+                if (in_array($response->status(), [429,502,503,504], true)) {
+                    $parallel = false;
+                    sleep(max(5, min(60, (int) ($response->header('Retry-After') ?: 10))));
+                    yield $this->html($base, $pair[$index]);
+                    continue;
+                }
+                if ($response->redirect()) throw new RuntimeException('La tienda redirige. Configura su dominio final.');
+                $body = $response->throw()->body();
+                if (strlen($body) > 20971520) throw new RuntimeException('Respuesta demasiado grande.');
+                yield $body;
+            }
+            usleep($pause);
+        }
+    }
     public function imageBytes(string $url,int $redirects=3): string {
         $p=parse_url($url);
         if (!$p || isset($p['user']) || isset($p['pass']) || isset($p['fragment']) || empty($p['host']) || preg_match('/[\x00-\x20]/',$url)) throw new RuntimeException('URL de portada inválida.');

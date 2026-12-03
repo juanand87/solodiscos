@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\{Offer, ScrapeRun, Store};
 use App\Services\{CatalogImporter, JumpsellerCatalog, StoreClient};
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class JumpsellerCatalogTest extends TestCase
@@ -16,16 +17,19 @@ class JumpsellerCatalogTest extends TestCase
         config(['scraping.jumpseller_pause_us' => 0]);
         $base = 'https://misticavinilos.cl';
         $store = Store::create(['name' => 'Mística Vinilos', 'url' => 'https://www.misticavinilos.cl', 'platform' => 'jumpseller', 'active' => true, 'currency' => 'CLP', 'logo_checked_at' => now()]);
-        $client = \Mockery::mock(StoreClient::class);
-        $client->shouldReceive('html')->andReturnUsing(function ($origin, $path) use ($base) {
-            $this->assertSame($base, $origin);
-            if ($path === '/vinilos') return $this->listing(['lp', 'preventa-lp']);
-            if ($path === '/cd') return $this->listing(['compact-disc'], 10);
+        config(['scraping.transport' => 'http']);
+        $client = \Mockery::mock(StoreClient::class)->makePartial();
+        $client->shouldReceive('validateUrl')->with($base)->andReturn(['1.1.1.1']);
+        Http::fake(function ($request) use ($base) {
+            $this->assertSame('misticavinilos.cl', parse_url($request->url(), PHP_URL_HOST));
+            $path = parse_url($request->url(), PHP_URL_PATH);
+            if ($path === '/vinilos') return Http::response($this->listing(['lp', 'preventa-lp']));
+            if ($path === '/cd') return Http::response($this->listing(['compact-disc'], 10));
             $title = $path === '/preventa-lp' ? 'Artist - New Album (Preventa)' : 'Artist - Album';
-            return '<script type="application/ld+json">'.json_encode([
+            return Http::response('<script type="application/ld+json">'.json_encode([
                 '@type' => 'Product', 'url' => $base.$path, 'name' => $title, 'sku' => '194397403312',
                 'offers' => ['availability' => 'https://schema.org/InStock', 'price' => '19900.0', 'priceCurrency' => 'CLP'],
-            ]).'</script>';
+            ]).'</script>');
         });
         $this->app->instance(StoreClient::class, $client);
         $run = ScrapeRun::create(['store_id' => $store->id]);
@@ -42,6 +46,30 @@ class JumpsellerCatalogTest extends TestCase
     {
         $this->expectException(\RuntimeException::class);
         app(JumpsellerCatalog::class)->listing('https://music.example', '<p class="theme-filters__count">1-30 de 480 productos</p>', 1);
+    }
+
+    public function test_failed_detail_keeps_current_page_for_retry(): void
+    {
+        config(['scraping.transport' => 'http']);
+        $base = 'https://misticavinilos.cl';
+        $client = \Mockery::mock(StoreClient::class)->makePartial();
+        $client->shouldReceive('validateUrl')->with($base)->andReturn(['1.1.1.1']);
+        $this->app->instance(StoreClient::class, $client);
+        Http::fake([
+            $base.'/vinilos*' => Http::response($this->listing(['lp', 'other'])),
+            $base.'/lp' => Http::response('<script type="application/ld+json">'.json_encode([
+                '@type' => 'Product', 'url' => $base.'/lp', 'name' => 'Artist - Album',
+                'offers' => ['availability' => 'InStock', 'price' => 19900, 'priceCurrency' => 'CLP'],
+            ]).'</script>'),
+            $base.'/other' => Http::response('', 404),
+        ]);
+        $store = Store::create(['name' => 'Mística', 'platform' => 'jumpseller', 'url' => $base, 'next_page' => 1]);
+        $run = ScrapeRun::create(['store_id' => $store->id]);
+        app(CatalogImporter::class)->run($run);
+        $this->assertSame('failed', $run->fresh()->status);
+        $this->assertEquals(1, $store->fresh()->next_page);
+        $this->assertSame(0, $store->offers()->count());
+        $this->assertStringContainsString('404', $run->fresh()->message);
     }
 
     private function listing(array $paths, int $id = 0): string

@@ -42,12 +42,13 @@ class JumpsellerCatalog
         $category = self::COLLECTIONS[$collection];
         $source = $this->client->html($base, $category['path'], ['page' => $page]);
         $listing = $this->listing($base, $source, $page);
-        foreach ($listing['products'] as &$product) {
-            $product += $this->detail($base, $product['url']);
+        $paths = array_map(fn ($product) => $this->productPath($base, $product['url']), $listing['products']);
+        foreach ($this->client->productPages($base, $paths) as $index => $html) {
+            $product = &$listing['products'][$index];
+            $product += $this->parseDetail($html, $product['url']);
             $product['metadata'] = $category['name'].' '.$product['condition'];
             $product['source']['categories'] = [$category['name']];
             $product['source']['product_type'] = $category['name'];
-            usleep((int) config('scraping.jumpseller_pause_us', 200000));
         }
         unset($product);
         return $listing + ['category' => $category['name']];
