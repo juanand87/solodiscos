@@ -75,3 +75,16 @@
  body.storefront .album-offer .offer-info details[open]{grid-row:4}
 }
 @media(max-width:640px){body.storefront .album-offer .offer-price-details:not(:has(p)){display:none}}
+
+.album-header-rating{position:relative;z-index:1;text-align:center;grid-column:1/-1}
+.album-header-rating h2{font-size:1rem;margin:0}
+.album-header-rating form{margin:0}
+@media(min-width:1001px){
+  body.storefront .publication-heading{padding-right:310px}
+  body.storefront .publication-heading>div{flex:1;max-width:none}
+  .album-header-rating{flex:none;align-self:flex-start}
+}
+@media(min-width:641px) and (max-width:1000px){
+  body.storefront .publication-heading{flex-wrap:wrap;padding-right:145px}
+  .album-header-rating{flex-basis:100%;text-align:left}
+}
