@@ -11,7 +11,7 @@ class DiscCategory
     public function detect(Offer $offer): ?string
     {
         $title = Str::ascii(html_entity_decode($offer->title, ENT_QUOTES, 'UTF-8'));
-        if (preg_match('/\b(?:OST|BANDA SONORA|MUSICA DE PELICULA|(?:ORIGINAL|MOTION PICTURE|FILM) SOUNDTRACK)\b/i', $title)
+        if (preg_match('/\b(?:OST|BANDA SONORA|MUSICA DE PELICULA|SOUNDTRACK)\b/i', $title)
             || strcasecmp($offer->album?->artist ?? '', 'OST') === 0) {
             return 'OST';
         }

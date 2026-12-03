@@ -398,10 +398,12 @@ class DiscogsIntegrationTest extends TestCase {
         Http::fake();
         $compilation=$this->offer(['album_id'=>null,'title'=>'VINILO VARIOUS ARTISTS / The Many Faces of Pink Floyd']);
         $soundtrack=$this->offer(['album_id'=>null,'title'=>'Pink Floyd - More (OST)']);
+        $standalone=$this->offer(['album_id'=>null,'title'=>'Pink Floyd - More Soundtrack']);
         $run=app(\App\Services\DiscogsArtistRuns::class)->start('Pink Floyd');
         $this->advance($run);
         $this->assertSame('Varios',$compilation->fresh()->album->artist);
         $this->assertSame('OST',$soundtrack->fresh()->album->artist);
+        $this->assertSame('OST',$standalone->fresh()->album->artist);
         $this->assertSame('The Many Faces of Pink Floyd',$compilation->fresh()->album->title);
         $path='/admin/integraciones/discogs/publicaciones/'.$compilation->id;
         $this->actingAs(User::factory()->create())->postJson($path.'/buscar')->assertOk()->assertJsonPath('classified',true);
