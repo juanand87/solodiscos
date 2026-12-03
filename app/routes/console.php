@@ -4,6 +4,11 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
 use App\Models\Store;
 use App\Services\ScrapeDispatcher;
+// The worker holds an OS lock, so scheduled and manual starts share the same queue safely.
+Schedule::command('queue:drain --seconds=50 --memory=512')
+    ->everyMinute()
+    ->runInBackground()
+    ->appendOutputTo(storage_path('logs/catalogue-worker.log'));
 Schedule::command('discogs:work --seconds=45')->everyMinute()->withoutOverlapping(5)->when(fn()=>\Illuminate\Support\Facades\Schema::hasTable('api_integrations')&&\App\Models\ApiIntegration::where('provider','discogs')->where('enabled',true)->exists());
 Artisan::command('clicks:prune',function(){
     do{$ids=\Illuminate\Support\Facades\DB::table('outbound_clicks')->where('clicked_at','<',now()->subDays(30))->limit(1000)->pluck('id');
