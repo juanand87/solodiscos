@@ -8,15 +8,16 @@ use Illuminate\Support\Str;
 
 class DiscCategory
 {
-    public function detect(Offer $offer): ?string
+    public function detect(Offer $offer, bool $includeAlbumArtist = true): ?string
     {
         $title = Str::ascii(html_entity_decode($offer->title, ENT_QUOTES, 'UTF-8'));
+        $artist = $includeAlbumArtist ? ($offer->album?->artist ?? '') : '';
         if (preg_match('/\b(?:OST|BANDA SONORA|MUSICA DE PELICULA|SOUNDTRACK)\b/i', $title)
-            || strcasecmp($offer->album?->artist ?? '', 'OST') === 0) {
+            || strcasecmp($artist, 'OST') === 0) {
             return 'OST';
         }
         if (preg_match('/\b(?:VARIOS|VARIOUS)\b/i', $title)
-            || preg_match('/^(?:varios(?: artistas)?|various(?: artists)?)$/i', $offer->album?->artist ?? '')) {
+            || preg_match('/^(?:varios(?: artistas)?|various(?: artists)?)$/i', $artist)) {
             return 'Varios';
         }
         return null;
@@ -56,6 +57,10 @@ class DiscCategory
             $previous = DB::table('discogs_identifications')->where('offer_id', $offer->id)->first();
             $previousCategory = json_decode($previous?->evidence ?? '{}', true)['local_category'] ?? null;
             if (!$manual && $previous?->status === 'confirmed' && $previousCategory) {
+                if ($previousCategory === 'Varios' && !$this->detect($offer, false)
+                    && !(json_decode($previous->evidence ?? '{}', true)['manual_selection'] ?? false)) {
+                    return null;
+                }
                 return ['classified' => true];
             }
             if (!$manual && ($previous?->status === 'reverted' || ($previous?->status === 'confirmed' && $fallback))) {

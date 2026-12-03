@@ -433,6 +433,24 @@ class DiscogsIntegrationTest extends TestCase {
         $this->assertSame('The Wall',$offer->fresh()->album->title);
         $this->assertSame('Pink Floyd',$offer->fresh()->album->artist);
     }
+    public function test_review_retries_a_varios_fallback_and_finds_reordered_compilation_title():void {
+        $this->settings();
+        $offer=$this->offer(['album_id'=>null,'title'=>'PINK FLOYD The best of / a foot in the door','source_metadata'=>[]]);
+        $path='/admin/integraciones/discogs/publicaciones/'.$offer->id;
+        $this->actingAs(User::factory()->create())->post($path.'/clasificar',['category'=>'Varios'])->assertRedirect();
+        DB::table('discogs_identifications')->where('offer_id',$offer->id)->update(['evidence'=>json_encode(['artist_only'=>true,'local_category'=>'Varios','manual_selection'=>false])]);
+        $album='A Foot In The Door (The Best Of Pink Floyd)';
+        Http::fake([
+            'api.discogs.com/database/search*'=>Http::response(['results'=>[['id'=>101,'title'=>'Pink Floyd - '.$album,'format'=>['Vinyl']]]]),
+            'api.discogs.com/releases/101'=>Http::response($this->release(['title'=>$album])),
+        ]);
+        $token=$this->postJson($path.'/buscar')->assertOk()->assertJsonPath('candidates.0.id',101)->json('review_token');
+        Http::assertSent(fn($request)=>($request['artist']??null)==='PINK FLOYD'&&$request['release_title']==='a foot in the door'&&$request['format']==='Vinyl');
+        $this->travel(1)->minutes();
+        $this->postJson($path.'/seleccionar',['review_token'=>$token,'release_id'=>101])->assertOk();
+        $this->assertSame('Pink Floyd',$offer->fresh()->album->artist);
+        $this->assertSame(['Rock'],$offer->fresh()->discogs_genres);
+    }
     private function offer(array $extra=[],?Store $store=null):Offer {
         $store??=Store::create(['name'=>'Shop '.Store::count(),'url'=>'https://shop'.Store::count().'.example','platform'=>'woocommerce','active'=>true]);
         $album=Album::firstOrCreate(['match_key'=>'dirty-pink'],['artist'=>'Vinilo Pink Floyd','title'=>'The Wall']);

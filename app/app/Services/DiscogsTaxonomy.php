@@ -24,7 +24,7 @@ class DiscogsTaxonomy {
             if(!collect($release['artists']??[])->contains(fn($a)=>(int)($a['id']??0)===$artistId))continue;
             if(!collect($release['formats']??[])->contains(fn($f)=>($f['name']??'')===$matcher->searchFormat($offer)))continue;
             $releaseTitle=$this->titleKey($release['title']??'',$artistName);
-            if(!in_array($releaseTitle,$keys,true)){
+            if(!in_array($releaseTitle,$keys,true) && !in_array($matcher->compilationTitle($releaseTitle,$artistName),$keys,true)){
                 $nearTitle=collect($keys)->contains(fn($key)=>$matcher->albumTitleRank($key,$releaseTitle)>0);
                 if(!$nearTitle||!$matcher->evaluate($offer,$release,'barcode')['barcode'])continue;
             }

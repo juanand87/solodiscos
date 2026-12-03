@@ -80,17 +80,28 @@ class DiscogsMatcher {
     public function expected(Offer $offer):array {
         $source=$offer->source_metadata??[];
         $parsed=app(ProductNormalizer::class)->parse($offer->title,'','unknown',$source,$offer->description??'');
+        $storeTitle=$this->artistName($offer->title);
+        if (preg_match('~^(.+?)\s+(?:the\s+)?best\s+of\s*/\s*(.+)$~iu',$storeTitle,$parts)) {
+            return ['artist'=>trim($parts[1]),'title'=>$this->title($parts[2])];
+        }
         if(!$offer->album && preg_match('/^\s*(?:vinilo|vinyl|cd|lp)\s+([^:]+?)\s+:\s+(.+)$/iu',$offer->title,$parts)){
             return ['artist'=>$this->artistName($parts[1]),'title'=>$this->title($parts[2])];
         }
         return ['artist'=>$this->artistName((string)($parsed['artist']?:$offer->album?->artist??'')),'title'=>$this->title((string)($parsed['album']?:$offer->album?->title??$offer->title))];
+    }
+    public function compilationTitle(string $title,string $artist): string {
+        $credit=preg_quote($this->text($artist),'~');
+        if($credit==='')return $title;
+        return preg_replace('~\s+(?:the )?best of '.$credit.'$~','',$this->text($title));
     }
     public function evaluate(Offer $offer,array $release,string $method,?string $artistHint=null):array {
         $expected=$this->expected($offer);$artists=$release['artists']??[];$sourceArtist=$expected['artist'];$sourceArtistScore=0;$hintRecovery=false;
         if($artistHint)$expected['artist']=$this->artistName($artistHint);
         $artistScore=0;
         foreach($artists as $artist){$artistScore=max($artistScore,$this->similarity($expected['artist'],$this->artistName($artist['name']??'')));$sourceArtistScore=max($sourceArtistScore,$this->similarity($sourceArtist,$this->artistName($artist['name']??'')));}
-        $titleScore=$this->similarity($expected['title'],$this->title($release['title']??''));
+        $releaseTitle=$this->title($release['title']??'');
+        $titleScore=max($this->similarity($expected['title'],$releaseTitle),
+            $this->similarity($expected['title'],$this->compilationTitle($releaseTitle,$expected['artist'])));
         if($artistHint){
             $prefix=$this->text($expected['artist']);$full=$this->text($this->artistName($this->title($offer->title)));$candidate=$this->text($this->title($release['title']??''));
             if($prefix!==''&&str_starts_with($full,$prefix.' ')){

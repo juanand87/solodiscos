@@ -44,6 +44,9 @@ class DiscogsReview {
                 foreach($titles as $title)$rank=max($rank,$matcher->albumTitleRank($title,$album));
                 if(count($name)===2){
                     $credit=$matcher->artistName(explode(' = ',$name[0],2)[0]);
+                    if($matcher->text($credit)===$matcher->text($expected['artist'])){
+                        $rank=max($rank,$matcher->albumTitleRank($expected['title'],$matcher->compilationTitle($album,$credit)));
+                    }
                     $fullStoreTitle=$matcher->text($matcher->artistName($matcher->title($offer->title)));
                     if($credit!=='' && $fullStoreTitle===$matcher->text($credit.' '.$album)){
                         $rank=max($rank,2);
