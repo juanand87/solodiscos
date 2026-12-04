@@ -60,7 +60,7 @@ class StatisticsTest extends TestCase {
         $this->assertDatabaseCount('offer_events',4);
         $counts=app(CatalogStatistics::class)->summary(['store_id'=>$store->id,'from'=>now()->toDateString(),'to'=>now()->toDateString()])['counts'];
         $this->assertSame(1,$counts['added']);$this->assertSame(1,$counts['out_of_stock']);$this->assertArrayNotHasKey('restocked',$counts->all());
-        $this->actingAs(User::factory()->create())->get(route('statistics.index'))->assertOk()->assertSee('Vendidos')->assertSee('Posibles copias vendidas');
+        $this->actingAs(User::factory()->create())->get(route('statistics.index',['section'=>'catalogo']))->assertOk()->assertSee('Vendidos')->assertSee('Posibles copias vendidas');
     }
     public function test_first_observation_without_stock_is_only_a_baseline_and_later_restock_is_counted(): void {
         $store=$this->store();$offer=Offer::create(['store_id'=>$store->id,'external_id'=>'baseline','title'=>'Artist - Album','format'=>'cd','price'=>10000,'currency'=>'CLP','availability'=>'out_of_stock','url'=>'https://example.com/product']);
@@ -92,10 +92,10 @@ class StatisticsTest extends TestCase {
         $vinyl=$this->event($store,'Outside format','added','2026-11-26 12:00:00');$vinyl->update(['format'=>'vinyl']);
         $this->event($store,'Initial load item','added','2026-11-26 12:00:00',['initial_load'=>true]);
         $this->actingAs(User::factory()->create());$filters=['from'=>'2026-11-26','to'=>'2026-11-26','store_id'=>$store->id,'format'=>'cd'];
-        $this->get(route('statistics.index',$filters))->assertOk()->assertSee('Inside first')->assertSee('Inside last')
+        $this->get(route('statistics.index',['section'=>'catalogo']+$filters))->assertOk()->assertSee('Inside first')->assertSee('Inside last')
             ->assertDontSee('Outside date')->assertDontSee('Outside store')->assertDontSee('Outside format')->assertDontSee('Initial load item')
             ->assertViewHas('counts',fn($counts)=>$counts['added']===1 && $counts['restocked']===1);
-        $this->get(route('statistics.index',$filters+['include_initial'=>1]))->assertOk()->assertSee('Initial load item');
+        $this->get(route('statistics.index',['section'=>'catalogo']+$filters+['include_initial'=>1]))->assertOk()->assertSee('Initial load item');
     }
     public function test_csv_exports_all_filtered_rows_not_only_page_and_neutralizes_formulas(): void {
         $store=$this->store();$this->actingAs(User::factory()->create());
@@ -110,7 +110,7 @@ class StatisticsTest extends TestCase {
     public function test_statistics_and_export_are_private_and_invalid_filters_are_rejected(): void {
         $this->get(route('statistics.index'))->assertRedirect('/login');$this->get(route('statistics.export'))->assertRedirect('/login');
         $this->actingAs(User::factory()->create());
-        $this->get(route('statistics.index'))->assertOk()->assertSee('No hay movimientos');
+        $this->get(route('statistics.index',['section'=>'catalogo']))->assertOk()->assertSee('No hay movimientos');
         $this->get(route('statistics.index',['from'=>'2026-11-27','to'=>'2026-11-26']))->assertSessionHasErrors('to');
         $this->get(route('statistics.export',['format'=>'dvd']))->assertSessionHasErrors('format');
         $this->get(route('statistics.export',['store_id'=>999]))->assertSessionHasErrors('store_id');

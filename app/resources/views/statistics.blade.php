@@ -2,23 +2,41 @@
 @section('title','Estadísticas · SoloDiscos')
 @section('content')
 <link rel="stylesheet" href="{{ asset('statistics.css') }}">
-<div class="heading"><div><span class="eyebrow">MOVIMIENTOS DEL CATÁLOGO</span><h1>Estadísticas.</h1><p>{{ !empty($filters['store_id']) ? $stores->firstWhere('id',(int)$filters['store_id'])?->name : 'Todas las tiendas' }} · del {{ $filters['from'] }} al {{ $filters['to'] }}</p></div><a class="button secondary" href="{{ route('statistics.export',$filters) }}">Exportar a CSV</a></div>
+<div class="heading"><div><h1>{{ ['resumen'=>'Resumen general','audiencia'=>'Audiencia','catalogo'=>'Catálogo','tiendas'=>'Rendimiento de tiendas'][$section] }}</h1><p>{{ !empty($filters['store_id']) ? $stores->firstWhere('id',(int)$filters['store_id'])?->name : 'Todas las tiendas' }} · del {{ $filters['from'] }} al {{ $filters['to'] }}</p></div><a class="button secondary" href="{{ route('statistics.export',$filters) }}">Exportar movimientos a CSV</a></div>
 <form class="panel statistics-filters" method="get" action="{{ route('statistics.index') }}">
+<input type="hidden" name="section" value="{{ $section }}">
 <label>Tienda<select name="store_id"><option value="">Todas las tiendas</option>@foreach($stores as $store)<option value="{{ $store->id }}" @selected(($filters['store_id']??'')==$store->id)>{{ $store->name }}{{ !$store->active?' (pausada)':'' }}</option>@endforeach</select></label>
 <label>Desde<input type="date" name="from" required value="{{ $filters['from'] }}"></label><label>Hasta<input type="date" name="to" required value="{{ $filters['to'] }}"></label>
 <label>Formato<select name="format"><option value="">CD y vinilo</option><option value="cd" @selected(($filters['format']??'')==='cd')>CD</option><option value="vinyl" @selected(($filters['format']??'')==='vinyl')>Vinilo</option></select></label>
 <label>Movimiento<select name="type"><option value="">Todos</option>@foreach($types as $key=>$label)<option value="{{ $key }}" @selected(($filters['type']??'')===$key)>{{ $label }}</option>@endforeach</select></label>
 <label class="check"><input type="checkbox" name="include_initial" value="1" @checked($filters['include_initial']??false)> Incluir carga inicial</label>
-<div><button class="button">Aplicar filtros</button> <a href="{{ route('statistics.index') }}">Restablecer</a></div></form>
+<div><button class="button">Aplicar filtros</button> <a href="{{ route('statistics.index',['section'=>$section]) }}">Restablecer</a></div></form>
+@if($section==='resumen')
+<section class="panel"><h2>Todo SoloDiscos</h2><p>Navegadores-día del sitio <strong>{{ number_format($traffic['visitors'],0,',','.') }}</strong></p></section>
+<section class="panel"><h2>{{ $stores->firstWhere('id',(int)($filters['store_id']??0))?->name ?? 'Todas las tiendas' }}</h2><div class="statistics-cards">@foreach(['views'=>'Consultas de discos','clicks'=>'Clics hacia tiendas'] as $key=>$label)<div><span>{{ $label }}</span><strong>{{ number_format($metrics[$key],0,',','.') }}</strong></div>@endforeach</div>
+<a href="{{ route('statistics.index',$filters+['section'=>'tiendas']) }}">Ver rendimiento y discos más consultados →</a></section>
+<section class="panel"><h2>Discos con más clics</h2><ol>@forelse(collect($metrics['topClicks'])->take(5) as $disc)<li>{{ $disc->title }} · {{ $disc->total }} clics</li>@empty<li>Sin clics registrados en el período.</li>@endforelse</ol></section>
+@endif
+@if($section==='catalogo')
 <p class="muted">Medimos los cambios desde que cada producto se registra en SoloDiscos. «Agotados» cuenta solo el paso confirmado de con stock a sin stock; «Reposiciones», el paso de sin stock a con stock. Encontrar por primera vez un disco agotado no es un movimiento. «Recién agregados» son novedades disponibles detectadas en SoloDiscos, no necesariamente discos de condición nueva. Las fechas corresponden a la detección. Un agotamiento no confirma una venta.</p>
+@endif
+@if($section==='audiencia')
 @include('web-traffic')
+@endif
+@if($section==='tiendas')
 @include('engagement-dashboard')
 <p><a class="button" href="{{ route('statistics.clicks',array_intersect_key($filters,array_flip(['from','to','store_id','format']))) }}">Ver detalle de clics hacia las tiendas</a></p>
+@endif
+@if($section==='catalogo')
 <div class="statistics-cards">@foreach($types as $key=>$label)<a class="panel" href="{{ route('statistics.index',array_merge($filters,['type'=>$key])) }}"><span>{{ $key==='possible_sale'?'Vendidos':$label }}</span><strong>{{ number_format($counts[$key]??0,0,',','.') }}</strong>@if($key==='possible_sale')<small>Posibles copias vendidas</small>@endif</a>@endforeach</div>
 <p class="muted">«Vendidos» suma posibles copias por la diferencia entre cantidades de stock. Al agotarse o desaparecer después de una extracción completa, la cantidad pasa a cero y se cuenta el stock anterior; si la tienda no informa cantidades, se estima una unidad. Las estimaciones no son ventas confirmadas; pueden incluir ajustes de inventario o retiradas. El registro indica su origen. Los demás cuadros cuentan movimientos, no copias. El filtro de movimiento afecta al listado y al CSV.</p>
+@endif
+@if($section==='tiendas')
 <section class="panel"><h2>Resumen por tienda</h2><div class="table-wrap"><table><thead><tr><th>Tienda</th>@foreach($types as $label)<th>{{ $label }}</th>@endforeach</tr></thead><tbody>
-@forelse($byStore as $row)<tr><td><a href="{{ route('statistics.index',array_merge($filters,['store_id'=>$row['id']])) }}">{{ $row['name'] }}</a></td>@foreach($types as $key=>$label)<td>{{ number_format($row['counts'][$key]??0,0,',','.') }}</td>@endforeach</tr>@empty<tr><td colspan="6">No hay movimientos para estos filtros.</td></tr>@endforelse
+@forelse($byStore as $row)<tr><td><a href="{{ route('statistics.index',array_merge($filters,['store_id'=>$row['id'],'section'=>'tiendas'])) }}">{{ $row['name'] }}</a></td>@foreach($types as $key=>$label)<td>{{ number_format($row['counts'][$key]??0,0,',','.') }}</td>@endforeach</tr>@empty<tr><td colspan="6">No hay movimientos para estos filtros.</td></tr>@endforelse
 </tbody></table></div></section>
+@endif
+@if($section==='catalogo')
 <section class="panel"><div class="section-heading"><h2>{{ $types[$filters['type']??'']??'Todos los movimientos' }}</h2><p>{{ number_format($events->total(),0,',','.') }} registros</p></div>
 <p class="muted">«Recién agregado» es la primera detección de una oferta en SoloDiscos, aunque el álbum ya exista en otra tienda. La carga inicial se oculta por defecto. El formato y los datos del disco corresponden a su clasificación actual.</p>
 <div class="table-wrap"><table><thead><tr><th>Detección</th><th>Movimiento</th><th>Disco / tienda</th><th>Formato</th><th>Precio anterior → registrado</th><th>Referencia anterior</th></tr></thead><tbody>
@@ -28,4 +46,5 @@
 <td>@if($event->previous_checked_at){{ Carbon\Carbon::parse($event->previous_checked_at)->format('d/m/Y H:i') }}@else—@endif @if($event->historical)<br><small>Historial recuperado</small>@endif</td></tr>
 @empty<tr><td colspan="6">No hay movimientos para estos filtros. Puedes ampliar las fechas o incluir la carga inicial.</td></tr>@endforelse
 </tbody></table></div>{{ $events->links('pagination') }}</section>
+@endif
 @endsection

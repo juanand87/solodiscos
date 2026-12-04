@@ -1,0 +1,4 @@
+.sd-sidebar{background:white;border-right:1px solid #dce2dc;padding:12px;color:#20372a}
+.sd-sidebar nav{display:grid;gap:3px}.sd-sidebar a,.sd-sidebar summary{display:block;padding:9px 12px;color:inherit;border-radius:7px;text-decoration:none;font-weight:550;cursor:pointer}.sd-sidebar details summary{display:list-item}.sd-sidebar details a{padding-left:26px;font-size:.91em}.sd-sidebar a:hover,.sd-sidebar summary:hover{background:#f1f5eb}.sd-sidebar a[aria-current=page]{background:#e6efce;color:#375700}.sd-menu-button{display:none}
+@media(min-width:901px){body:has(.sd-sidebar){padding-left:220px}.sd-sidebar{position:fixed;inset:0 auto 0 0;width:220px;box-sizing:border-box;overflow-y:auto;z-index:10}.sd-sidebar::before{content:"Administración";display:block;padding:16px 12px;color:#526452;font-weight:650}}
+@media(max-width:900px){.sd-menu-button{display:block}.sd-menu-button[aria-expanded=false]+nav{display:none}}
