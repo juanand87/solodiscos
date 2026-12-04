@@ -28,6 +28,14 @@ class StatisticsTest extends TestCase {
             'type'=>$type,'occurred_at'=>$date,'price'=>10000,'currency'=>'CLP','availability'=>'in_stock','initial_load'=>false,'historical'=>false]);
         return $offer;
     }
+    public function test_admin_can_open_executive_summary_market_and_exports(): void
+    {
+        $this->actingAs(User::factory()->create());
+        foreach (['resumen'=>'Ratio clics / consultas','mercado'=>'Oportunidades de reposición','informes'=>'Descargar CSV'] as $section=>$label) {
+            $this->get(route('statistics.index',['section'=>$section]))->assertOk()->assertSee($label);
+        }
+    }
+
     public function test_import_records_initial_load_new_offers_and_real_transitions_without_duplicates(): void {
         $this->travelTo(now()->setDate(2026,11,26)->setTime(10,0));$store=$this->store();$this->import($store,[$this->product()]);
         $this->assertDatabaseHas('offer_events',['type'=>'added','initial_load'=>true]);

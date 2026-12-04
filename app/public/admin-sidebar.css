@@ -9,3 +9,12 @@
 body:has(.sd-sidebar) main{max-width:1320px;margin-inline:0}
 body:has(.sd-sidebar) .admin-header{padding-inline:24px}.sd-sidebar{position:fixed;inset:0 auto 0 var(--workspace-gutter);width:var(--sidebar-width);box-sizing:border-box;overflow-y:auto;z-index:10}.sd-sidebar::before{content:"Administración";display:block;padding:16px 12px;color:#526452;font-weight:650}}
 @media(max-width:900px){.sd-menu-button{display:block}.sd-menu-button[aria-expanded=false]+nav{display:none}}
+.sd-sidebar #sd-menu a{display:flex;align-items:center;gap:9px}
+.sd-icon{flex:none;vertical-align:middle}
+.sd-sidebar details .sd-icon,.sd-kpis .sd-icon{color:#608408}
+.sd-sidebar details a .sd-icon{box-sizing:content-box;padding:6px;background:#eef4df;border-radius:6px}
+.sd-sidebar #sd-menu details a{padding:8px 5px;border-top:1px solid #e5e9df}
+.sd-sidebar details a small{display:block;font-size:11px;color:#52604f;font-weight:400}
+.sd-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:16px 0}
+.sd-kpis>div{display:grid;gap:5px;background:white;border:1px solid #dce2dc;border-radius:10px;padding:14px}
+.sd-kpis strong{font-size:24px;color:#547500}.sd-kpis span{font-size:14px}

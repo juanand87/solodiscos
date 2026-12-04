@@ -6,19 +6,30 @@
 <link rel="stylesheet" href="{{ asset('engagement.css') }}?v=2">
 @include('engagement-modal')
 @endif
-<div class="heading"><div><h1>{{ ['resumen'=>'Resumen general','audiencia'=>'Audiencia','catalogo'=>'Catálogo','tiendas'=>'Rendimiento de tiendas'][$section] }}</h1><p>{{ !empty($filters['store_id']) ? $stores->firstWhere('id',(int)$filters['store_id'])?->name : 'Todas las tiendas' }} · del {{ $filters['from'] }} al {{ $filters['to'] }}</p></div><a class="button secondary" href="{{ route('statistics.export',$filters) }}">Exportar movimientos a CSV</a></div>
+<div class="heading"><div><h1>{{ ['resumen'=>'Resumen general','audiencia'=>'Audiencia','catalogo'=>'Catálogo','tiendas'=>'Rendimiento de tiendas','mercado'=>'Inteligencia de mercado','informes'=>'Informes'][$section] }}</h1><p>@if($section==='resumen')Estadísticas de SoloDiscos · @endif{{ !empty($filters['store_id']) ? $stores->firstWhere('id',(int)$filters['store_id'])?->name : 'Todas las tiendas' }} · del {{ $filters['from'] }} al {{ $filters['to'] }}</p></div>@if($section==='catalogo')<a class="button secondary" href="{{ route('statistics.export',$filters) }}">Exportar movimientos a CSV</a>@endif</div>
 <form class="panel statistics-filters" method="get" action="{{ route('statistics.index') }}">
 <input type="hidden" name="section" value="{{ $section }}">
-<label>Tienda<select name="store_id"><option value="">Todas las tiendas</option>@foreach($stores as $store)<option value="{{ $store->id }}" @selected(($filters['store_id']??'')==$store->id)>{{ $store->name }}{{ !$store->active?' (pausada)':'' }}</option>@endforeach</select></label>
+<label>Tienda seleccionada<select name="store_id"><option value="">Todas las tiendas</option>@foreach($stores as $store)<option value="{{ $store->id }}" @selected(($filters['store_id']??'')==$store->id)>{{ $store->name }}{{ !$store->active?' (pausada)':'' }}</option>@endforeach</select></label>
 <label>Desde<input type="date" name="from" required value="{{ $filters['from'] }}"></label><label>Hasta<input type="date" name="to" required value="{{ $filters['to'] }}"></label>
 <label>Formato<select name="format"><option value="">CD y vinilo</option><option value="cd" @selected(($filters['format']??'')==='cd')>CD</option><option value="vinyl" @selected(($filters['format']??'')==='vinyl')>Vinilo</option></select></label>
+@if($section!=='resumen')
 <label>Movimiento<select name="type"><option value="">Todos</option>@foreach($types as $key=>$label)<option value="{{ $key }}" @selected(($filters['type']??'')===$key)>{{ $label }}</option>@endforeach</select></label>
 <label class="check"><input type="checkbox" name="include_initial" value="1" @checked($filters['include_initial']??false)> Incluir carga inicial</label>
+@endif
 <div><button class="button">Aplicar filtros</button> <a href="{{ route('statistics.index',['section'=>$section]) }}">Restablecer</a></div></form>
 @if($section==='resumen')
-<section class="panel"><h2>Todo SoloDiscos</h2><p>Navegadores-día del sitio <strong>{{ number_format($traffic['visitors'],0,',','.') }}</strong></p></section>
-<section class="panel"><h2>{{ $stores->firstWhere('id',(int)($filters['store_id']??0))?->name ?? 'Todas las tiendas' }}</h2><div class="statistics-cards">@foreach(['views'=>'Consultas de discos','clicks'=>'Clics hacia tiendas'] as $key=>$label)<div><span>{{ $label }}</span><strong>{{ number_format($metrics[$key],0,',','.') }}</strong></div>@endforeach</div>
-<a href="{{ route('statistics.index',$filters+['section'=>'tiendas']) }}">Ver rendimiento y discos más consultados →</a></section>
+<div class="sd-kpis">
+@foreach([
+    ['users','Navegadores-día del sitio',$traffic['visitors']],
+    ['eye','Consultas de discos',$metrics['views']],
+    ['click','Clics a tienda',$metrics['clicks']],
+    ['ratio','Ratio clics / consultas',$metrics['views'] ? number_format(100*$metrics['clicks']/$metrics['views'],1,',','.').'%' : '—'],
+    ['add','Recién agregados',$counts['added']??0],
+    ['bag','Posibles copias vendidas',$counts['possible_sale']??0],
+] as [$icon,$label,$value])
+<div>@include('admin-icon')<strong>{{ is_numeric($value)?number_format($value,0,',','.'):$value }}</strong><span>{{ $label }}</span></div>
+@endforeach
+</div>
 <section class="panel"><h2>Discos con más clics</h2><ol>@forelse(collect($metrics['topClicks'])->take(5) as $disc)<li>{{ $disc->title }} · {{ $disc->total }} clics</li>@empty<li>Sin clics registrados en el período.</li>@endforelse</ol></section>
 @endif
 @if($section==='catalogo')
@@ -26,6 +37,13 @@
 @endif
 @if($section==='audiencia')
 @include('web-traffic')
+@endif
+@if($section==='informes')
+<section class="panel"><h2>Movimientos del catálogo</h2><p>Descarga los registros del período con los filtros seleccionados.</p><a class="button" href="{{ route('statistics.export',$filters) }}">Descargar CSV</a></section>
+@endif
+@if($section==='mercado')
+<section class="panel"><h2>Ventas estimadas</h2><a href="{{ route('statistics.index',array_merge($filters,['section'=>'catalogo','type'=>'possible_sale'])) }}">{{ number_format($counts['possible_sale']??0,0,',','.') }} posibles copias vendidas</a></section>
+@include('admin-market')
 @endif
 @if($section==='tiendas')
 @include('engagement-dashboard')

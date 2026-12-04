@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+<symbol id="grid" viewBox="0 0 24 24"><path d="M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z"/></symbol>
+<symbol id="users" viewBox="0 0 24 24"><path d="M4 21v-2a6 6 0 0112 0v2 M10 12a4 4 0 100-8 4 4 0 000 8 M17 5a4 4 0 010 7 M18 15a5 5 0 014 5"/></symbol>
+<symbol id="store" viewBox="0 0 24 24"><path d="M3 10l2-6h14l2 6 M4 11v10h16V11 M9 21v-7h6v7 M3 10q2 5 6 0 3 5 6 0 4 5 6 0"/></symbol>
+<symbol id="disc" viewBox="0 0 24 24"><path d="M12 22a10 10 0 100-20 10 10 0 000 20 M12 14a2 2 0 100-4 2 2 0 000 4 M5 11a7 7 0 016-6"/></symbol>
+<symbol id="chart" viewBox="0 0 24 24"><path d="M3 3v18h18 M7 16l5-7 4 3 5-8"/></symbol>
+<symbol id="report" viewBox="0 0 24 24"><path d="M5 2h9l5 5v15H5z M14 2v6h5 M8 17v-4 M12 17V9 M16 17v-6"/></symbol>
+<symbol id="eye" viewBox="0 0 24 24"><path d="M2 12q10-15 20 0-10 15-20 0z M12 15a3 3 0 100-6 3 3 0 000 6"/></symbol>
+<symbol id="click" viewBox="0 0 24 24"><path d="M5 3l3 17 4-6 6 5 2-3-7-5 7-2z"/></symbol>
+<symbol id="ratio" viewBox="0 0 24 24"><path d="M4 20L20 4 M7 9a3 3 0 100-6 3 3 0 000 6 M17 21a3 3 0 100-6 3 3 0 000 6"/></symbol>
+<symbol id="add" viewBox="0 0 24 24"><path d="M3 7l8-4 8 4-8 4z M3 7v10l8 4V11 M19 7v5 M18 14v8 M14 18h8"/></symbol>
+<symbol id="bag" viewBox="0 0 24 24"><path d="M4 8h16l1 13H3z M8 8a4 4 0 018 0"/></symbol>
+<symbol id="mail" viewBox="0 0 24 24"><path d="M2 5h20v14H2z M2 5l10 8L22 5"/></symbol>
+<symbol id="chat" viewBox="0 0 24 24"><path d="M3 4h18v13H9l-6 4z"/></symbol>
+<symbol id="plug" viewBox="0 0 24 24"><path d="M8 3v5 M16 3v5 M6 8h12v3a6 6 0 01-12 0z M12 17v5"/></symbol>
+<symbol id="image" viewBox="0 0 24 24"><path d="M3 3h18v18H3z M4 17l5-5 4 4 3-5 5 6"/></symbol>
+<symbol id="ticket" viewBox="0 0 24 24"><path d="M3 5h18v5a2 2 0 000 4v5H3v-5a2 2 0 000-4z"/></symbol>
+</svg>

@@ -1,0 +1,1 @@
+<svg class="sd-icon" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="{{ asset('admin-icons.svg') }}#{{ $icon }}"/></svg>
