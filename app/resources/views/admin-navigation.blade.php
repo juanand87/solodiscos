@@ -11,7 +11,7 @@
  ['admin.feedback','Opiniones',['admin.feedback','feedback.moderate']],['admin.subscribers','Suscriptores',['admin.subscribers*']],
  ['admin.smtp','Correo SMTP',['admin.smtp*']],['admin.chatbot','Chatbot IA',['admin.chatbot*']],['admin.integration.sales','Ventas integradas',['admin.integration.*']]
 ])
-<link rel="stylesheet" href="{{ asset('admin-sidebar.css') }}">
+<link rel="stylesheet" href="{{ asset('admin-sidebar.css') }}?v=2">
 <aside class="sd-sidebar">
 <button type="button" class="sd-menu-button" aria-expanded="false" aria-controls="sd-menu" onclick="this.setAttribute('aria-expanded',this.getAttribute('aria-expanded')==='false'?'true':'false')">Menú</button>
 <nav id="sd-menu" aria-label="Administración">

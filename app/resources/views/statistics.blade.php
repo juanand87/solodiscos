@@ -2,6 +2,10 @@
 @section('title','Estadísticas · SoloDiscos')
 @section('content')
 <link rel="stylesheet" href="{{ asset('statistics.css') }}">
+@if($section==='catalogo')
+<link rel="stylesheet" href="{{ asset('engagement.css') }}?v=2">
+@include('engagement-modal')
+@endif
 <div class="heading"><div><h1>{{ ['resumen'=>'Resumen general','audiencia'=>'Audiencia','catalogo'=>'Catálogo','tiendas'=>'Rendimiento de tiendas'][$section] }}</h1><p>{{ !empty($filters['store_id']) ? $stores->firstWhere('id',(int)$filters['store_id'])?->name : 'Todas las tiendas' }} · del {{ $filters['from'] }} al {{ $filters['to'] }}</p></div><a class="button secondary" href="{{ route('statistics.export',$filters) }}">Exportar movimientos a CSV</a></div>
 <form class="panel statistics-filters" method="get" action="{{ route('statistics.index') }}">
 <input type="hidden" name="section" value="{{ $section }}">
