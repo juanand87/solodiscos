@@ -139,6 +139,7 @@ class StorePortalTest extends TestCase {
         $store=$this->store();$account=$this->account($store);$offer=$this->offer($store);$correction=StoreCorrection::create(['store_id'=>$store->id,'store_account_id'=>$account->id,'offer_id'=>$offer->id,'field'=>'format','message'=>'Please correct format']);
         $this->actingAs($account,'store')->put(route('admin.corrections.review',$correction),['status'=>'resolved','response'=>'Should not work'])->assertRedirect(route('login'));
         $admin=User::factory()->create();$this->actingAs($admin,'web')->get(route('admin.corrections'))->assertOk()->assertSee('Please correct format');
+        $this->get(route('admin.corrections',['section'=>'tiendas']))->assertOk()->assertSee($account->email)->assertDontSee('Please correct format');
         $this->put(route('admin.corrections.review',$correction),['status'=>'resolved','response'=>'Format reviewed and corrected'])->assertRedirect();$this->assertSame($admin->id,$correction->fresh()->reviewed_by);
         $this->put(route('admin.corrections.review',$correction),['status'=>'rejected','response'=>'Overwrite answer'])->assertStatus(409);
         $this->actingAs($account,'store')->get(route('portal.corrections'))->assertOk()->assertSee('Format reviewed and corrected');

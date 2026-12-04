@@ -1,6 +1,6 @@
 <?php
 namespace App\Http\Controllers;
-use App\Models\{SmtpSetting,StoreCorrection};
+use App\Models\{SmtpSetting,Store,StoreCorrection};
 use App\Services\PortalMail;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{Auth,DB,Mail};
@@ -25,8 +25,16 @@ class PortalAdminController extends Controller {
         return back()->with('status','El servidor SMTP aceptó el correo de prueba. Comprueba su recepción y la carpeta de spam.');
     }
     public function corrections(Request $r){
+        $section=$r->query('section','tickets');
+        abort_unless(in_array($section,['tiendas','tickets'],true),404);
+        if ($section==='tiendas') {
+            $stores=Store::whereHas('portalAccounts')
+                ->with(['portalAccounts'=>fn($query)=>$query->select('id','store_id','name','email','email_verified_at','created_at')->orderBy('name')->orderBy('id')])
+                ->orderBy('name')->orderBy('id')->paginate(25,['id','name','url'])->withQueryString();
+            return view('portal.admin-corrections',compact('section','stores'));
+        }
         $data=$r->validate(['status'=>['nullable',Rule::in(array_keys(StoreCorrection::STATUSES))]]);$status=$data['status']??'pending';
-        return view('portal.admin-corrections',['status'=>$status,'corrections'=>StoreCorrection::with(['store','offer','account'])->where('status',$status)->latest()->paginate(25)->withQueryString()]);
+        return view('portal.admin-corrections',['section'=>$section,'status'=>$status,'corrections'=>StoreCorrection::with(['store','offer','account'])->where('status',$status)->latest()->paginate(25)->withQueryString()]);
     }
     public function review(Request $r,int $correction){
         $data=$r->validate(['status'=>['required',Rule::in(['resolved','rejected'])],'response'=>'required|string|min:5|max:4000']);
