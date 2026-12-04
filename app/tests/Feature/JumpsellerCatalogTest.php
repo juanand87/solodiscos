@@ -46,6 +46,17 @@ class JumpsellerCatalogTest extends TestCase
         $this->assertDatabaseMissing('offers', ['url' => $base.'/preventa-lp', 'availability' => 'in_stock']);
     }
 
+    public function test_product_description_can_contain_raw_track_separators(): void
+    {
+        $url = 'https://www.vinilosbrieba.cl/slayer-praying-to-satan';
+        $json = json_encode(['@type'=>'Product','url'=>$url,'name'=>'Slayer','description'=>'TRACKLIST',
+            'offers'=>['price'=>27900,'priceCurrency'=>'CLP','availability'=>'InStock']]);
+        $html = '<script type="application/ld+json">'.str_replace('TRACKLIST', "War Ensemble\tSouth Of Heaven\nRaining Blood", $json).'</script>';
+        $product = app(JumpsellerCatalog::class)->parseDetail($html, $url);
+        $this->assertSame('War Ensemble South Of Heaven Raining Blood', $product['description']);
+        $this->assertSame('in_stock', $product['availability']);
+    }
+
     public function test_listing_rejects_a_response_with_missing_cards(): void
     {
         $this->expectException(\RuntimeException::class);

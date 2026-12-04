@@ -134,11 +134,17 @@ class JumpsellerCatalog
     {
         $xpath = $this->xpath($html);
         foreach ($xpath->query('//script[@type="application/ld+json"]') as $script) {
-            $data = json_decode($script->textContent, true);
+            $json = $script->textContent;
+            $data = json_decode($json, true);
+            if ($data === null && in_array(json_last_error(), [JSON_ERROR_CTRL_CHAR, JSON_ERROR_SYNTAX], true)) {
+                // Track lists sometimes contain raw tabs or line breaks inside JSON strings.
+                $json = str_replace(["\t", "\r", "\n"], " ", $json);
+                $data = json_decode($json, true);
+            }
             if ($data === null && json_last_error() === JSON_ERROR_SYNTAX) {
                 // Some product descriptions contain a literal backslash such as "\música".
                 // Consume valid escape pairs first so escaped quotes and backslashes survive.
-                $json = preg_replace('~\\\\(?:["\\\\/bfnrt]|u[0-9a-fA-F]{4})(*SKIP)(*F)|\\\\~', '\\\\\\\\', $script->textContent);
+                $json = preg_replace('~\\\\(?:["\\\\/bfnrt]|u[0-9a-fA-F]{4})(*SKIP)(*F)|\\\\~', '\\\\\\\\', $json);
                 $data = json_decode($json, true);
             }
             if (!is_array($data)) continue;
