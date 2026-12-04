@@ -1,7 +1,34 @@
 @extends('portal.layout')
 @section('portal-title','Tu tienda en SoloDiscos')
 @section('portal-content')
-<div class="portal-cards">@foreach(['total'=>'Publicaciones registradas','published'=>'Publicadas','out_of_stock'=>'Sin stock informado','pending'=>'Identificación pendiente','excluded'=>'Excluidas'] as $key=>$label)<a class="panel" href="{{ route('portal.catalog',['state'=>$key==='total'?'':$key]) }}"><span>{{ $label }}</span><strong>{{ number_format($counts[$key],0,',','.') }}</strong></a>@endforeach</div>
-<section class="panel"><h2>Actualización de tu catálogo</h2><p>Última extracción completada: <strong>{{ $store->last_success_at?->format('d/m/Y H:i')??'Todavía no registrada' }}</strong>.</p>@if($lastRun)<p>Último intento: {{ $lastRun->created_at->format('d/m/Y H:i') }} · {{ ['queued'=>'En cola','running'=>'En ejecución','success'=>'Completada','warning'=>'Completada con observaciones','failed'=>'Falló','cancelled'=>'Cancelada'][$lastRun->status]??$lastRun->status }}.</p>@endif<p>Las publicaciones sin datos suficientes o sin una comprobación reciente pueden permanecer despublicadas, aunque estén registradas.</p><a href="{{ route('portal.catalog') }}">Revisar mi catálogo →</a></section>
+<section class="store-summary">
+    <h2>Mi catálogo</h2>
+    <div class="summary-metrics">
+        @foreach(['total'=>['disc','Productos registrados'], 'published'=>['eye','Publicados']] as $key=>[$icon,$label])
+            <a class="summary-metric" href="{{ route('portal.catalog',$key==='published'?['state'=>'published']:[]) }}">
+                @include('admin-icon',['icon'=>$icon])
+                <strong>{{ number_format($counts[$key],0,',','.') }}</strong>
+                <span>{{ $label }}</span>
+            </a>
+        @endforeach
+    </div>
+</section>
+<section class="store-summary">
+    <h2>Actividad de la tienda <small>Últimos 30 días</small></h2>
+    <div class="summary-metrics">
+        @foreach([
+            ['eye','Consultas de discos',number_format($views,0,',','.')],
+            ['click','Clics a tienda',number_format($clicks,0,',','.')],
+            ['ratio','Ratio clics / consultas',$views ? number_format(100*$clicks/$views,1,',','.').'%' : '—'],
+        ] as [$icon,$label,$value])
+            <div class="summary-metric">
+                @include('admin-icon',['icon'=>$icon])
+                <strong>{{ $value }}</strong>
+                <span>{{ $label }}</span>
+            </div>
+        @endforeach
+    </div>
+</section>
+<section class="panel"><h2>Actualización de tu catálogo</h2><p>Última extracción completada: <strong>{{ $store->last_success_at?->format('d/m/Y H:i')??'Todavía no registrada' }}</strong>.</p>@if($lastRun)<p>Último intento: {{ $lastRun->created_at->format('d/m/Y H:i') }} · {{ ['queued'=>'En cola','running'=>'En ejecución','success'=>'Completada','warning'=>'Completada con observaciones','failed'=>'Falló','cancelled'=>'Cancelada'][$lastRun->status]??$lastRun->status }}.</p>@endif<a href="{{ route('portal.catalog') }}">Revisar mi catálogo →</a></section>
 @if($store->isAssociated())<section class="panel"><h2>Solicitudes de corrección</h2><p>{{ $pendingCorrections }} pendientes de revisión. Puedes consultar las respuestas en el portal.</p><a href="{{ route('portal.corrections') }}">Ver solicitudes →</a></section>@endif
 @endsection

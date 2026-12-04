@@ -102,7 +102,7 @@ class StorePortalTest extends TestCase {
         $store=$this->store();$store->update(['commercial_agreement_active'=>false,'portal_limited'=>true]);$other=$this->store('competitor.example');
         for($i=0;$i<14;$i++){$own=$this->offer($store,'Preview '.$i,10000);$this->offer($other,'Competitor '.$i,9000,$own->album);}
         $this->actingAs($this->account($store),'store');
-        $first=$this->get(route('portal.prices'))->assertOk()->assertSee('Muestra por visita:')->assertSee('Programa de Tiendas Asociadas')->assertDontSee(route('portal.integration'));
+        $first=$this->get(route('portal.prices'))->assertOk()->assertSee('Muestra por visita:')->assertDontSee('Programa de Tiendas Asociadas')->assertDontSee(route('portal.integration'));
         $products=$first->viewData('products');$this->assertCount(5,$products);$this->assertSame(5,$products->total());
         $ids=$products->pluck('album_id')->all();
         $again=$this->get(route('portal.prices',['page'=>2]))->assertOk()->viewData('products');

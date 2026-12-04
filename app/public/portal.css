@@ -29,3 +29,12 @@
 .wholesaler-terms { grid-column: 1 / -1; }
 .wholesaler-terms dd { white-space: pre-line; }
 .wholesaler-details > a { display: inline-block; margin-top: 1rem; }
+
+.store-summary { margin: 1.5rem 0; }
+.store-summary h2 { display: flex; align-items: baseline; flex-wrap: wrap; gap: .35rem 1rem; margin: 0 0 .65rem; font-size: 1.2rem; }
+.store-summary h2 small { font-size: .875rem; color: #536258; font-weight: 400; }
+.summary-metrics { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,12rem),1fr)); gap: .75rem; }
+.summary-metric { display: grid; gap: .35rem; padding: 1rem 1.2rem; background: #fff; border: 1px solid #d7dfd2; border-radius: 12px; color: #243629; text-decoration: none; }
+.summary-metric svg, .summary-metric strong { color: #55741a; }
+.summary-metric strong { font-size: 1.7rem; line-height: 1.2; font-variant-numeric: tabular-nums; }
+a.summary-metric:hover, a.summary-metric:focus-visible { border-color: #668a35; background: #f7faef; }

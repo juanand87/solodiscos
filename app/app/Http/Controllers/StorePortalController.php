@@ -10,11 +10,14 @@ class StorePortalController extends Controller {
     public function dashboard(){
         $store=$this->store();
         $all=Offer::where('store_id',$store->id);
-        $counts=['total'=>(clone $all)->count(),'published'=>(clone $all)->available()->count(),
-            'out_of_stock'=>(clone $all)->where('availability','out_of_stock')->count(),
-            'pending'=>(clone $all)->whereNull('excluded_reason')->where(fn($q)=>$q->whereNull('album_id')->orWhere('format','unknown'))->count(),
-            'excluded'=>(clone $all)->whereNotNull('excluded_reason')->count()];
-        return view('portal.dashboard',compact('store','counts')+['lastRun'=>$store->runs()->latest()->first(),'pendingCorrections'=>StoreCorrection::where('store_id',$store->id)->where('status','pending')->count()]);
+        $counts=['total'=>$all->count(), 'published'=>$all->available()->count()];
+        $activity=DB::table('engagement_days')->where('store_id',$store->id)
+            ->whereBetween('day',[now()->subDays(29)->toDateString(),now()->toDateString()])
+            ->whereIn('kind',['product_view','click'])->select('kind')->selectRaw('SUM(total) as total')
+            ->groupBy('kind')->pluck('total','kind');
+        $views=(int) $activity->get('product_view',0);
+        $clicks=(int) $activity->get('click',0);
+        return view('portal.dashboard',compact('store','counts','views','clicks')+['lastRun'=>$store->runs()->latest()->first(),'pendingCorrections'=>StoreCorrection::where('store_id',$store->id)->where('status','pending')->count()]);
     }
     public function catalog(Request $r){
         $filters=$r->validate(['q'=>'nullable|string|max:150','format'=>['nullable',Rule::in(['cd','vinyl','unknown'])],
