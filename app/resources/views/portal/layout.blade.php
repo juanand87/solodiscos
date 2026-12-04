@@ -1,7 +1,7 @@
 @extends('layout')
 @section('title','Portal de tiendas · SoloDiscos')
 @section('content')
-<link rel="stylesheet" href="{{ asset('portal.css') }}?v=4">
+<link rel="stylesheet" href="{{ asset('portal.css') }}?v=5">
 <div class="portal-shell">
 <div class="heading"><div><span class="eyebrow">{{ request()->is('admin/*') ? 'ADMINISTRACIÓN' : 'PORTAL DE TIENDAS' }}</span><h1>@yield('portal-title','Tu tienda en SoloDiscos')</h1>@isset($store)<p>{{ $store->name }}</p>@endisset</div></div>
 @if(!request()->is('admin/*') && Auth::guard('store')->check())
