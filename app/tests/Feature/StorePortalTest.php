@@ -18,6 +18,20 @@ class StorePortalTest extends TestCase {
         $album??=Album::create(['artist'=>'Artist','title'=>$title,'match_key'=>hash('sha256',$title)]);
         return Offer::create(['store_id'=>$store->id,'album_id'=>$album->id,'external_id'=>$title,'title'=>$title,'price'=>$price,'currency'=>'CLP','format'=>'cd','condition'=>'new','availability'=>'in_stock','checked_at'=>now(),'url'=>$store->url.'/disc']);
     }
+    public function test_dashboard_can_include_activity_older_than_thirty_days(): void {
+        $store = $this->store();
+        $offer = $this->offer($store);
+        $day = today()->subDays(45)->toDateString();
+        foreach (['click' => 2, 'product_view' => 10] as $kind => $total) {
+            DB::table('engagement_days')->insert(['metric_key' => $kind, 'day' => $day, 'kind' => $kind,
+                'store_id' => $store->id, 'album_id' => $offer->album_id, 'format' => 'cd', 'total' => $total]);
+        }
+        $this->actingAs($this->account($store),'store');
+        $this->get(route('portal.dashboard'))->assertOk()->assertViewHas('views',0);
+        $this->get(route('portal.dashboard',['from'=>$day,'to'=>today()->toDateString()]))
+            ->assertOk()->assertViewHas('views',10)->assertViewHas('clicks',2)->assertSee('20,0%');
+        $this->get(route('portal.dashboard',['from'=>today()->toDateString(),'to'=>$day]))->assertSessionHasErrors('to');
+    }
     public function test_registration_verifies_domain_and_keeps_store_accounts_out_of_admin(): void {
         Notification::fake();$this->smtp();$store=$this->store();
         $this->post(route('portal.register'),['store_id'=>$store->id,'name'=>'Manager','email'=>'MANAGER@SHOP.EXAMPLE','password'=>'ExamplePassword123','password_confirmation'=>'ExamplePassword123','email_verified_at'=>now(),'role'=>'admin'])

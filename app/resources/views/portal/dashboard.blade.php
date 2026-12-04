@@ -14,7 +14,13 @@
     </div>
 </section>
 <section class="store-summary">
-    <h2>Actividad de la tienda <small>Últimos 30 días</small></h2>
+    <h2>Actividad de la tienda</h2>
+    <form class="panel portal-filters" method="get" action="{{ route('portal.dashboard') }}">
+        <label>Desde<input type="date" name="from" required value="{{ $dates['from'] }}"></label>
+        <label>Hasta<input type="date" name="to" required value="{{ $dates['to'] }}"></label>
+        <button class="button">Aplicar fechas</button>
+        <a href="{{ route('portal.dashboard') }}">Últimos 30 días</a>
+    </form>
     <div class="summary-metrics">
         @foreach([
             ['eye','Consultas de discos',number_format($views,0,',','.')],

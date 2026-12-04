@@ -7,17 +7,23 @@ use Illuminate\Validation\Rule;
 
 class StorePortalController extends Controller {
     private function store(){return Auth::guard('store')->user()->store;}
-    public function dashboard(){
+    public function dashboard(Request $request){
+        $today = today();
+        $request->mergeIfMissing(['from' => $today->copy()->subDays(29)->toDateString(), 'to' => $today->toDateString()]);
+        $dates = $request->validate([
+            'from' => 'required|date_format:Y-m-d',
+            'to' => 'required|date_format:Y-m-d|after_or_equal:from',
+        ]);
         $store=$this->store();
         $all=Offer::where('store_id',$store->id);
         $counts=['total'=>$all->count(), 'published'=>$all->available()->count()];
         $activity=DB::table('engagement_days')->where('store_id',$store->id)
-            ->whereBetween('day',[now()->subDays(29)->toDateString(),now()->toDateString()])
+            ->whereBetween('day',[$dates['from'],$dates['to']])
             ->whereIn('kind',['product_view','click'])->select('kind')->selectRaw('SUM(total) as total')
             ->groupBy('kind')->pluck('total','kind');
         $views=(int) $activity->get('product_view',0);
         $clicks=(int) $activity->get('click',0);
-        return view('portal.dashboard',compact('store','counts','views','clicks')+['lastRun'=>$store->runs()->latest()->first(),'pendingCorrections'=>StoreCorrection::where('store_id',$store->id)->where('status','pending')->count()]);
+        return view('portal.dashboard',compact('store','counts','views','clicks','dates')+['lastRun'=>$store->runs()->latest()->first(),'pendingCorrections'=>StoreCorrection::where('store_id',$store->id)->where('status','pending')->count()]);
     }
     public function catalog(Request $r){
         $filters=$r->validate(['q'=>'nullable|string|max:150','format'=>['nullable',Rule::in(['cd','vinyl','unknown'])],
