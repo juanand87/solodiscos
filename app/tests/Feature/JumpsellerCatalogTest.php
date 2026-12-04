@@ -129,6 +129,27 @@ class JumpsellerCatalogTest extends TestCase
         }
     }
 
+    public function test_brieba_resumes_partial_overlap_but_stops_on_a_replayed_page(): void
+    {
+        $url = 'https://www.vinilosbrieba.cl';
+        $store = Store::create(['name'=>'Brieba','platform'=>'jumpseller','url'=>$url,'next_page'=>233,'logo_checked_at'=>now()]);
+        $state = ['jumpseller_collection'=>1,'jumpseller_page'=>38,'jumpseller_ids'=>[101=>1]];
+        $run = ScrapeRun::create(['store_id'=>$store->id,'started_at'=>now(),'imported'=>2670,'continuation_state'=>$state]);
+        $batch = ['category'=>'Vinilo','page_count'=>38,'has_next'=>false,'products'=>[['id'=>101]]];
+        $mixed = $batch;
+        $mixed['products'][] = ['id'=>102,'title'=>'Artist - Album','metadata'=>'Vinilo Usado','description'=>'',
+            'url'=>$url.'/album','image'=>null,'price'=>10000,'currency'=>'CLP','availability'=>'in_stock','source'=>[]];
+        $this->mock(JumpsellerCatalog::class)->shouldReceive('page')->twice()->andReturn($batch,$mixed);
+        $importer = app(CatalogImporter::class);
+        $importer->run($run);
+        $this->assertSame('failed',$run->fresh()->status);
+        $this->assertEquals(233,$store->fresh()->next_page);
+        $importer->run($run->fresh());
+        $this->assertSame('warning',$run->fresh()->status,$run->fresh()->message);
+        $this->assertEquals(2671,$run->fresh()->imported);
+        $this->assertEquals(1,$store->offers()->count());
+    }
+
     private function listing(array $paths, int $id = 0): string
     {
         $count = count($paths);

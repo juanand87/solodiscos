@@ -68,6 +68,7 @@ class CatalogImporter {
                             if($origin===true)$state[$stateKey.'ids'][$id]=0;
                         }
                     }
+                    $repeatedOnPage=0;
                     foreach($products as $product){
                         if(isset($state[$stateKey.'ids'][$product['id']])){
                             $previous=$state[$stateKey.'ids'][$product['id']];
@@ -76,9 +77,20 @@ class CatalogImporter {
                                 $state[$stateKey.'ids'][$product['id']]=$collection;
                                 continue;
                             }
+                            if($store->platform==='jumpseller' && JumpsellerCatalog::origin($store->url)==='https://www.vinilosbrieba.cl'){
+                                $sharedProducts[$product['id']]=true;
+                                $repeatedOnPage++;
+                                continue;
+                            }
                             throw new RuntimeException($store->name.' repitió productos entre páginas o categorías; se conserva el catálogo para revisión.');
                         }
                         $state[$stateKey.'ids'][$product['id']]=$store->platform==='jumpseller'?$collection:true;
+                    }
+                    if($repeatedOnPage){
+                        if($repeatedOnPage===count($products)){
+                            throw new RuntimeException("La página $sourcePage de la categoría repitió todos sus productos. Se conserva el avance para revisión.");
+                        }
+                        $state['pagination_overlaps']=($state['pagination_overlaps']??0)+$repeatedOnPage;
                     }
                     $pageCount=$batch['page_count']??max(1,(int)ceil($batch['total']/$pageSize));
                     $run->update(['message'=>$store->name.' · '.$batch['category'].' · página '.$sourcePage.' de '.$pageCount.'.']);
@@ -186,6 +198,16 @@ class CatalogImporter {
                 }
                 $pauseMs=(int)($wooSettings['page_pause_ms']??2000);
                 usleep($pauseMs * 1000);
+            }
+            // Page overlap can displace unseen products. Only reconcile absences on a clean pass.
+            if(!empty($state['pagination_overlaps'])){
+                DB::transaction(function()use($store,$run,$state,$previousImported,$seen){
+                    $run->update(['status'=>'warning','finished_at'=>now(),'imported'=>$previousImported+count($seen),
+                        'message'=>'Recorrido terminado con '.$state['pagination_overlaps'].' apariciones repetidas entre páginas. Se conservaron las ofertas ausentes sin estimar ventas por ausencia.']);
+                    $store->update(['next_page'=>1,'cycle_started_at'=>null]);
+                });
+                PriceHistory::invalidate();
+                return;
             }
             $previous=$store->offers()->count();
             $total=$store->offers()->where('checked_at','>=',$started)->count();

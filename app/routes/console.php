@@ -26,6 +26,29 @@ Artisan::command('prices:seed',function(){
 Artisan::command('stats:backfill',function(){
     $this->info('Ofertas con historial revisado: '.app(\App\Services\OfferEvents::class)->backfill());
 })->purpose('Recupera movimientos de estadísticas desde el historial existente sin consultar tiendas');
+Artisan::command('stores:reanudar-brieba', function () {
+    $message = \Illuminate\Support\Facades\DB::transaction(function () {
+        $store = Store::where('platform','jumpseller')->whereIn('url',[
+            'https://www.vinilosbrieba.cl','https://www.vinilosbrieba.cl/',
+            'https://vinilosbrieba.cl','https://vinilosbrieba.cl/',
+        ])->where('active',true)->lockForUpdate()->firstOrFail();
+        $run = $store->runs()->latest('id')->lockForUpdate()->first();
+        if (!$run || $run->status !== 'failed' || !$run->started_at ||
+            (int)$store->next_page !== (int)$run->current_page ||
+            empty($run->continuation_state['jumpseller_page']) ||
+            $store->runs()->whereIn('status',['queued','running'])->exists()) {
+            return 'No hay una extracción fallida con avance disponible para reanudar.';
+        }
+        $state = $run->continuation_state;
+        unset($state['connection_retries']);
+        $message = "Vinilos Brieba en cola desde la página {$run->current_page}.";
+        $run->update(['continuation_state'=>$state,'finished_at'=>null,'status'=>'queued','message'=>$message]);
+        \App\Jobs\ScrapeStore::dispatch($run->id)->afterCommit();
+        return $message;
+    });
+    $this->info($message);
+})->purpose('Retoma la última extracción fallida de Vinilos Brieba en su página guardada');
+
 Artisan::command('stores:scrape {store? : ID de una tienda}',function() {
     $query=Store::where('active',true);
     if ($id=$this->argument('store')) $query->whereKey($id);
