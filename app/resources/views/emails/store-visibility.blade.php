@@ -23,6 +23,7 @@
 <p style="margin-top:0"><strong>Actualmente, su tienda tiene un {{ $notice->visibility_percent }}% de visibilidad en SoloDiscos.</strong></p>
 <p style="margin-bottom:0">Al registrar este aviso, <strong>{{ number_format($data['visible_products'],0,',','.') }} de {{ number_format($data['eligible_products'],0,',','.') }} publicaciones aptas</strong> estaban visibles en el catálogo público. Las demás permanecen en su catálogo privado. Esta cantidad puede cambiar al actualizarse el catálogo.</p>
 </div>
+@if(config('store-portal.show_agreement'))
 <p><strong>Imaginen las oportunidades de llegar a nuevos compradores con todo su catálogo apto disponible.</strong></p>
 <h2 style="font-size:21px;line-height:1.3">Más visibilidad, más oportunidades de venta</h2>
 <p>Al incorporarse al Programa de Tiendas Asociadas podrán acceder a:</p>
@@ -33,6 +34,8 @@
 <p><strong>Nosotros conectamos sus discos con potenciales compradores. Ustedes mantienen el control de sus ventas.</strong></p>
 <p style="text-align:center;margin:28px 0"><a href="{{ $data['program_url'] }}" style="display:inline-block;background:#194c32;color:white;text-decoration:none;font-size:15px;font-weight:bold;padding:16px 20px;border-radius:9px">RECUPERAR EL 100% DE VISIBILIDAD</a></p>
 <p style="font-size:13px">El enlace permite revisar el plan y el acuerdo; no activa la asociación automáticamente. Si todavía no tienen una cuenta, pueden registrarse con un correo del dominio de su tienda.</p>
+@endif
+
 <p>Sigamos haciendo crecer juntos el mercado de la música en Chile.</p>
 <p><strong>Equipo SoloDiscos Chile</strong><br><a href="https://www.solodiscos.cl" style="color:#194c32">www.solodiscos.cl</a></p>
 <p style="font-size:12px;color:#59675e;border-top:1px solid #dfe5dc;padding-top:16px">Las estadísticas corresponden a la actividad registrada en SoloDiscos y no representan ventas confirmadas ni personas únicas. Se filtran bots conocidos, sesiones autenticadas del administrador y del portal, y repeticiones rápidas.</p>

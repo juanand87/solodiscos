@@ -18,13 +18,16 @@
 <p class="muted">WooCommerce: categorías recibidas del catálogo. Bsale: colección consultada. Shopify: su catálogo público no incluye las colecciones; este modo requiere un conector que las extraiga. Las etiquetas no se consideran categorías.</p></fieldset>
 <label class="check full"><input name="active" type="checkbox" value="1" @checked(old('active',$store->active))> Tienda activa para importar y mostrar ofertas</label>
 <fieldset class="full" id="programa"><legend>Programa de Tiendas Asociadas SoloDiscos</legend>
+@if(config('store-portal.show_agreement'))
 @foreach($signatures as $signature)<p>Firma del portal · {{ $signature->signed_at->format('d/m/Y H:i') }} · {{ $signature->representative_name }} · <a href="{{ route('admin.partner.receipt',[$store->id,$signature->id]) }}">Ver documento firmado</a></p>@endforeach
+@endif
 @if($store->exists)<p>Estado: <strong>{{ ['free'=>'Libre','limited'=>'Limitada','associated'=>'Asociada'][$store->portalState()] }}</strong> · Visibilidad efectiva: <strong>{{ $store->visibilityPercent() }}%</strong>.</p>@endif
 <input type="hidden" name="portal_limited" value="0">
 <label class="check"><input type="checkbox" name="portal_limited" value="1" @checked(old('portal_limited',$store->portal_limited))> Limitar tienda</label>
 <label>Correo para avisos de la tienda<input name="contact_email" type="email" maxlength="254" value="{{ old('contact_email',$store->contact_email) }}" placeholder="contacto@tienda.cl"><small>Destinatario de los avisos de visibilidad. Si lo dejas vacío, se usará una cuenta verificada del dominio de la tienda. No se inventan direcciones ni se envían avisos sin destinatario.</small></label>
-<p>Al reducir la visibilidad efectiva, se registra un aviso con la actividad de los últimos 60 días y el enlace al programa. Se enviará mediante el SMTP configurado al procesar la cola. Guardar de nuevo el mismo porcentaje no repite el aviso.</p>
+<p>Al reducir la visibilidad efectiva, se registra un aviso con la actividad de los últimos 60 días. Se enviará mediante el SMTP configurado al procesar la cola. Guardar de nuevo el mismo porcentaje no repite el aviso.</p>
 <label>Visibilidad del catálogo (%)<input type="number" name="catalog_visibility_percent" min="0" max="100" step="1" required value="{{ old('catalog_visibility_percent',$store->catalog_visibility_percent??100) }}"><small>Porcentaje de productos aptos que se publican: 100 = todos; 0 = ninguno. Se redondea hacia abajo. Los demás permanecen en el catálogo privado. La selección es estable por ID y se recalcula al cambiar el catálogo. El porcentaje solo se aplica al estado Limitada; una tienda asociada siempre recupera el 100%.</small></label>
+@if(config('store-portal.show_agreement'))
 <p>Libre: oportunidades completas, sin solicitudes, plan ni integración. Limitada: hasta cinco oportunidades por visita, solicitudes bloqueadas y acceso al acuerdo. Asociada: todas las funciones, independientemente de la conexión del plugin.</p>
 <input type="hidden" name="commercial_agreement_active" value="0">
 <label class="check"><input name="commercial_agreement_active" type="checkbox" value="1" @checked(old('commercial_agreement_active',$store->commercial_agreement_active))> Acuerdo comercial activo</label>
@@ -35,8 +38,9 @@
 @if($store->partner_plan_requested_at)<p>La tienda solicitó formalización el {{ $store->partner_plan_requested_at }} · {{ $store->partner_plan_requested_version }}.</p>@endif
 <p>La firma desde el portal activa la asociación automáticamente. Este control permite registrar alternativamente un documento firmado fuera del portal. No activa cobros automáticos. Al quitar un acuerdo activo, marca también «Limitar tienda» si deben aplicarse las restricciones.</p>
 <p>Desactivar un acuerdo que estaba activo registra su término y revoca la clave de la integración.</p>
+@endif
 @if($store->exists)<p>Plugin: <strong>{{ $partnerAccess['plugin_connected']?'Conectado':'Sin conexión verificada' }}</strong> · Acceso actual: <strong>{{ $partnerAccess['full_access']?'Completo':'Muestra de hasta 5 resultados' }}</strong></p>
-@if($store->commercial_agreement_activated_at)<small>Última activación del acuerdo: {{ $store->commercial_agreement_activated_at->format('d/m/Y H:i') }}.</small>@endif
+@if(config('store-portal.show_agreement') && $store->commercial_agreement_activated_at)<small>Última activación del acuerdo: {{ $store->commercial_agreement_activated_at->format('d/m/Y H:i') }}.</small>@endif
 @endif
 </fieldset>
 <label class="full">Subir logo desde el equipo<input type="file" name="logo_file" accept="image/png,image/jpeg,image/webp"><small>PNG, JPG o WebP. Máximo 2 MB y 3000 × 3000 píxeles. Se conserva la transparencia y se optimiza hasta 600 píxeles. El archivo elegido se aplica al guardar y tiene prioridad sobre la URL del logo.</small>@error('logo_file')<span class="errors">{{ $message }}</span>@enderror</label>

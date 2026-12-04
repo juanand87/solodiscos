@@ -656,6 +656,7 @@ class DiscogsIntegrationTest extends TestCase {
         $this->assertSame('completed',$run->fresh()->status);$this->assertDatabaseCount('discogs_identifications',2);
         $this->assertDatabaseCount('catalog_artists',1);$this->assertDatabaseCount('catalog_albums',1);$this->assertDatabaseCount('catalog_editions',1);
         $this->assertSame($one->fresh()->album_id,$two->fresh()->album_id);
+        $this->get('/')->assertOk()->assertDontSee('Data provided by Discogs');
         $response=$this->get('/?q=Pink+Floyd')->assertOk()->assertSee('Data provided by Discogs');
         $dom=new \DOMDocument();@$dom->loadHTML($response->getContent());$xpath=new \DOMXPath($dom);
         $this->assertSame(0,$xpath->query('//a//a')->length);

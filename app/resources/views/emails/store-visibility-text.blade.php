@@ -18,6 +18,7 @@ Producto con más clics: {{ $data['top_title'] }} ({{ $data['top_clicks'] }}).
 
 Actualmente, su tienda tiene un {{ $notice->visibility_percent }}% de visibilidad en SoloDiscos: {{ $data['visible_products'] }} de {{ $data['eligible_products'] }} publicaciones aptas estaban visibles al registrar el aviso. Esta cantidad puede cambiar al actualizarse el catálogo.
 
+@if(config('store-portal.show_agreement'))
 Más visibilidad, más oportunidades de venta.
 Al incorporarse al Programa de Tiendas Asociadas recuperan el 100% de visibilidad de su catálogo apto y acceden a estadísticas, herramientas de comparación y oportunidades de precio.
 
@@ -27,6 +28,8 @@ RECUPERAR EL 100% DE VISIBILIDAD:
 {{ $data['program_url'] }}
 
 El enlace permite revisar el plan y el acuerdo; no activa la asociación automáticamente. Si no tienen cuenta, pueden registrarse con un correo del dominio de su tienda.
+@endif
+
 
 Equipo SoloDiscos Chile
 https://www.solodiscos.cl

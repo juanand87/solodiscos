@@ -7,6 +7,11 @@ use App\Models\{Store,StoreAccount,Offer,Album,User,PartnerAgreementSignature};
 use App\Services\{StoreClient,StorePartnerAccess};
 class StorePartnerAccessTest extends TestCase {
     use RefreshDatabase;
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['store-portal.show_agreement' => true]);
+    }
     private function account(string $host='partner.example'): StoreAccount {
         $store=Store::create(['name'=>$host,'url'=>'https://'.$host,'platform'=>'woocommerce','active'=>true,'currency'=>'CLP','default_condition'=>'unknown','interval_hours'=>48]);
         $account=new StoreAccount(['name'=>'Manager','email'=>'manager@'.$host,'password'=>'ExamplePassword123']);$account->store_id=$store->id;$account->email_verified_at=now();$account->save();return $account;
@@ -51,7 +56,7 @@ class StorePartnerAccessTest extends TestCase {
         $hidden=$offers[10];$this->assertFalse($hidden->fresh()->isPublished());$this->get(\App\Services\AlbumUrl::route([$hidden->album_id,'cd']))->assertNotFound();$this->get(route('offers.visit',$hidden))->assertNotFound();$this->get(route('discounts.history',$hidden))->assertNotFound();
         $this->get(route('catalog',['q'=>$hidden->album->title]))->assertViewHas('publications',fn($p)=>$p->total()===0);
         $this->get(route('sitemap.albums',1))->assertDontSee(\App\Services\AlbumUrl::route([$hidden->album_id,'cd']));
-        $this->actingAs($account,'store')->get(route('portal.catalog'))->assertOk()->assertSee('11 publicaciones')->assertSee('Limitada por plan')->assertSee($hidden->title);
+        $this->actingAs($account,'store')->get(route('portal.catalog'))->assertOk()->assertSee('11 publicaciones')->assertSee('Visibilidad limitada')->assertSee($hidden->title);
         $this->get(route('portal.dashboard'))->assertViewHas('counts',fn($c)=>$c['total']===11&&$c['published']===5);
         $store->update(['catalog_visibility_percent'=>80]);$this->assertSame($visible,array_slice(Offer::available()->where('store_id',$store->id)->pluck('id')->all(),0,5));$this->assertSame(8,Offer::available()->where('store_id',$store->id)->count());
         $store->update(['catalog_visibility_percent'=>0]);$this->assertSame(0,Offer::available()->where('store_id',$store->id)->count());$this->assertSame(11,$store->offers()->count());

@@ -9,6 +9,11 @@ use App\Jobs\SendStoreVisibilityNotice;
 use App\Mail\StoreVisibilityChanged;
 class StoreVisibilityNoticeTest extends TestCase {
     use RefreshDatabase;
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['store-portal.show_agreement' => true]);
+    }
     private function store(array $extra=[]):Store {return Store::create($extra+['name'=>'Mi tienda','url'=>'https://example.com','platform'=>'woocommerce','currency'=>'CLP','default_condition'=>'unknown','active'=>true,'interval_hours'=>48]);}
     private function account(Store $store,bool $verified=true):StoreAccount {
         $account=new StoreAccount(['name'=>'Encargado','email'=>'ventas@example.com','password'=>'Password12345']);

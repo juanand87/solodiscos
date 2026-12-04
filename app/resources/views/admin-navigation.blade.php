@@ -14,7 +14,7 @@
 
  ['admin','Tiendas',['admin','stores.*']],['offers','Publicaciones',['offers','offers.edit','offers.update','admin.discogs.*']],
 
- ['covers.index','Portadas',['covers.*']],['admin.integrations','Integraciones',['admin.integrations*']],['statistics.index','Estadísticas',['statistics.*']],
+ ['admin.wholesalers','Tiendas mayoristas',['admin.wholesalers*']],['covers.index','Portadas',['covers.*']],['admin.integrations','Integraciones',['admin.integrations*']],['statistics.index','Estadísticas',['statistics.*']],
 
  ['admin.rankings','Rankings',['admin.rankings*']],['admin.corrections','Solicitudes de tiendas',['admin.corrections*']],
 
@@ -45,7 +45,7 @@
 
 @else
 
-<a href="{{ route($route) }}" @if(request()->routeIs(...$patterns)) aria-current="page" @endif>@include('admin-icon',['icon'=>['admin'=>'store','offers'=>'disc','covers.index'=>'image','admin.integrations'=>'plug','admin.rankings'=>'chart','admin.corrections'=>'ticket','admin.feedback'=>'chat','admin.subscribers'=>'users','admin.smtp'=>'mail','admin.chatbot'=>'chat','admin.integration.sales'=>'bag'][$route]]) {{ $label }}</a>
+<a href="{{ route($route) }}" @if(request()->routeIs(...$patterns)) aria-current="page" @endif>@include('admin-icon',['icon'=>['admin'=>'store','admin.wholesalers'=>'store','offers'=>'disc','covers.index'=>'image','admin.integrations'=>'plug','admin.rankings'=>'chart','admin.corrections'=>'ticket','admin.feedback'=>'chat','admin.subscribers'=>'users','admin.smtp'=>'mail','admin.chatbot'=>'chat','admin.integration.sales'=>'bag'][$route]]) {{ $label }}</a>
 
 @endif
 

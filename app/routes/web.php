@@ -68,6 +68,7 @@ Route::prefix('tiendas')->name('portal.')->group(function(){
         Route::get('/estadisticas',[$portal,'statistics'])->name('statistics');
         Route::get('/estadisticas/clics',\App\Http\Controllers\ClickDetailsController::class)->name('statistics.clicks');
         Route::get('/estadisticas/discos/{album}/{format}',\App\Http\Controllers\EngagementDetailController::class)->whereNumber('album')->where('format','cd|vinyl')->name('statistics.disc');
+        Route::get('/mayoristas',[\App\Http\Controllers\WholesalerController::class,'index'])->name('wholesalers');
         Route::get('/precios',[$portal,'prices'])->name('prices');
         Route::get('/plan',[\App\Http\Controllers\PartnerPlanController::class,'show'])->name('plan');
         Route::post('/plan/firmar',[\App\Http\Controllers\PartnerPlanController::class,'sign'])->middleware('throttle:portal-plan-sign')->name('plan.sign');
@@ -81,6 +82,11 @@ Route::prefix('tiendas')->name('portal.')->group(function(){
     });
 });
 Route::middleware('auth:web')->prefix('admin')->group(function() {
+    Route::get('/mayoristas',[\App\Http\Controllers\WholesalerController::class,'index'])->name('admin.wholesalers');
+    Route::get('/mayoristas/crear',[\App\Http\Controllers\WholesalerController::class,'form'])->name('admin.wholesalers.create');
+    Route::post('/mayoristas',[\App\Http\Controllers\WholesalerController::class,'save'])->name('admin.wholesalers.store');
+    Route::get('/mayoristas/{wholesaler}/editar',[\App\Http\Controllers\WholesalerController::class,'form'])->name('admin.wholesalers.edit');
+    Route::put('/mayoristas/{wholesaler}',[\App\Http\Controllers\WholesalerController::class,'save'])->name('admin.wholesalers.update');
     $integrations=\App\Http\Controllers\IntegrationController::class;
     $discogsReview=\App\Http\Controllers\DiscogsReviewController::class;
     Route::get('/publicaciones/revision-discogs',[$discogsReview,'index'])->name('admin.discogs.index');

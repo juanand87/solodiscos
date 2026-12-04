@@ -32,6 +32,9 @@
 @empty<p class="panel">No hay productos con estos filtros. La identificación y la condición deben estar resueltas para poder comparar.</p>@endforelse
 </div>
 @if($partnerAccess['full_access']){{ $products->links('pagination') }}@else
+@if(config('store-portal.show_agreement'))
 <section class="panel"><h2>Acceso completo para tiendas asociadas</h2><p>Firma el acuerdo del Programa de Tiendas Asociadas para acceder a todas las oportunidades. La asociación no depende de que el plugin esté conectado.</p><a class="button" href="{{ route('portal.plan') }}">Ver plan y acuerdo</a></section>
+@endif
+
 @endif
 @endsection

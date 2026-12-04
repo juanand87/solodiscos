@@ -39,7 +39,7 @@ class StorePortalAuthController extends Controller {
         }
         RateLimiter::clear($key);
         $r->session()->regenerate();
-        if($r->session()->get('portal.program-intended')&&Auth::guard('store')->user()->hasVerifiedEmail()){$r->session()->forget('portal.program-intended');return redirect()->route('portal.plan');}
+        if(config('store-portal.show_agreement') && $r->session()->get('portal.program-intended')&&Auth::guard('store')->user()->hasVerifiedEmail()){$r->session()->forget('portal.program-intended');return redirect()->route('portal.plan');}
         return redirect()->route('portal.dashboard');
     }
     public function verification(){return view('portal.verify',['account'=>Auth::guard('store')->user()]);}
@@ -52,7 +52,7 @@ class StorePortalAuthController extends Controller {
         $account=Auth::guard('store')->user();
         abort_unless((string)$account->id===$id && hash_equals(sha1($account->email),$hash),403);
         if(!$account->hasVerifiedEmail())$account->markEmailAsVerified();
-        $target=$r->session()->pull('portal.program-intended')?'portal.plan':'portal.dashboard';
+        $target=$r->session()->pull('portal.program-intended') && config('store-portal.show_agreement')?'portal.plan':'portal.dashboard';
         return redirect()->route($target)->with('status','Correo verificado. Ya puedes consultar tu tienda.');
     }
     public function logout(Request $r){Auth::guard('store')->logout();$r->session()->regenerate();$r->session()->regenerateToken();return redirect()->route('portal.login');}

@@ -1,7 +1,10 @@
 @extends('portal.layout')
 @section('portal-title','Integración con WooCommerce')
 @section('portal-content')
-<p><a href="{{ route('portal.plan') }}">Leer el plan y acuerdo comercial · comisión del 4%</a></p><section class="panel"><h2>Conecta tu tienda</h2><p>Consulta estadísticas de SoloDiscos en WooCommerce y sincroniza únicamente pedidos atribuidos a SoloDiscos con el plugin 1.2.0.</p>
+@if(config('store-portal.show_agreement'))
+<p><a href="{{ route('portal.plan') }}">Leer el plan y acuerdo comercial · comisión del 4%</a></p>
+@endif
+<section class="panel"><h2>Conecta tu tienda</h2><p>Consulta estadísticas de SoloDiscos en WooCommerce y sincroniza únicamente pedidos atribuidos a SoloDiscos con el plugin 1.2.0.</p>
 <p>Estado: <strong>{{ $integration?->token_hash ? ($integration->last_sync_at ? 'Con datos recibidos' : 'Esperando primera sincronización') : 'Desconectada' }}</strong>. Último envío recibido: {{ $integration?->last_sync_at ?? 'Todavía no registrado' }} (UTC).</p>
 <ol><li><a href="{{ route('portal.integration.download') }}">Descargar plugin de WooCommerce (.zip)</a> e instalar desde WordPress → Plugins → Añadir plugin → Subir plugin.</li><li>Genera una clave y cópiala en WooCommerce → SoloDiscos.</li><li>Guarda y conecta. Solo los pedidos atribuidos se enviarán en segundo plano. Puedes importar ese historial desde el plugin.</li></ol>
 <p>Dirección de SoloDiscos: <code>{{ url('/') }}</code></p>
