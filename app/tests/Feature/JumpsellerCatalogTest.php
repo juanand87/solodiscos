@@ -115,6 +115,20 @@ class JumpsellerCatalogTest extends TestCase
         $this->assertStringContainsString('404', $run->fresh()->message);
     }
 
+    public function test_connection_failure_retries_same_page_three_times(): void
+    {
+        $store = Store::create(['name'=>'Brieba','platform'=>'jumpseller','url'=>'https://www.vinilosbrieba.cl','next_page'=>22,'logo_checked_at'=>now()]);
+        $run = ScrapeRun::create(['store_id'=>$store->id,'started_at'=>now(),'imported'=>244,'continuation_state'=>['jumpseller_page'=>22]]);
+        $this->mock(JumpsellerCatalog::class)->shouldReceive('page')->with($store->url,0,22)->times(4)
+            ->andThrow(new \Illuminate\Http\Client\ConnectionException('cURL error 7'));
+        foreach (['queued','queued','queued','failed'] as $status) {
+            app(CatalogImporter::class)->run($run->fresh());
+            $this->assertSame($status,$run->fresh()->status);
+            $this->assertEquals(244,$run->fresh()->imported);
+            $this->assertEquals(22,$store->fresh()->next_page);
+        }
+    }
+
     private function listing(array $paths, int $id = 0): string
     {
         $count = count($paths);

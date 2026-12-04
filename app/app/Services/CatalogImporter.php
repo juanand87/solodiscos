@@ -42,9 +42,19 @@ class CatalogImporter {
                     $collection=(int)($state[$stateKey.'collection']??0);
                     $sourcePage=(int)($state[$stateKey.'page']??1);
                     $connector=app($pagedConnector);
-                    $batch=$connector instanceof PrestashopCatalog
-                        ? $connector->page($store->url,$collection,$sourcePage,$this->knownExternalIds)
-                        : $connector->page($store->url,$collection,$sourcePage);
+                    try {
+                        $batch=$connector instanceof PrestashopCatalog
+                            ? $connector->page($store->url,$collection,$sourcePage,$this->knownExternalIds)
+                            : $connector->page($store->url,$collection,$sourcePage);
+                    } catch (\Illuminate\Http\Client\ConnectionException|\GuzzleHttp\Exception\ConnectException $error) {
+                        $attempt = ($state['connection_retries'] ?? 0) + 1;
+                        if ($store->platform !== 'jumpseller' || $attempt > 3) throw $error;
+                        $state['connection_retries'] = $attempt;
+                        $run->update(['status'=>'queued','continuation_state'=>$state,
+                            'message'=>"Conexión interrumpida. Página $page guardada para reintento $attempt de 3."]);
+                        return;
+                    }
+                    unset($state['connection_retries']);
                     $products=$batch['products'];
                     $categorySize=$batch['total']??$batch['page_count'];
                     if(isset($state[$stateKey.'total'])&&(int)$state[$stateKey.'total']!==$categorySize){

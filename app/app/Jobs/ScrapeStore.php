@@ -17,7 +17,11 @@ class ScrapeStore implements ShouldQueue {
             // A delayed continuation looks empty to queue:work --stop-when-empty,
             // which exits before the next batch becomes available. Keep it ready;
             // the importer's per-page pauses still pace requests to the store.
-            if($run->fresh()->status==='queued')self::dispatch($run->id);
+            $run->refresh();
+            if ($run->status === 'queued') {
+                $minutes = [1=>1, 2=>3, 3=>10][$run->continuation_state['connection_retries'] ?? 0] ?? 0;
+                self::dispatch($run->id)->delay(now()->addMinutes($minutes));
+            }
         }
     }
     public function failed(?Throwable $e): void { ScrapeRun::whereKey($this->runId)->update(['status'=>'failed','finished_at'=>now(),'message'=>'Trabajo interrumpido o tiempo máximo excedido. Puedes volver a ejecutarlo.']); }

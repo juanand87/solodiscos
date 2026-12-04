@@ -107,7 +107,7 @@ class StoreClient {
             $process=new Process([$binary,'--silent','--show-error','--compressed','--proto','=http,https','--connect-timeout','10','--max-time','40','--max-filesize',(string)$maxBytes,
                 '--resolve',$resolve,'--user-agent','SoloDiscos/1.0 catalog comparison','--header','Accept: '.$accept,'--write-out',"\nSOLODISCOS_STATUS:%{http_code}\nSOLODISCOS_REDIRECT:%{redirect_url}",$url]);
             $process->setTimeout(45)->run();
-            if (!$process->isSuccessful() && $retry && $attempt<2 && in_array($process->getExitCode(),[18,28,35,52,55,56])) {
+            if (!$process->isSuccessful() && $retry && $attempt<2 && in_array($process->getExitCode(),[7,18,28,35,52,55,56])) {
                 sleep(5*($attempt+1));continue;
             }
             if (!$process->isSuccessful()) throw new RuntimeException('Error de conexión cURL: '.mb_substr($process->getErrorOutput(),0,500));
