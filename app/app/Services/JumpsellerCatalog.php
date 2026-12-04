@@ -18,6 +18,7 @@ class JumpsellerCatalog
 
     public static function origin(string $base): string
     {
+        if (preg_match('~^https?://(?:www\.)?vinilosbrieba\.cl/?$~iD', $base)) return 'https://www.vinilosbrieba.cl';
         return preg_match('~^https?://(?:www\.)?misticavinilos\.cl/?$~iD', $base)
             ? self::MISTICA_URL
             : rtrim($base, '/');
@@ -40,18 +41,49 @@ class JumpsellerCatalog
     {
         $base = self::origin($base);
         $category = self::COLLECTIONS[$collection];
+        $brieba = $base === 'https://www.vinilosbrieba.cl';
+        if ($brieba) {
+            $category = [
+                ['path' => '/nuevos', 'name' => 'Vinilo', 'condition' => 'Nuevo'],
+                ['path' => '/usados', 'name' => 'Vinilo', 'condition' => 'Usado'],
+            ][$collection];
+        }
         $source = $this->client->html($base, $category['path'], ['page' => $page]);
-        $listing = $this->listing($base, $source, $page);
+        $listing = $brieba ? $this->briebaListing($base, $source, $page) : $this->listing($base, $source, $page);
         $paths = array_map(fn ($product) => $this->productPath($base, $product['url']), $listing['products']);
         foreach ($this->client->productPages($base, $paths) as $index => $html) {
             $product = &$listing['products'][$index];
             $product += $this->parseDetail($html, $product['url']);
+            if ($brieba) $product['condition'] = $category['condition'];
             $product['metadata'] = $category['name'].' '.$product['condition'];
             $product['source']['categories'] = [$category['name']];
+            if ($brieba) $product['source']['categories'] = [$collection === 0 ? 'Vinilos Nuevos' : 'Vinilos Usados'];
             $product['source']['product_type'] = $category['name'];
         }
         unset($product);
         return $listing + ['category' => $category['name']];
+    }
+
+    private function briebaListing(string $base, string $html, int $page): array
+    {
+        $xpath = $this->xpath($html);
+        $pager = '//div[@class="category-pager"]/div[@class="count"]/span';
+        $current = trim($xpath->evaluate("string(($pager)[1])"));
+        $last = trim($xpath->evaluate("string(($pager)[3])"));
+        $cards = $xpath->query('//div[@data-productid]');
+        if ($current !== (string)$page || !ctype_digit($last) || $page > (int)$last ||
+            $cards->length < 1 || $cards->length > 12 || ($page < (int)$last && $cards->length !== 12)) {
+            throw new RuntimeException('Paginación o listado incompleto en Vinilos Brieba.');
+        }
+        $products = [];
+        foreach ($cards as $card) {
+            $id = $card->getAttribute('data-productid');
+            $url = $base.$xpath->evaluate('string(.//h4/a/@href)', $card);
+            $this->productPath($base, $url);
+            if (!ctype_digit($id) || isset($products[$id])) throw new RuntimeException('Identificador Brieba inválido o repetido.');
+            $products[$id] = ['id' => $id, 'url' => $url];
+        }
+        return ['products' => array_values($products), 'page_count' => (int)$last, 'has_next' => $page < (int)$last];
     }
 
     public function listing(string $base, string $html, int $page): array

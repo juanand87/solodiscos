@@ -46,10 +46,11 @@ class CatalogImporter {
                         ? $connector->page($store->url,$collection,$sourcePage,$this->knownExternalIds)
                         : $connector->page($store->url,$collection,$sourcePage);
                     $products=$batch['products'];
-                    if(isset($state[$stateKey.'total'])&&(int)$state[$stateKey.'total']!==$batch['total']){
+                    $categorySize=$batch['total']??$batch['page_count'];
+                    if(isset($state[$stateKey.'total'])&&(int)$state[$stateKey.'total']!==$categorySize){
                         throw new RuntimeException('El total de la categoría cambió durante la extracción. Se conservan las publicaciones ausentes.');
                     }
-                    $state[$stateKey.'total']=$batch['total'];
+                    $state[$stateKey.'total']=$categorySize;
                     $sharedProducts=[];
                     // At the start of CDs, all IDs in a legacy checkpoint came from vinyl.
                     if($store->platform==='jumpseller' && $collection===1 && $sourcePage===1){
@@ -69,7 +70,8 @@ class CatalogImporter {
                         }
                         $state[$stateKey.'ids'][$product['id']]=$store->platform==='jumpseller'?$collection:true;
                     }
-                    $run->update(['message'=>$store->name.' · '.$batch['category'].' · página '.$sourcePage.' de '.max(1,(int)ceil($batch['total']/$pageSize)).'.']);
+                    $pageCount=$batch['page_count']??max(1,(int)ceil($batch['total']/$pageSize));
+                    $run->update(['message'=>$store->name.' · '.$batch['category'].' · página '.$sourcePage.' de '.$pageCount.'.']);
                 } elseif ($store->platform==='cdmania') {
                     $batch=app(CdmaniaCatalog::class)->page($store->url,$page);$products=$batch['products'];
                     if($cdmaniaTotal!==null&&$cdmaniaTotal!==$batch['total'])throw new RuntimeException('El total de CDManía cambió durante el recorrido; se conservan las publicaciones ausentes.');

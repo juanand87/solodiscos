@@ -52,6 +52,24 @@ class JumpsellerCatalogTest extends TestCase
         app(JumpsellerCatalog::class)->listing('https://music.example', '<p class="theme-filters__count">1-30 de 480 productos</p>', 1);
     }
 
+    public function test_brieba_reads_used_vinyl_from_its_own_category_and_theme(): void
+    {
+        $base = 'https://www.vinilosbrieba.cl';
+        $client = \Mockery::mock(StoreClient::class);
+        $client->shouldReceive('html')->once()->with($base, '/usados', ['page'=>94])->andReturn(
+            '<div class="category-pager"><div class="count"><span>94</span><span>de</span><span>94</span></div></div>'
+            .'<div data-productid="21"><h4><a href="/disco">Disco</a></h4></div>'
+        );
+        $client->shouldReceive('productPages')->once()->with($base, ['/disco'])->andReturnUsing(function () use ($base) {
+            yield '<script type="application/ld+json">'.json_encode(['@type'=>'Product','url'=>$base.'/disco','name'=>'Disco',
+                'offers'=>['availability'=>'InStock','price'=>20000,'priceCurrency'=>'CLP']]).'</script>';
+        });
+        $page = (new JumpsellerCatalog($client))->page('https://vinilosbrieba.cl', 1, 94);
+        $this->assertFalse($page['has_next']);
+        $this->assertSame('Vinilo Usado', $page['products'][0]['metadata']);
+        $this->assertSame(['Vinilos Usados'], $page['products'][0]['source']['categories']);
+    }
+
     public function test_literal_backslash_in_description_preserves_stock_and_valid_escapes(): void
     {
         $url = 'https://misticavinilos.cl/disco';
