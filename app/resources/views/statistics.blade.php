@@ -41,9 +41,22 @@
 </tbody></table></div></section>
 @endif
 @if($section==='catalogo')
-<section class="panel"><div class="section-heading"><h2>{{ $types[$filters['type']??'']??'Todos los movimientos' }}</h2><p>{{ number_format($events->total(),0,',','.') }} registros</p></div>
+<section class="panel" id="movimientos"><div class="section-heading"><h2>{{ $types[$filters['type']??'']??'Todos los movimientos' }}</h2><p>{{ number_format($events->total(),0,',','.') }} registros</p></div>
 <p class="muted">«Recién agregado» es la primera detección de una oferta en SoloDiscos, aunque el álbum ya exista en otra tienda. La carga inicial se oculta por defecto. El formato y los datos del disco corresponden a su clasificación actual.</p>
-<div class="table-wrap"><table><thead><tr><th>Detección</th><th>Movimiento</th><th>Disco / tienda</th><th>Formato</th><th>Precio anterior → registrado</th><th>Referencia anterior</th></tr></thead><tbody>
+<div class="table-wrap"><table><thead><tr><th>Detección</th><th>Movimiento</th><th>Disco / tienda</th><th scope="col">
+<form method="get" action="{{ route('statistics.index') }}#movimientos">
+<input type="hidden" name="section" value="catalogo">
+@foreach($filters as $key=>$value)
+@if($key !== 'format' && $value !== null)<input type="hidden" name="{{ $key }}" value="{{ $value }}">@endif
+@endforeach
+<label>Formato
+<select name="format" onchange="this.form.requestSubmit()">
+<option value="">Todos</option>
+<option value="cd" @selected(($filters['format']??'')==='cd')>CD</option>
+<option value="vinyl" @selected(($filters['format']??'')==='vinyl')>Vinilo</option>
+</select></label>
+<noscript><button type="submit">Filtrar</button></noscript>
+</form></th><th>Precio anterior → registrado</th><th>Referencia anterior</th></tr></thead><tbody>
 @forelse($events as $event)<tr><td>{{ Carbon\Carbon::parse($event->occurred_at)->format('d/m/Y H:i') }}</td><td><span class="tag">{{ $types[$event->type] }}</span>@if($event->type==='possible_sale')<small><strong>{{ $event->units }}</strong> posibles copias · stock {{ $event->stock_before }} → {{ $event->stock_after }}</small><small>{{ ['reported_quantity'=>'Baja de cantidad informada','reported_to_zero'=>'Última cantidad informada a agotado confirmado','estimated_availability'=>'Disponibilidad estimada: una copia','catalog_disappearance'=>'Desaparición del catálogo: última cantidad registrada'][$event->stock_evidence]??'' }}</small>@endif @if($event->initial_load)<br><small>Carga inicial</small>@endif</td>
 <td>@include('engagement-cover',['item'=>$event])<a href="{{ route('offers.edit',$event->offer_id) }}"><strong>{{ $event->artist }}</strong><br>{{ $event->album_title??$event->title }}</a><br><small>{{ $event->store_name }}</small><details><summary>Título y enlace de la tienda</summary><p>{{ $event->title }}</p><a href="{{ $event->url }}" target="_blank" rel="noopener noreferrer">Ver en tienda</a></details></td>
 <td>{{ $event->format==='cd'?'CD':'Vinilo' }}</td><td>@if($event->previous_price!==null){{ number_format($event->previous_price,2,',','.') }} → @endif{{ $event->price!==null?number_format($event->price,2,',','.'):'Sin precio' }}<br><small>{{ $event->currency??'Moneda histórica no registrada' }}</small></td>
