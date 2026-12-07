@@ -48,7 +48,10 @@ class AlbumUrlsTest extends TestCase {
             ['availability'=>'in_stock','missing_since'=>now(),'checked_at'=>now()],
         ] as $state){
             $offer->update($state);PriceHistory::invalidate();
-            $response=$this->get($url)->assertOk()->assertSee('Sin ofertas disponibles')->assertSee('Sueño Stereo')->assertSee('https://shop.example/cover.jpg')->assertDontSee('35.900')->assertDontSee('Ver tienda');
+            $response=$this->get($url)->assertOk()->assertSee('Sin ofertas disponibles')->assertSee('Sueño Stereo')->assertSee('https://shop.example/cover.jpg')->assertDontSee('Ver tienda');
+            // Expired offers may show a clearly labelled historical price, never a current purchase offer.
+            if($state['availability']==='in_stock' && !$state['missing_since'])$response->assertSee('Último precio')->assertSee('Precios anteriores, solo como referencia.');
+            else $response->assertDontSee('35.900');
             $response->assertSee('index, follow, max-image-preview:large');
             $this->get('/album/'.$offer->album_id.'/vinyl')->assertStatus(301)->assertRedirect($url);
             $this->get('/sitemap-discos-1.xml')->assertOk()->assertSee('/album/soda-stereo-sueno-stereo/vinilo');

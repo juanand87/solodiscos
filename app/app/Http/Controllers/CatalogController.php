@@ -101,7 +101,9 @@ class CatalogController extends Controller {
         $discovery=app(\App\Services\CatalogDiscovery::class);$artistProfile=$discovery->artists()[$discovery->artistKey($album->artist)]??null;
         $artistPath=$artistProfile['path']??route('catalog',['q'=>$album->artist],false);$relatedAlbums=$discovery->related($album,$format);
         $ratings=DB::table('album_ratings')->where('album_id',$album->id)->selectRaw('count(*) as votes, avg(stars) as average')->first();
-        return view('album',compact('album','format','formats','backUrl','artistPath','relatedAlbums','cover','ratings'));
+        $availabilityHistory=$album->offers->isEmpty() && !$r->filled('condition') && !$r->filled('currency') && !$r->boolean('comparison')
+            ?app(\App\Services\AlbumAvailabilityHistory::class)->rows($album,$format):[];
+        return view('album',compact('album','format','formats','backUrl','artistPath','relatedAlbums','cover','ratings','availabilityHistory'));
     }
     public function rate(Request $request,Album $album){
         $data=$request->validate(['stars'=>'required|integer|between:1,5']);
