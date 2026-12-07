@@ -17,6 +17,7 @@
 <label>Tu correo electrónico<input type="email" name="email" autocomplete="email" required maxlength="254" placeholder="tu@correo.cl"></label>
 <div hidden aria-hidden="true"><label>Sitio web<input name="website" tabindex="-1" autocomplete="off"></label></div>
 <label class="availability-consent"><input type="checkbox" name="privacy" value="1" required> Quiero recibir este aviso y acepto el uso de mi correo según la <a href="{{ route('policies.show','privacidad') }}">política de privacidad</a>.</label>
+<label class="availability-consent"><input type="checkbox" name="newsletter" value="1"> También quiero suscribirme a noticias y novedades de SoloDiscos. <small>Opcional. Puedes darte de baja cuando quieras.</small></label>
 <button class="button" type="submit">Activar aviso por correo</button><small>Confirma el enlace que enviaremos a tu correo. Puedes cancelar el aviso cuando quieras.</small>
 </form></details>
 @if(session('availability_status'))<p role="status">{{ session('availability_status') }}</p>@endif

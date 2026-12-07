@@ -4,7 +4,6 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
 use App\Models\Store;
 use App\Services\ScrapeDispatcher;
-Schedule::command('availability:send')->everyFiveMinutes()->withoutOverlapping();
 // The worker holds an OS lock, so scheduled and manual starts share the same queue safely.
 Schedule::command('queue:drain --seconds=50 --memory=512')
     ->everyMinute()

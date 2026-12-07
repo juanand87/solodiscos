@@ -19,6 +19,10 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        foreach(['availability-subscribe'=>[3,10],'availability-manage'=>[20,1],'availability-admin-send'=>[6,1]] as $name=>[$attempts,$minutes]){
+            \Illuminate\Support\Facades\RateLimiter::for($name,fn(\Illuminate\Http\Request $r)=>
+                \Illuminate\Cache\RateLimiting\Limit::perMinutes($minutes,$attempts)->by($r->user('web')?'admin:'.$r->user('web')->id:'ip:'.$r->ip()));
+        }
         \Illuminate\Support\Facades\RateLimiter::for('public-contact',fn(\Illuminate\Http\Request $request)=>
             \Illuminate\Cache\RateLimiting\Limit::perMinutes(10,3)->by(hash('sha256',(string)$request->ip())));
         // Named limits isolate each portal action instead of sharing the generic IP counter.

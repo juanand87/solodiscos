@@ -1,5 +1,7 @@
 # Historial y avisos de disponibilidad
 
+Actualización: el envío ahora es manual desde **De Regreso**. La programación de envíos descrita más abajo fue retirada; consultar [de-regreso.md](de-regreso.md) para el flujo vigente.
+
 Las fichas de álbum y formato sin ofertas vigentes muestran filas horizontales: tienda, último precio y última vez disponible. Solo se muestran observaciones con stock conocido o la última comprobación positiva anterior a un agotamiento, y las ofertas vencidas aún marcadas con stock. Una tienda aporta como máximo una fila, la más reciente con precio y moneda conocidos. No se usa la fecha de agotamiento como fecha de venta. Se conservan exclusiones, tiendas activas y reglas de visibilidad del catálogo; no se exponen ofertas ocultas por cuotas. Los precios históricos se identifican expresamente y no generan enlaces de compra ni datos estructurados de oferta vigente. Los filtros sin resultados conservan su enlace a la ficha sin filtros.
 
 «Avísame cuando vuelva» abre un formulario con correo, consentimiento y campo trampa. La confirmación llega por SMTP y requiere un enlace firmado de 48 horas y confirmación mediante POST con CSRF. Un escáner de enlaces que hace GET no activa ni cancela solicitudes. La dirección se almacena cifrada y con hash de deduplicación por álbum/formato. No se incorpora a la lista de novedades.

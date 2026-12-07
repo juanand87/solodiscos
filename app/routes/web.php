@@ -3,9 +3,9 @@
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\{AdminController,CatalogController,CoverController};
 Route::get('/',[CatalogController::class,'index'])->name('catalog');
-Route::post('/discos/{album}/aviso/{format}',[\App\Http\Controllers\AvailabilityAlertController::class,'subscribe'])->whereNumber('album')->where('format','cd|vinyl')->middleware('throttle:3,10')->name('availability.subscribe');
-Route::match(['get','post'],'/avisos/confirmar/{alert}',[\App\Http\Controllers\AvailabilityAlertController::class,'manage'])->whereNumber('alert')->middleware(['signed','throttle:20,1'])->name('availability.confirm');
-Route::match(['get','post'],'/avisos/cancelar/{alert}',[\App\Http\Controllers\AvailabilityAlertController::class,'manage'])->whereNumber('alert')->middleware(['signed','throttle:20,1'])->name('availability.cancel');
+Route::post('/discos/{album}/aviso/{format}',[\App\Http\Controllers\AvailabilityAlertController::class,'subscribe'])->whereNumber('album')->where('format','cd|vinyl')->middleware('throttle:availability-subscribe')->name('availability.subscribe');
+Route::match(['get','post'],'/avisos/confirmar/{alert}',[\App\Http\Controllers\AvailabilityAlertController::class,'manage'])->whereNumber('alert')->middleware(['signed','throttle:availability-manage'])->name('availability.confirm');
+Route::match(['get','post'],'/avisos/cancelar/{alert}',[\App\Http\Controllers\AvailabilityAlertController::class,'manage'])->whereNumber('alert')->middleware(['signed','throttle:availability-manage'])->name('availability.cancel');
 Route::post('/discos/{album}/valoracion',[CatalogController::class,'rate'])->whereNumber('album')->middleware('throttle:20,1')->name('albums.rate');
 Route::get('/buscar/artistas', \App\Http\Controllers\ArtistSuggestionController::class)->middleware('throttle:90,1')->name('search.artists');
 Route::post('/asistente/buscar',[\App\Http\Controllers\AiChatController::class,'ask'])->middleware('throttle:10,1')->name('chat.ask');
@@ -85,6 +85,9 @@ Route::prefix('tiendas')->name('portal.')->group(function(){
     });
 });
 Route::middleware('auth:web')->prefix('admin')->group(function() {
+    Route::get('/de-regreso',[\App\Http\Controllers\BackInStockController::class,'index'])->name('admin.back-in-stock');
+    Route::get('/de-regreso/{album}/{format}',[\App\Http\Controllers\BackInStockController::class,'review'])->whereNumber('album')->where('format','cd|vinyl')->name('admin.back-in-stock.review');
+    Route::post('/de-regreso/{album}/{format}',[\App\Http\Controllers\BackInStockController::class,'send'])->whereNumber('album')->where('format','cd|vinyl')->middleware('throttle:availability-admin-send')->name('admin.back-in-stock.send');
     Route::get('/mayoristas',[\App\Http\Controllers\WholesalerController::class,'index'])->name('admin.wholesalers');
     Route::get('/mayoristas/crear',[\App\Http\Controllers\WholesalerController::class,'form'])->name('admin.wholesalers.create');
     Route::post('/mayoristas',[\App\Http\Controllers\WholesalerController::class,'save'])->name('admin.wholesalers.store');
