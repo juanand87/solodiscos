@@ -28,6 +28,36 @@ class CatalogNavigationTest extends TestCase {
         $response->assertSee(\App\Services\AlbumUrl::route([$first->album_id,'cd','return_to'=>$return]));
         $this->assertCount(50,$response->viewData('publications')->items());
     }
+    public function test_cd_catalogue_alternates_cdmania_and_widely_available_albums_without_breaking_pagination(): void {
+        $this->catalogue(32);
+        $offers=Offer::orderBy('id')->get();
+        $cdmania=Store::create(['name'=>'CDManía','url'=>'https://www.cdmania.cl','platform'=>'prestashop','active'=>true]);
+        foreach($offers->take(8) as $offer){
+            $copy=$offer->replicate();$copy->store_id=$cdmania->id;$copy->save();
+        }
+        $popular=$offers->slice(10,8);
+        for($i=0;$i<3;$i++){
+            $store=Store::create(['name'=>'Extra '.$i,'url'=>'https://comparison'.$i.'.example','platform'=>'shopify','active'=>true]);
+            foreach($popular as $offer){$copy=$offer->replicate();$copy->store_id=$store->id;$copy->save();}
+        }
+        // A sold-out CDManía listing cannot promote an otherwise available album.
+        $soldOut=$offers->last()->replicate();$soldOut->store_id=$cdmania->id;$soldOut->availability='out_of_stock';$soldOut->save();
+        $response=$this->get('/?format=cd')->assertOk();
+        $page=$response->viewData('publications');$first=$page->pluck('album_id');
+        $this->assertSame(32,$page->total());
+        foreach(range(0,9) as $index){
+            $expected=$index%2===0?$offers->take(8)->pluck('album_id'):$popular->pluck('album_id');
+            $this->assertContains($first[$index],$expected);
+        }
+        $this->assertCount(25,$first->unique());
+        $response->assertSessionHas('catalog.cdmania.picks',$first->take(10)->all());
+        $second=$this->get('/?format=cd&page=2')->assertOk()->viewData('publications')->pluck('album_id');
+        $this->assertCount(7,$second);$this->assertCount(0,$first->intersect($second));
+        // Other explicit sorting still uses its normal ranking.
+        $offers->last()->update(['updated_at'=>now()->addMinute()]);
+        $recent=$this->get('/?format=cd&sort=recent')->assertOk()->viewData('publications')->first();
+        $this->assertSame($offers->last()->album_id,$recent->album_id);
+    }
     public function test_album_has_two_clear_return_links_and_preserves_origin_between_formats(): void {
         $offer=$this->catalogue();$vinyl=$offer->replicate();$vinyl->external_id='vinyl';$vinyl->format='vinyl';$vinyl->save();
         $return='/?q=Artist&format=cd&condition=new&sort=stores&per_page=100&page=3';

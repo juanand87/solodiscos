@@ -44,6 +44,9 @@ class CatalogController extends Controller {
                 $query->orderByRaw('CASE '.implode(' ',$cases).' ELSE 5 END',$bindings);
             }
         }
+        if ($r->input('format')==='cd' && !$r->filled('q') && $r->input('sort','stores')==='stores') {
+            $this->prioritizeCdmania($query,$r);
+        }
         if ($r->input('sort','stores')==='stores') $query->orderByRaw('COUNT(DISTINCT store_id) DESC');
         elseif ($r->sort==='recent') $query->orderByRaw('MAX(updated_at) DESC');
         $publications=$query->orderBy(Album::select('artist')->whereColumn('albums.id','offers.album_id')->limit(1))->orderBy('album_id')->orderBy('format')->paginate($perPage)->withQueryString();
@@ -70,6 +73,33 @@ class CatalogController extends Controller {
             app(\App\Services\InitialPriceDiscounts::class)->attach($featuredPublications->flatMap(fn($p)=>$p->album->offers)->unique('id')->values());
         }
         return view('catalog',compact('publications','partnerStores','bannerCovers','perPage','featuredPublications'));
+    }
+    private function prioritizeCdmania($query,Request $request): void {
+        $storeIds=Store::where('active',true)->get(['id','url'])->filter(
+            fn($store)=>strtolower(preg_replace('/^www\./i','',parse_url($store->url,PHP_URL_HOST)??''))==='cdmania.cl'
+        )->pluck('id')->all();
+        if (!$storeIds) return;
+        $context=$request->only('format','condition');
+        $saved=$request->session()->get('catalog.cdmania',[]);
+        $picks=($saved['filters']??null)===$context?($saved['picks']??[]):[];
+        if ((int)$request->input('page',1)===1 || !$picks) {
+            // Both pools inherit stock, freshness, visibility and condition restrictions.
+            $placeholders=implode(',',array_fill(0,count($storeIds),'?'));
+            $promoted=(clone $query)->havingRaw("SUM(CASE WHEN store_id IN ($placeholders) THEN 1 ELSE 0 END) > 0",$storeIds)
+                ->inRandomOrder()->limit(5)->pluck('album_id');
+            $compared=(clone $query)->whereNotIn('album_id',$promoted)->havingRaw('COUNT(DISTINCT store_id) >= 2')
+                ->orderByRaw('COUNT(DISTINCT store_id) DESC')->inRandomOrder()->limit(5)->pluck('album_id')->shuffle()->values();
+            $picks=[];
+            for($i=0;$i<max($promoted->count(),$compared->count());$i++) {
+                if (isset($promoted[$i])) $picks[]=$promoted[$i];
+                if (isset($compared[$i])) $picks[]=$compared[$i];
+            }
+            $request->session()->put('catalog.cdmania',['filters'=>$context,'picks'=>$picks]);
+        }
+        if (!$picks) return;
+        $cases=[];
+        foreach($picks as $position=>$albumId) $cases[]="WHEN album_id = ? THEN $position";
+        $query->orderByRaw('CASE '.implode(' ',$cases).' ELSE '.count($picks).' END',$picks);
     }
     public function legacy(Request $r,Album $legacyAlbum,?string $format=null) {
         return $this->show($r,$legacyAlbum,$format,true);
