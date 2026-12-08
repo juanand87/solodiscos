@@ -67,13 +67,30 @@
                         const row = document.createElement('div');
                         row.className = 'sd-spotify-result';
                         const name = document.createElement('span');
+                        name.className = 'sd-spotify-result-name';
                         name.textContent = item.name + ' · ' + item.artists + (item.date ? ' · ' + item.date : '');
+                        const details = document.createElement('div');
+                        details.className = 'sd-spotify-result-details';
+                        const cover = document.createElement('span');
+                        cover.className = 'sd-spotify-cover';
+                        cover.textContent = 'Sin carátula';
+                        if (item.image && /^https:\/\//i.test(item.image)) {
+                            const image = document.createElement('img');
+                            image.alt = 'Carátula de ' + item.name;
+                            image.width = 64;
+                            image.height = 64;
+                            image.loading = 'lazy';
+                            image.addEventListener('error', function () { cover.textContent = 'Sin carátula'; });
+                            image.src = item.image;
+                            cover.replaceChildren(image);
+                        }
+                        details.append(cover, name);
                         const button = document.createElement('button');
                         button.type = 'button';
                         button.className = 'button';
                         button.textContent = 'Elegir y previsualizar';
                         button.addEventListener('click', function () { choose(item.id, item.name); });
-                        row.append(name, button);
+                        row.append(details, button);
                         results.append(row);
                     });
                 }

@@ -7,4 +7,9 @@
 #sd-spotify-status { color:#185840; }
 #sd-spotify-results { max-width:800px; }
 #sd-spotify-product .sd-spotify-result { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 0; border-bottom:1px solid #ddd; }
+#sd-spotify-product .sd-spotify-result-details { display:flex; align-items:center; gap:12px; min-width:0; }
+#sd-spotify-product .sd-spotify-result-name { overflow-wrap:anywhere; }
+#sd-spotify-product .sd-spotify-cover { display:flex; align-items:center; justify-content:center; flex:0 0 64px; width:64px; height:64px; background:#f0f0f1; color:#646970; font-size:11px; text-align:center; }
+#sd-spotify-product .sd-spotify-cover img { display:block; width:64px; height:64px; object-fit:contain; }
+#sd-spotify-product .sd-spotify-result > .button { flex-shrink:0; }
 @media(max-width:600px) { #sd-spotify-product .sd-spotify-result { align-items:flex-start; flex-direction:column; } }

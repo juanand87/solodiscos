@@ -1,12 +1,12 @@
-# Plugin SoloDiscos para WooCommerce 1.5.0
+# Plugin SoloDiscos para WooCommerce 1.5.1
 
 Un solo ZIP contiene la sincronización de ventas atribuidas y el módulo opcional de Discogs/Spotify. El módulo de catálogo funciona únicamente con un token personal de Discogs y no requiere licencia de DWooSync ni conexión al portal de SoloDiscos. No hay cuotas comerciales. La respuesta de HTTP 429 del proveedor activa una pausa y los reintentos posteriores respetan sus límites técnicos.
 
-La versión 1.5.0 inicia la interfaz integrada en español aunque el antiguo DWooSync hubiera guardado inglés, sin modificar plantillas ni credenciales. Esta elección inicial se aplica una vez; después puede elegirse inglés desde las opciones del módulo. El idioma del módulo prevalece sobre el idioma general de WordPress para los textos originales en español.
+La versión 1.5.1 inicia la interfaz integrada en español aunque el antiguo DWooSync hubiera guardado inglés, sin modificar plantillas ni credenciales. Esta elección inicial se aplica una vez; después puede elegirse inglés desde las opciones del módulo. El idioma del módulo prevalece sobre el idioma general de WordPress para los textos originales en español.
 
 ## Configuración y migración
 
-1. Actualizar el servidor. La versión 1.5.0 del plugin no añade migraciones; el contador de peticiones requiere las migraciones de la integración ya existente.
+1. Actualizar el servidor. La versión 1.5.1 del plugin no añade migraciones; el contador de peticiones requiere las migraciones de la integración ya existente.
 2. Descargar `solodiscos-woocommerce.zip` desde el portal de tienda o desde `app/integrations/solodiscos-woocommerce.zip`.
 3. En WordPress, actualizar el plugin SoloDiscos y desactivar el antiguo DWooSync antes de habilitar el módulo integrado. Se detectan también instalaciones activas en red para evitar clases duplicadas.
 4. En WooCommerce → SoloDiscos → Discogs y Spotify, activar el interruptor y guardar el token personal de Discogs y las credenciales Spotify Client ID/Client Secret. Los valores guardados se muestran enmascarados; dejarlos sin modificar los conserva, reemplazarlos los actualiza y vaciar el campo y guardar los elimina. Desactivar el módulo no elimina productos, opciones ni credenciales y no desactiva las ventas.
@@ -26,7 +26,7 @@ Cada descripción tiene la casilla «Mostrar Spotify en esta descripción», ind
 
 ## Spotify en cada producto
 
-Desde Productos → Editar producto, el bloque «Spotify · SoloDiscos» muestra una vista previa del álbum. Se puede buscar por artista y título, elegir un resultado o pegar el enlace de un álbum de `open.spotify.com`. Se aceptan también enlaces localizados, URI `spotify:album:…` y el identificador de álbum. No se aceptan enlaces de canciones, playlists ni otros dominios.
+Desde Productos → Editar producto, el bloque «Spotify · SoloDiscos» muestra una vista previa del álbum. Los resultados muestran carátulas de 64 × 64 píxeles junto al álbum, artista y fecha, con un indicador si no hay imagen. Se puede buscar por artista y título, elegir un resultado o pegar el enlace de un álbum de `open.spotify.com`. Se aceptan también enlaces localizados, URI `spotify:album:…` y el identificador de álbum. No se aceptan enlaces de canciones, playlists ni otros dominios.
 
 El selector permite respetar las plantillas generales, mostrar el reproductor en la descripción corta, larga o ambas, u ocultarlo únicamente en ese producto. Los ajustes se guardan al actualizar el producto, separados del texto en el metadato `_solodiscos_spotify`. No se sobrescriben al reimportar Discogs. «Usar coincidencia automática» elimina la elección manual al guardar y vuelve a buscar con el título del producto; no cambia la ubicación elegida. La vista previa sigue visible para revisión aunque se haya elegido ocultar el reproductor en la tienda.
 

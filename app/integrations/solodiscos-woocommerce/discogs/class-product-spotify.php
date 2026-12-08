@@ -100,7 +100,16 @@ class SoloDiscos_Product_Spotify {
             $album_id = self::album_id($album['id'] ?? '');
             if (!$album_id) { continue; }
             $artists = array_map(function($artist) { return sanitize_text_field($artist['name'] ?? ''); }, $album['artists'] ?? []);
-            $albums[] = ['id'=>$album_id, 'name'=>sanitize_text_field($album['name'] ?? ''), 'artists'=>implode(', ', $artists), 'date'=>sanitize_text_field($album['release_date'] ?? '')];
+            $image = '';
+            foreach ($album['images'] ?? [] as $cover) {
+                $url = $cover['url'] ?? '';
+                if (is_string($url) && wp_parse_url($url, PHP_URL_SCHEME) === 'https') {
+                    $image = esc_url_raw($url);
+                    // Spotify returns images from largest to smallest; use a thumbnail when available.
+                    if ((int) ($cover['width'] ?? 0) <= 160 && (int) ($cover['width'] ?? 0) >= 64) { break; }
+                }
+            }
+            $albums[] = ['id'=>$album_id, 'name'=>sanitize_text_field($album['name'] ?? ''), 'artists'=>implode(', ', $artists), 'date'=>sanitize_text_field($album['release_date'] ?? ''), 'image'=>$image];
         }
         wp_send_json_success(['albums'=>$albums]);
     }
