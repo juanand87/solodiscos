@@ -20,6 +20,13 @@ class SoloDiscos_Discogs_Module {
         if ($legacy_active || class_exists('WDI_Core') || function_exists('wdi_get_translation')) {
             add_action('admin_notices',function(){echo '<div class="notice notice-error"><p>SoloDiscos: desactiva el plugin DWooSync anterior para usar el módulo integrado sin duplicar importaciones.</p></div>';});return;
         }
+        // Start the integrated module in Spanish, even when the previous DWooSync saved English.
+        // Later explicit language selections remain available and are never reset again.
+        if (!get_option('solodiscos_discogs_language_initialized')) {
+            $options=(array)get_option('dwoosync_options',[]);
+            $options['plugin_language']='es_ES';update_option('dwoosync_options',$options,false);
+            add_option('solodiscos_discogs_language_initialized','1','','no');
+        }
         require_once __DIR__.'/bootstrap.php';
     }
     public static function save() {

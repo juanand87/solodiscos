@@ -13,7 +13,7 @@ class WooDiscogsModuleTest extends TestCase {
     public function test_distribution_contains_the_optional_module_and_no_backup_or_original_credentials():void {
         $zip=new \ZipArchive();$this->assertTrue($zip->open(base_path('integrations/solodiscos-woocommerce.zip'))===true);
         $main=$zip->getFromName('solodiscos-woocommerce/solodiscos-woocommerce.php');
-        $this->assertStringContainsString('Version: 1.3.1',$main);
+        $this->assertStringContainsString('Version: 1.3.2',$main);
         foreach(['discogs/module.php','discogs/bootstrap.php','discogs/admin/class-wdi-admin.php','discogs/class-discogs-api.php','discogs/class-spotify-api.php'] as $file)$this->assertNotFalse($zip->getFromName('solodiscos-woocommerce/'.$file));
         for($i=0;$i<$zip->numFiles;$i++)$this->assertStringNotContainsString('.backup',$zip->getNameIndex($i));
         $zip->close();

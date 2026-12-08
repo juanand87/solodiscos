@@ -13,7 +13,7 @@ if (typeof showModal === 'undefined') {
         modal.style.justifyContent = 'center';
         modal.style.alignItems = 'center';
         modal.style.zIndex = '999999';
-        modal.innerHTML = '<div style="background: white; padding: 20px; border-radius: 12px; box-shadow: 0 20px 60px rgba(0,0,0,0.3); position: relative;">' + content + '<div style="text-align: center; margin-top: 20px; padding-top: 15px; border-top: 1px solid #eee;"><button id="closeModal" style="background: linear-gradient(135deg, #0073aa 0%, #005177 100%); color: white; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; font-weight: 500; transition: transform 0.2s ease;" onmouseover="this.style.transform=\'translateY(-1px)\'" onmouseout="this.style.transform=\'translateY(0)\'" >Close</button></div></div>';
+        modal.innerHTML = '<div style="background: white; padding: 20px; border-radius: 12px; box-shadow: 0 20px 60px rgba(0,0,0,0.3); position: relative;">' + content + '<div style="text-align: center; margin-top: 20px; padding-top: 15px; border-top: 1px solid #eee;"><button id="closeModal" style="background: linear-gradient(135deg, #0073aa 0%, #005177 100%); color: white; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; font-weight: 500; transition: transform 0.2s ease;" onmouseover="this.style.transform=\'translateY(-1px)\'" onmouseout="this.style.transform=\'translateY(0)\'" >Cerrar ventana</button></div></div>';
         document.body.appendChild(modal);
         document.getElementById('closeModal').addEventListener('click', function() {
             document.body.removeChild(modal);
@@ -508,22 +508,22 @@ function importDiscRelease(releaseId) {
                         '</div>';
                         
                         // Actualizar el contenido del modal existente
-                        document.getElementById('discModal').querySelector('div').innerHTML = modalContent + '<div style="text-align: center; margin-top: 20px; padding-top: 15px; border-top: 1px solid #eee;"><button id="closeModal" style="background: linear-gradient(135deg, #0073aa 0%, #005177 100%); color: white; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; font-weight: 500; transition: transform 0.2s ease;" onmouseover="this.style.transform=\'translateY(-1px)\'" onmouseout="this.style.transform=\'translateY(0)\'" >Close</button></div>';
+                        document.getElementById('discModal').querySelector('div').innerHTML = modalContent + '<div style="text-align: center; margin-top: 20px; padding-top: 15px; border-top: 1px solid #eee;"><button id="closeModal" style="background: linear-gradient(135deg, #0073aa 0%, #005177 100%); color: white; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; font-weight: 500; transition: transform 0.2s ease;" onmouseover="this.style.transform=\'translateY(-1px)\'" onmouseout="this.style.transform=\'translateY(0)\'" >Cerrar ventana</button></div>';
                         document.getElementById('closeModal').addEventListener('click', function() {
                             document.body.removeChild(document.getElementById('discModal'));
                         });
                     } else {
-                        console.error('Error retrieving disc details: ', response.data);
-                        document.getElementById('discModal').querySelector('div').innerHTML = '<p>Error retrieving disc details: ' + response.data + '</p><br><button id="closeModal">Close</button>';
+                        console.error('No se pudo obtener la información del disco: ', response.data);
+                        document.getElementById('discModal').querySelector('div').innerHTML = '<p>No se pudo obtener la información del disco: ' + response.data + '</p><br><button id="closeModal">Cerrar ventana</button>';
                         document.getElementById('closeModal').addEventListener('click', function() {
                             document.body.removeChild(document.getElementById('discModal'));
                         });
                     }
                 },
                 error: function(jqXHR, textStatus, errorThrown) {
-                    console.error('Error retrieving disc details:', textStatus, errorThrown);
+                    console.error('No se pudo obtener la información del disco:', textStatus, errorThrown);
                     console.log('Response Text:', jqXHR.responseText);
-                    document.getElementById('discModal').querySelector('div').innerHTML = '<p>Error retrieving disc details.</p><br><button id="closeModal">Close</button>';
+                    document.getElementById('discModal').querySelector('div').innerHTML = '<p>No se pudo obtener la información del disco.</p><br><button id="closeModal">Cerrar ventana</button>';
                     document.getElementById('closeModal').addEventListener('click', function() {
                         document.body.removeChild(document.getElementById('discModal'));
                     });

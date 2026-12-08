@@ -38,7 +38,7 @@ function wp_clear_scheduled_hook(...$args){}
 function plugin_dir_path($file){return str_replace('\\','/',dirname($file)).'/';}
 function plugin_dir_url($file){return 'https://shop.example/plugins/';}
 function load_textdomain(...$args){}
-function translate($text,$domain){return $text;}
+function translate($text,$domain){return $GLOBALS['translations'][$text]??$text;}
 function esc_html($text){return htmlspecialchars($text,ENT_QUOTES);}
 function esc_attr($text){return htmlspecialchars((string)$text,ENT_QUOTES);}
 function esc_url($text){return $text;}
@@ -94,8 +94,13 @@ update_option('solodiscos_discogs_enabled','1');update_option('solodiscos_discog
 update_option('active_plugins',['dwoosync/woocommerce-discogs-importer.php']);
 SoloDiscos_Discogs_Module::init();expect(!class_exists('WDI_Core',false),'Old plugin detected before its classes load');
 update_option('active_plugins',[]);
+update_option('dwoosync_options',['plugin_language'=>'en_US','short_desc_template'=>'Keep this template']);
 SoloDiscos_Discogs_Module::init();
 expect(class_exists('WDI_Admin'),'Enabled module loads original editor');
+expect(wdi_get_current_language()==='es','Spanish replaces legacy default English');
+expect(get_option('dwoosync_options')['short_desc_template']==='Keep this template','Language upgrade preserves templates');
+$GLOBALS['translations']['¡Importación Exitosa!']='Import Successful!';
+expect(wdi_get_translation('¡Importación Exitosa!')==='¡Importación Exitosa!','Spanish overrides an English WordPress locale');
 $day=gmdate('Y-m-d');$counter='sd_discogs_calls_'.$day;
 $release=['id'=>123,'title'=>'On Stage','artists'=>[['name'=>'Rainbow']],'images'=>[],'formats'=>[['name'=>'Vinyl']],'labels'=>[['name'=>'Polydor']],'tracklist'=>[['position'=>'A1','title'=>'Intro','duration'=>'2:30']],'country'=>'UK','year'=>1977,'genres'=>['Rock'],'styles'=>['Hard Rock']];
 $queue[]=response($release);$data=SoloDiscos_Discogs_API::release(123);expect($data['title']==='On Stage','Direct release');
@@ -112,6 +117,7 @@ $queue[]=response(['received'=>true]);SoloDiscos_Discogs_Usage::report();expect(
 $report=end($http);$payload=json_decode($report[1]['body'],true);expect(array_keys($payload)===['installation_id','day','total'],'Only totals are sent');expect(!str_contains($report[1]['body'],'private-discogs-token')&&!str_contains($report[1]['body'],'spotify-secret'),'No credentials in telemetry');
 $before=count($http);SoloDiscos_Discogs_Usage::report();expect(count($http)===$before,'Acknowledged totals not resent');
 $admin=new WDI_Admin('dwoosync','1.3.0');$admin->enqueue_admin_assets('post.php');expect(isset($GLOBALS['localized']['wdi_secure_ajax']['search_categories_nonce']),'Original JS nonce objects present');
+expect($GLOBALS['localized']['wdi_admin_ajax']['import_success_label']==='¡Importación Exitosa!','Modal labels are Spanish');
 ob_start();SoloDiscos_Discogs_Module::settings();$settings=ob_get_clean();
 expect(str_contains($settings,'Token personal de Discogs')&&str_contains($settings,'Spotify Client Secret'),'Credential settings available');
 expect(!str_contains($settings,'private-discogs-token')&&!str_contains($settings,'spotify-secret'),'Saved secrets not rendered');

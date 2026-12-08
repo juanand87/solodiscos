@@ -1,6 +1,8 @@
-# Plugin SoloDiscos para WooCommerce 1.3.1
+# Plugin SoloDiscos para WooCommerce 1.3.2
 
 Un solo ZIP contiene la sincronización de ventas atribuidas y el módulo opcional de Discogs/Spotify. El módulo de catálogo funciona únicamente con un token personal de Discogs y no requiere licencia de DWooSync ni conexión al portal de SoloDiscos. No hay cuotas comerciales. La respuesta de HTTP 429 del proveedor activa una pausa y los reintentos posteriores respetan sus límites técnicos.
+
+La versión 1.3.2 inicia la interfaz integrada en español aunque el antiguo DWooSync hubiera guardado inglés, sin modificar plantillas ni credenciales. Esta elección inicial se aplica una vez; después puede elegirse inglés desde las opciones del módulo. El idioma del módulo prevalece sobre el idioma general de WordPress para los textos originales en español.
 
 ## Configuración y migración
 
