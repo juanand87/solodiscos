@@ -6,5 +6,7 @@ function wdi_get_translation($text) { return esc_html(wdi_get_current_language()
 wdi_load_textdomain();
 require_once __DIR__.'/class-discogs-media.php';
 require_once __DIR__.'/class-description-templates.php';
+require_once __DIR__.'/class-product-spotify.php';
 require_once __DIR__.'/includes/class-wdi-core.php';
 new WDI_Core();
+SoloDiscos_Product_Spotify::init();

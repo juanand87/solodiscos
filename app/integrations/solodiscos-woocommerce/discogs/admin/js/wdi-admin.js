@@ -156,6 +156,7 @@ function importDiscRelease(releaseId) {
                     if (data.title) {
                         jQuery('#title').val(data.title);
                         jQuery('input[name="post_title"]').val(data.title);
+                        jQuery(document).trigger('sd:discogs-imported');
                     }
                     
                     // Actualizar descripción corta (excerpt)

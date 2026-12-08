@@ -2,11 +2,13 @@
 Contributors: solodiscos
 Requires at least: 6.4
 Requires PHP: 7.4
-Stable tag: 1.4.0
+Stable tag: 1.5.0
 License: GPLv2 or later
 
 == Instalación ==
-Versión 1.4.0: cada descripción tiene botones para insertar campos de Discogs y una opción propia
+Versión 1.5.0: bloque Spotify por producto con vista previa, búsqueda de álbumes, enlace directo,
+ubicación y ocultación. La elección manual se guarda al actualizar y se conserva al reimportar.
+Cada descripción tiene botones para insertar campos de Discogs y una opción propia
 para mostrar Spotify. Incluye número de catálogo, código de barras, edición, créditos, compañías,
 identificadores, cantidad/duración de canciones y enlaces a Discogs. Conserva las plantillas anteriores.
 Los cambios se aplican en la próxima importación; no reescriben productos automáticamente.

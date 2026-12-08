@@ -925,6 +925,9 @@ class WDI_Admin {
      * Uso: [discogsync_spotify]
      */
     public function discogsync_spotify_shortcode($atts) {
+        $settings = SoloDiscos_Product_Spotify::settings(get_the_ID());
+        if ($settings['mode'] === 'hidden') { return ''; }
+        if ($settings['album_id']) { return SoloDiscos_Product_Spotify::embed($settings['album_id']); }
         // Tamaño estándar: 500px de ancho, alto automático
         $atts = shortcode_atts(array(
             'width' => '500'
@@ -971,7 +974,7 @@ class WDI_Admin {
     /**
      * Busca álbumes en Spotify usando su API
      */
-    private function search_spotify_albums($query,$token) { return SoloDiscos_Spotify_API::get('/search',$token,['q'=>$query,'type'=>'album','limit'=>5]); }
+    private function search_spotify_albums($query,$token) { return SoloDiscos_Spotify_API::get('/search',$token,['q'=>$query,'type'=>'album','market'=>'CL','limit'=>5]); }
     
     /**
      * Obtiene las canciones de un álbum de Spotify
@@ -1038,7 +1041,7 @@ class WDI_Admin {
         }
         
         // Limpiar espacios múltiples y espacios al inicio/final
-        $search_query = preg_replace('/\s+/', ' ', trim($search_query));
+        $search_query = SoloDiscos_Product_Spotify::query(($disc_info['artist'] ?? '').' '.$disc_info['title']);
         
         // Si no hay consulta, retornar false
         if (empty($search_query)) {

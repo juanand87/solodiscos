@@ -62,7 +62,10 @@ function wp_enqueue_style(...$args){}
 function wp_enqueue_script(...$args){}
 function wp_localize_script($handle,$name,$values){$GLOBALS['localized'][$name]=$values;}
 function wp_create_nonce($name){return $name;}
-function wp_nonce_field($name){echo '<input type="hidden" name="_wpnonce" value="'.esc_attr($name).'">';}
+function wp_nonce_field($name,$field='_wpnonce'){echo '<input type="hidden" name="'.esc_attr($field).'" value="'.esc_attr($name).'">';}
+function wp_verify_nonce($nonce,$action){return $nonce===$action;}
+function get_the_ID(){return 7;}
+function get_the_title($id){return $GLOBALS['posts'][$id]['post_title']??'';}
 function checked($actual,$expected=true,$echo=true){$value=(string)$actual===(string)$expected?'checked="checked"':'';if($echo)echo $value;return $value;}
 function selected($actual,$expected=true,$echo=true){$value=(string)$actual===(string)$expected?'selected="selected"':'';if($echo)echo $value;return $value;}
 function number_format_i18n($number){return number_format($number);}
@@ -72,7 +75,7 @@ function settings_fields($name){wp_nonce_field($name);}
 function submit_button(){echo '<button>Guardar</button>';}
 function do_shortcode($content){return str_replace('[discogsync_spotify]','<iframe title="Spotify"></iframe>',$content);}
 function admin_url($path){return 'https://shop.example/wp-admin/'.$path;}
-function is_admin(){return true;}
+function is_admin(){return $GLOBALS['admin_context']??true;}
 function is_product(){return true;}
 function get_posts($args){return [];}
 class FakeWpdb {
@@ -148,6 +151,39 @@ $exit=capture(fn()=>$admin->import_discogs_release_callback());expect($exit->suc
 expect(!str_contains($posts[7]['post_excerpt'],'[discogsync_spotify]')&&substr_count($posts[7]['post_content'],'[discogsync_spotify]')===1,'Import saves Spotify only in the selected description');
 ob_start();SoloDiscos_Description_Templates::editor('short');$editor=ob_get_clean();
 expect(str_contains($editor,'data-field="[barcode]"')&&str_contains($editor,'spotify_in_short'),'Field buttons and independent Spotify control are visible');
+$albumId='4q3ewBCX7sLwd24euuV69X';
+expect(SoloDiscos_Product_Spotify::album_id('https://open.spotify.com/intl-es/album/'.$albumId.'?si=example')===$albumId,'Localized Spotify album link accepted');
+expect(SoloDiscos_Product_Spotify::album_id('https://evil.example/album/'.$albumId)===''&&SoloDiscos_Product_Spotify::album_id('https://open.spotify.com/track/'.$albumId)==='','Non-album and untrusted links rejected');
+$_POST=['sd_spotify_nonce'=>'bad','sd_spotify'=>['mode'=>'long','album_id'=>$albumId]];
+SoloDiscos_Product_Spotify::save(7);expect(!get_post_meta(7,SoloDiscos_Product_Spotify::META,true),'Save requires nonce');
+$_POST['sd_spotify_nonce']='sd_product_spotify';$permissions['edit_post']=false;
+SoloDiscos_Product_Spotify::save(7);expect(!get_post_meta(7,SoloDiscos_Product_Spotify::META,true),'Save requires product permissions');unset($permissions['edit_post']);
+SoloDiscos_Product_Spotify::save(7);expect(SoloDiscos_Product_Spotify::settings(7)['album_id']===$albumId,'Manual selection persisted separately');
+$before=count($http);$GLOBALS['admin_context']=false;
+$content='<p>Album description</p>[discogsync_spotify][discogsync_spotify]';
+$output=SoloDiscos_Product_Spotify::long_description($content);
+expect(substr_count($output,'<iframe')===1&&str_contains($output,$albumId)&&!str_contains($output,'[discogsync_spotify]'),'Selected album renders once without placeholders');
+expect(!str_contains(SoloDiscos_Product_Spotify::short_description($content),'spotify'),'Moving player to long description removes old short placeholder');
+expect(str_contains($admin->discogsync_spotify_shortcode([]),$albumId)&&count($http)===$before,'Manual shortcode avoids Spotify API calls');
+update_post_meta(7,SoloDiscos_Product_Spotify::META,['mode'=>'both','album_id'=>$albumId]);
+expect(substr_count(SoloDiscos_Product_Spotify::short_description($content),'<iframe')===1&&substr_count(SoloDiscos_Product_Spotify::long_description($content),'<iframe')===1,'Both descriptions receive exactly one player');
+$_POST=['sd_spotify_nonce'=>'sd_product_spotify','sd_spotify'=>['mode'=>'hidden','album_id'=>'<script>bad</script>']];SoloDiscos_Product_Spotify::save(7);
+expect(SoloDiscos_Product_Spotify::settings(7)===['mode'=>'both','album_id'=>$albumId],'Invalid selection cannot replace saved settings');
+update_post_meta(7,SoloDiscos_Product_Spotify::META,['mode'=>'hidden','album_id'=>$albumId]);
+expect($admin->discogsync_spotify_shortcode([])===''&&!str_contains(SoloDiscos_Product_Spotify::long_description($content),'spotify'),'Hidden player overrides templates');
+$GLOBALS['admin_context']=true;
+expect(SoloDiscos_Product_Spotify::long_description($content)===$content,'Admin editing leaves original description untouched');
+ob_start();SoloDiscos_Product_Spotify::box((object)['ID'=>7,'post_title'=>'Rainbow - On Stage']);$box=ob_get_clean();
+expect(str_contains($box,'sd_spotify_nonce')&&str_contains($box,'Buscar otro álbum')&&str_contains($box,'Ocultar en este producto'),'Product editor exposes preview, search and visibility');
+$_POST=['nonce'=>'sd_product_spotify','product_id'=>7,'query'=>'Rainbow On Stage'];$permissions['edit_post']=false;
+$exit=capture(fn()=>SoloDiscos_Product_Spotify::ajax());expect(!$exit->success&&count($http)===$before,'Search cannot access another product');unset($permissions['edit_post']);
+$queue[]=response(['albums'=>['items'=>[['id'=>$albumId,'name'=>'On Stage','artists'=>[['name'=>'Rainbow']],'release_date'=>'1977']]]]);
+$exit=capture(fn()=>SoloDiscos_Product_Spotify::ajax());expect($exit->success&&$exit->data['albums'][0]['id']===$albumId,'Album search returns selectable metadata');
+expect(str_contains(end($http)[0],'market=CL')&&get_post_meta(7,SoloDiscos_Product_Spotify::META,true)['mode']==='hidden','Preview search uses market and does not save');
+$_POST=['nonce'=>'wdi_seguridad_total','post_id'=>7,'release_id'=>123];
+$exit=capture(fn()=>$admin->import_discogs_release_callback());expect($exit->success&&SoloDiscos_Product_Spotify::settings(7)===['mode'=>'hidden','album_id'=>$albumId],'Discogs reimport preserves manual album and visibility');
+$_POST=['sd_spotify_nonce'=>'sd_product_spotify','sd_spotify'=>['mode'=>'default','album_id'=>'']];SoloDiscos_Product_Spotify::save(7);
+expect(SoloDiscos_Product_Spotify::settings(7)===['mode'=>'default','album_id'=>''],'Can restore automatic matching and template placement');
 expect(SoloDiscos_Discogs_Media::download('http://127.0.0.1/secret') instanceof WP_Error,'Untrusted image URL blocked');
 $before=count($http);update_option('solodiscos_discogs_enabled','0');SoloDiscos_Discogs_API::release(123);expect(count($http)===$before,'Disabled transport never calls Discogs');expect(isset($hooks['woocommerce_after_order_object_save']),'Sales remain enabled');
 $_POST=['_wpnonce'=>'solodiscos_discogs_settings','enabled'=>1,'discogs_token'=>SoloDiscos_Discogs_Module::MASK,'spotify_client_secret'=>SoloDiscos_Discogs_Module::MASK];

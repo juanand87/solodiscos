@@ -1,0 +1,10 @@
+#sd-spotify-product .sd-spotify-row { display:flex; flex-wrap:wrap; gap:8px; }
+#sd-spotify-product .sd-spotify-row input { flex:1; min-width:180px; }
+#sd-spotify-product select { max-width:100%; }
+#sd-spotify-preview { max-width:680px; }
+#sd-spotify-preview iframe { border:0; border-radius:12px; display:block; }
+#sd-spotify-selection { font-weight:600; }
+#sd-spotify-status { color:#185840; }
+#sd-spotify-results { max-width:800px; }
+#sd-spotify-product .sd-spotify-result { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 0; border-bottom:1px solid #ddd; }
+@media(max-width:600px) { #sd-spotify-product .sd-spotify-result { align-items:flex-start; flex-direction:column; } }

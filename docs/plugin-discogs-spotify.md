@@ -1,12 +1,12 @@
-# Plugin SoloDiscos para WooCommerce 1.4.0
+# Plugin SoloDiscos para WooCommerce 1.5.0
 
 Un solo ZIP contiene la sincronización de ventas atribuidas y el módulo opcional de Discogs/Spotify. El módulo de catálogo funciona únicamente con un token personal de Discogs y no requiere licencia de DWooSync ni conexión al portal de SoloDiscos. No hay cuotas comerciales. La respuesta de HTTP 429 del proveedor activa una pausa y los reintentos posteriores respetan sus límites técnicos.
 
-La versión 1.4.0 inicia la interfaz integrada en español aunque el antiguo DWooSync hubiera guardado inglés, sin modificar plantillas ni credenciales. Esta elección inicial se aplica una vez; después puede elegirse inglés desde las opciones del módulo. El idioma del módulo prevalece sobre el idioma general de WordPress para los textos originales en español.
+La versión 1.5.0 inicia la interfaz integrada en español aunque el antiguo DWooSync hubiera guardado inglés, sin modificar plantillas ni credenciales. Esta elección inicial se aplica una vez; después puede elegirse inglés desde las opciones del módulo. El idioma del módulo prevalece sobre el idioma general de WordPress para los textos originales en español.
 
 ## Configuración y migración
 
-1. Actualizar el servidor y ejecutar la nueva migración.
+1. Actualizar el servidor. La versión 1.5.0 del plugin no añade migraciones; el contador de peticiones requiere las migraciones de la integración ya existente.
 2. Descargar `solodiscos-woocommerce.zip` desde el portal de tienda o desde `app/integrations/solodiscos-woocommerce.zip`.
 3. En WordPress, actualizar el plugin SoloDiscos y desactivar el antiguo DWooSync antes de habilitar el módulo integrado. Se detectan también instalaciones activas en red para evitar clases duplicadas.
 4. En WooCommerce → SoloDiscos → Discogs y Spotify, activar el interruptor y guardar el token personal de Discogs y las credenciales Spotify Client ID/Client Secret. Los valores guardados se muestran enmascarados; dejarlos sin modificar los conserva, reemplazarlos los actualiza y vaciar el campo y guardar los elimina. Desactivar el módulo no elimina productos, opciones ni credenciales y no desactiva las ventas.
@@ -23,6 +23,16 @@ Campos disponibles: artista, todos los artistas, álbum, formato, edición/prese
 Con el idioma español, Vinyl se muestra como Vinilo y Europe como Europa, entre otras traducciones conocidas. No se traduce ni reescribe el nombre del artista o del álbum.
 
 Cada descripción tiene la casilla «Mostrar Spotify en esta descripción», independiente de la otra. Si se activa, el shortcode se mantiene en su posición o se añade al final una sola vez; si se desactiva, se elimina de esa salida aunque la plantilla antigua todavía lo contenga. Antes de guardar una elección explícita se respeta la presencia de Spotify en las plantillas anteriores. Se procesa también el shortcode en la descripción corta pública; en el editor de WordPress puede verse como texto. Los productos ya importados no se modifican automáticamente: guardar la configuración afecta las próximas importaciones.
+
+## Spotify en cada producto
+
+Desde Productos → Editar producto, el bloque «Spotify · SoloDiscos» muestra una vista previa del álbum. Se puede buscar por artista y título, elegir un resultado o pegar el enlace de un álbum de `open.spotify.com`. Se aceptan también enlaces localizados, URI `spotify:album:…` y el identificador de álbum. No se aceptan enlaces de canciones, playlists ni otros dominios.
+
+El selector permite respetar las plantillas generales, mostrar el reproductor en la descripción corta, larga o ambas, u ocultarlo únicamente en ese producto. Los ajustes se guardan al actualizar el producto, separados del texto en el metadato `_solodiscos_spotify`. No se sobrescriben al reimportar Discogs. «Usar coincidencia automática» elimina la elección manual al guardar y vuelve a buscar con el título del producto; no cambia la ubicación elegida. La vista previa sigue visible para revisión aunque se haya elegido ocultar el reproductor en la tienda.
+
+Las búsquedas del editor requieren nonce y permiso para editar el producto. Usan las credenciales Spotify guardadas en el servidor y el mercado CL; no revelan tokens al navegador ni cuentan como peticiones a Discogs. Pegar un enlace de álbum no requiere consultar la API. La vista previa no guarda cambios, y una búsqueda fallida permite conservar la selección anterior. La selección manual se muestra mediante el iframe oficial y evita búsquedas automáticas en la página pública.
+
+La interfaz conserva el editor clásico de WooCommerce. Las pruebas del paquete simulan las respuestas de Spotify y comprueban permisos, persistencia, ubicación, ocultación y reimportación; la disponibilidad y reproducción real del álbum dependen de Spotify.
 
 ## Medición del uso
 
