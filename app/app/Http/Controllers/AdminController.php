@@ -65,9 +65,15 @@ class AdminController extends Controller {
             'new_condition_categories'=>'nullable|string|max:5000','used_condition_categories'=>'nullable|string|max:5000',
             'category_condition_fallback'=>['sometimes','required',Rule::in(['unknown','new','used'])],
             'interval_hours'=>'required|integer|min:6|max:168','active'=>'sometimes|boolean','logo_url'=>[Rule::excludeIf(fn()=>$r->hasFile('logo_file')),'nullable','url:http,https','max:2000'],'logo_file'=>'nullable|image|mimes:png,jpg,jpeg,webp|max:2048|dimensions:max_width=3000,max_height=3000','commercial_agreement_active'=>'sometimes|boolean',
-            'commercial_agreement_reference'=>'nullable|string|max:255','commercial_agreement_signed_at'=>'nullable|date_format:Y-m-d|before_or_equal:today',
+            'commercial_agreement_reference'=>[Rule::requiredIf($r->boolean('commercial_agreement_active')),'nullable','string','max:255'],
+            'commercial_agreement_signed_at'=>[Rule::requiredIf($r->boolean('commercial_agreement_active')),'nullable','date_format:Y-m-d','before_or_equal:today'],
             'contact_email'=>'nullable|email:rfc|max:254','portal_limited'=>'sometimes|boolean','catalog_visibility_percent'=>'sometimes|required|integer|between:0,100'],
-            ['url.unique'=>'Esta tienda ya está registrada. Usa el registro existente para actualizar su catálogo.']);
+            ['url.unique'=>'Esta tienda ya está registrada. Usa el registro existente para actualizar su catálogo.',
+             'commercial_agreement_reference.required'=>'Indica la referencia del documento firmado para activar el acuerdo comercial.',
+             'commercial_agreement_reference.max'=>'La referencia del documento no puede superar los 255 caracteres.',
+             'commercial_agreement_signed_at.required'=>'Indica la fecha de firma para activar el acuerdo comercial.',
+             'commercial_agreement_signed_at.date_format'=>'Introduce una fecha de firma válida.',
+             'commercial_agreement_signed_at.before_or_equal'=>'La fecha de firma no puede ser posterior a hoy.']);
         if($data['platform']==='prestashop'&&$data['url']!==\App\Services\PrestashopCatalog::URL)throw ValidationException::withMessages(['url'=>'El conector PrestaShop está adaptado para https://elevenstore.cl/elevenstore.']);
         if($data['platform']==='cdmania'&&$data['url']!==\App\Services\CdmaniaCatalog::URL)throw ValidationException::withMessages(['url'=>'El conector CDManía es específico para https://cdmania.cl.']);
         if($data['default_condition']==='category'){
@@ -89,7 +95,6 @@ class AdminController extends Controller {
         if($r->has('commercial_agreement_active')){
             $data['commercial_agreement_active']=$r->boolean('commercial_agreement_active');
             if($data['commercial_agreement_active']){
-                $r->validate(['commercial_agreement_reference'=>'required|string|max:255','commercial_agreement_signed_at'=>'required|date_format:Y-m-d|before_or_equal:today']);
                 if(!$store?->commercial_agreement_active || $store->commercial_agreement_reference!==$data['commercial_agreement_reference'] || $store->commercial_agreement_signed_at!==$data['commercial_agreement_signed_at']){
                     $data['commercial_agreement_version']=config('partner-plan.version');
                     $package=base_path('integrations/solodiscos-woocommerce.zip');$data['commercial_agreement_plugin_sha256']=is_file($package)?hash_file('sha256',$package):null;

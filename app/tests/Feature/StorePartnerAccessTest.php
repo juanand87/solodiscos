@@ -40,6 +40,18 @@ class StorePartnerAccessTest extends TestCase {
         $this->assertNull(DB::table('store_integrations')->where('store_id',$store->id)->value('token_hash'));
         $this->assertFalse(config('store-portal.show_agreement'));
     }
+    public function test_association_requires_real_agreement_details_with_spanish_errors():void {
+        config(['store-portal.show_agreement'=>false]);
+        $store=$this->account()->store;$this->actingAs(User::factory()->create(),'web');
+        $data=['name'=>$store->name,'url'=>$store->url,'platform'=>'woocommerce','currency'=>'CLP','default_condition'=>'unknown','interval_hours'=>48,'commercial_agreement_active'=>1];
+        $this->put(route('stores.update',$store),$data)->assertSessionHasErrors([
+            'commercial_agreement_reference'=>'Indica la referencia del documento firmado para activar el acuerdo comercial.',
+            'commercial_agreement_signed_at'=>'Indica la fecha de firma para activar el acuerdo comercial.',
+        ]);
+        $this->assertFalse($store->fresh()->isAssociated());
+        $this->put(route('stores.update',$store),$data+['commercial_agreement_reference'=>'Documento externo','commercial_agreement_signed_at'=>now()->addDay()->toDateString()])
+            ->assertSessionHasErrors(['commercial_agreement_signed_at'=>'La fecha de firma no puede ser posterior a hoy.']);
+    }
     public function test_three_states_enforce_navigation_and_direct_routes_without_plugin_dependency(): void {
         $account=$this->account();$store=$account->store;$this->actingAs($account,'store');
         $this->get(route('portal.dashboard'))->assertOk()->assertDontSee('Plan y acuerdo')->assertDontSee('>Solicitudes<',false)->assertDontSee('>Integración<',false);
