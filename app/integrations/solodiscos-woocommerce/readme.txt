@@ -2,10 +2,15 @@
 Contributors: solodiscos
 Requires at least: 6.4
 Requires PHP: 7.4
-Stable tag: 1.3.2
+Stable tag: 1.4.0
 License: GPLv2 or later
 
 == Instalación ==
+Versión 1.4.0: cada descripción tiene botones para insertar campos de Discogs y una opción propia
+para mostrar Spotify. Incluye número de catálogo, código de barras, edición, créditos, compañías,
+identificadores, cantidad/duración de canciones y enlaces a Discogs. Conserva las plantillas anteriores.
+Los cambios se aplican en la próxima importación; no reescriben productos automáticamente.
+
 El módulo Discogs/Spotify es opcional y funciona sin conectar las ventas a SoloDiscos.
 Desactiva el antiguo DWooSync antes de activar el módulo integrado. Las plantillas y categorías
 guardadas en dwoosync_options se conservan. En WooCommerce > SoloDiscos activa Discogs y configura

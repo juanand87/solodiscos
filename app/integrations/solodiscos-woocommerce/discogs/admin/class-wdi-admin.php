@@ -206,32 +206,12 @@ class WDI_Admin {
     /**
      * Renderiza el campo para la plantilla de Descripción Corta.
      */
-    public function render_short_desc_template_field() {
-        $options = get_option( $this->plugin_name . '_options' );
-        $content = isset( $options['short_desc_template'] ) ? $options['short_desc_template'] : "Artist: [artist]\nTitle: [title]\nGenre: [genre]\nStyle: [style]\nFormat: [format] ([year])\nCountry: [country]\n\n[discogsync_spotify]";
-        
-        wp_editor( $content, 'wdi_short_desc_template', array(
-            'textarea_name' => $this->plugin_name . '_options[short_desc_template]',
-            'media_buttons' => false,
-            'textarea_rows' => 5,
-            'teeny'         => true,
-            'quicktags'     => false
-        ) );
-    }
+    public function render_short_desc_template_field() { SoloDiscos_Description_Templates::editor('short'); }
 
     /**
      * Renderiza el campo para la plantilla de Descripción Larga.
      */
-    public function render_long_desc_template_field() {
-        $options = get_option( $this->plugin_name . '_options' );
-        $content = isset( $options['long_desc_template'] ) ? $options['long_desc_template'] : "Songs\n\n[tracklist]";
-        
-        wp_editor( $content, 'wdi_long_desc_template', array(
-            'textarea_name' => $this->plugin_name . '_options[long_desc_template]',
-            'media_buttons' => true,
-            'textarea_rows' => 10
-        ) );
-    }
+    public function render_long_desc_template_field() { SoloDiscos_Description_Templates::editor('long'); }
 
     // --- INICIO: Función para renderizar el nuevo campo ---
     /**
@@ -428,6 +408,11 @@ class WDI_Admin {
         }
         // --- FIN: Recargar idioma si cambió ---
         
+        foreach(['short','long'] as $scope){
+            $key='spotify_in_'.$scope;
+            if(array_key_exists($key,$input))$sanitized_input[$key]=(string)$input[$key]==='1'?'1':'0';
+            elseif(isset($this->old_options[$key]))$sanitized_input[$key]=$this->old_options[$key];
+        }
         return $sanitized_input;
     }
 
@@ -600,7 +585,7 @@ class WDI_Admin {
         $product=in_array($hook,['post.php','post-new.php'],true) && get_post_type()==='product';
         if (!$product && $hook!=='woocommerce_page_dwoosync') { return; }
         wp_enqueue_style('dwoosync',plugin_dir_url(__FILE__).'css/wdi-admin.css',[],SoloDiscos_WooCommerce::VERSION);
-        if (!$product) { return; }
+        if (!$product) { wp_enqueue_script('sd-template-fields',plugin_dir_url(__FILE__).'js/template-fields.js',[],SoloDiscos_WooCommerce::VERSION,true);return; }
         $script_handle='wdi_admin_script';
         wp_enqueue_script($script_handle,plugin_dir_url(__FILE__).'js/wdi-admin.js',['jquery','wc-enhanced-select','suggest'],SoloDiscos_WooCommerce::VERSION,true);
         $options=get_option('dwoosync_options',[]);$plugin_language=$options['plugin_language']??'es_ES';
@@ -695,11 +680,11 @@ class WDI_Admin {
 
         // --- Procesar Plantillas ---
         $options_templates = get_option( $this->plugin_name . '_options' ); // Recargar opciones por si acaso
-        $short_desc_template = isset( $options_templates['short_desc_template'] ) ? $options_templates['short_desc_template'] : "<strong>Artista:</strong> [artist]\n<strong>Formato:</strong> [format] ([year])";
-        $long_desc_template = isset( $options_templates['long_desc_template'] ) ? $options_templates['long_desc_template'] : "<h3>Lista de Canciones</h3>\n[tracklist]\n<hr>\n<strong>Sello:</strong> [label]\n<strong>País:</strong> [country]";
+        $short_desc_template = $options_templates['short_desc_template'] ?? SoloDiscos_Description_Templates::defaults('short');
+        $long_desc_template = $options_templates['long_desc_template'] ?? SoloDiscos_Description_Templates::defaults('long');
 
         $processed_short_desc = $this->process_description_template( $short_desc_template, $data );
-        $processed_long_desc = $this->process_description_template( $long_desc_template, $data );
+        $processed_long_desc = $this->process_description_template($long_desc_template,$data,'long');
 
         $this->debug_log('[Discogs Import Debug] Descripción corta procesada: ' . $processed_short_desc);
         $this->debug_log('[Discogs Import Debug] Descripción larga procesada: ' . $processed_long_desc);
@@ -933,50 +918,7 @@ class WDI_Admin {
      * @param array $data Los datos de la API de Discogs para un lanzamiento.
      * @return string La plantilla procesada con los datos reales.
      */
-    private function process_description_template( $template, $data ) {
-        // Helper para convertir arrays a strings
-        $array_to_string = function($arr, $key) {
-            if (!empty($arr) && is_array($arr)) {
-                return implode(', ', array_column($arr, $key));
-            }
-            return '';
-        };
-
-        // Reemplazos de shortcodes simples
-        $replacements = array(
-            '[title]'    => isset($data['title']) ? $data['title'] : '',
-            '[artist]'   => isset($data['artists'][0]['name']) ? $data['artists'][0]['name'] : '',
-            '[year]'     => isset($data['year']) ? $data['year'] : '',
-            '[label]'    => $array_to_string(isset($data['labels']) ? $data['labels'] : [], 'name'),
-            '[format]'   => $array_to_string(isset($data['formats']) ? $data['formats'] : [], 'name'),
-            '[country]'  => isset($data['country']) ? $data['country'] : '',
-            '[released]' => isset($data['released_formatted']) ? $data['released_formatted'] : '',
-            '[genre]'    => isset($data['genres']) ? implode(', ', $data['genres']) : '',
-            '[style]'    => isset($data['styles']) ? implode(', ', $data['styles']) : '',
-            '[notes]'    => isset($data['notes']) ? nl2br($data['notes']) : '',
-        );
-
-        $processed_template = str_replace(array_keys($replacements), array_values($replacements), $template);
-
-        // Reemplazo especial para el tracklist
-        if (strpos($processed_template, '[tracklist]') !== false) {
-            $tracklist_html = '';
-            if (!empty($data['tracklist']) && is_array($data['tracklist'])) {
-                $tracklist_html .= '<ol>';
-                foreach ($data['tracklist'] as $track) {
-                    $duration = !empty($track['duration']) ? ' (' . $track['duration'] . ')' : '';
-                    $tracklist_html .= '<li>' . esc_html($track['title']) . $duration . '</li>';
-                }
-                $tracklist_html .= '</ol>';
-            }
-            $processed_template = str_replace('[tracklist]', $tracklist_html, $processed_template);
-        }
-
-        // Convertir saltos de línea a HTML para respetar el formato
-        $processed_template = nl2br($processed_template);
-
-        return $processed_template;
-    }
+    private function process_description_template($template,$data,$scope='short') { return SoloDiscos_Description_Templates::render($template,$data,$scope,(array)get_option('dwoosync_options',[])); }
 
     /**
      * Shortcode para mostrar widget de Spotify automáticamente

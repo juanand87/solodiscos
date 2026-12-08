@@ -70,6 +70,7 @@ function get_terms($args){return [];}
 function wp_editor($content,$id,$settings=[]){echo '<textarea id="'.esc_attr($id).'">'.esc_html($content).'</textarea>';}
 function settings_fields($name){wp_nonce_field($name);}
 function submit_button(){echo '<button>Guardar</button>';}
+function do_shortcode($content){return str_replace('[discogsync_spotify]','<iframe title="Spotify"></iframe>',$content);}
 function admin_url($path){return 'https://shop.example/wp-admin/'.$path;}
 function is_admin(){return true;}
 function is_product(){return true;}
@@ -127,6 +128,26 @@ update_option('dwoosync_options',['image_import_mode'=>'select','short_desc_temp
 $_POST=['nonce'=>'wdi_seguridad_total','post_id'=>7,'release_id'=>123];
 $permissions['edit_post']=false;$exit=capture(fn()=>$admin->import_discogs_release_callback());expect(!$exit->success,'Cannot edit another product');unset($permissions['edit_post']);
 $exit=capture(fn()=>$admin->import_discogs_release_callback());expect($exit->success,'Original import succeeds');expect($posts[7]['post_title']==='Rainbow - On Stage','Original title mapping retained');expect(str_contains($posts[7]['post_content'],'Intro'),'Original track template retained');expect($posts[7]['price']===29990&&$posts[7]['stock']===5,'Import does not modify price or stock');expect(get_post_meta(7,'_solodiscos_discogs_release_id',true)===123,'Release ID retained');
+$rich=array_replace($release,['country'=>'Europe','formats'=>[['name'=>'Vinyl','qty'=>'2','descriptions'=>['LP','Reissue','Remastered']]],'labels'=>[['name'=>'Atlantic','catno'=>'ABC-2009']],
+    'identifiers'=>[['type'=>'Barcode','value'=>'1234567890123']],'extraartists'=>[['name'=>'Producer','role'=>'Producer']],'companies'=>[['name'=>'Company','entity_type_name'=>'Distributed By']],
+    'tracklist'=>[['title'=>'Intro','duration'=>'2:30'],['title'=>'Finale','duration'=>'3:15']]]);
+$before=count($http);
+$template='[artist]|[title]|[format]|[format_details]|[quantity]|[country]|[catalog_number]|[barcode]|[track_count]|[duration]|[credits]|[companies]|[master_id]';
+$rendered=SoloDiscos_Description_Templates::render($template,$rich,'short',[]);
+expect(str_contains($rendered,'Vinilo|LP, Reedición, Remasterizado|2|Europa|ABC-2009|1234567890123|2|5:45'),'Expanded fields and Spanish values');
+expect(!str_contains($rendered,'[master_id]'),'Missing values do not leave placeholders');
+expect(count($http)===$before,'Rendering extra fields makes no API requests');
+$template='[artist][discogsync_spotify][discogsync_spotify]';
+$short=SoloDiscos_Description_Templates::render($template,$rich,'short',['spotify_in_short'=>'0','spotify_in_long'=>'1']);
+$long=SoloDiscos_Description_Templates::render($template,$rich,'long',['spotify_in_short'=>'0','spotify_in_long'=>'1']);
+expect(!str_contains($short,'[discogsync_spotify]')&&substr_count($long,'[discogsync_spotify]')===1,'Spotify is independently controlled without duplicates');
+expect(str_contains(SoloDiscos_Discogs_Module::short_description($long),'<iframe'),'Short description renders Spotify instead of raw shortcode');
+expect(SoloDiscos_Description_Templates::spotify('short',[],$template),'Existing Spotify template is preserved before explicit choice');
+update_option('dwoosync_options',['image_import_mode'=>'select','short_desc_template'=>'[artist][discogsync_spotify]','long_desc_template'=>'[title]','spotify_in_short'=>'0','spotify_in_long'=>'1']);
+$exit=capture(fn()=>$admin->import_discogs_release_callback());expect($exit->success,'Configured description import succeeds');
+expect(!str_contains($posts[7]['post_excerpt'],'[discogsync_spotify]')&&substr_count($posts[7]['post_content'],'[discogsync_spotify]')===1,'Import saves Spotify only in the selected description');
+ob_start();SoloDiscos_Description_Templates::editor('short');$editor=ob_get_clean();
+expect(str_contains($editor,'data-field="[barcode]"')&&str_contains($editor,'spotify_in_short'),'Field buttons and independent Spotify control are visible');
 expect(SoloDiscos_Discogs_Media::download('http://127.0.0.1/secret') instanceof WP_Error,'Untrusted image URL blocked');
 $before=count($http);update_option('solodiscos_discogs_enabled','0');SoloDiscos_Discogs_API::release(123);expect(count($http)===$before,'Disabled transport never calls Discogs');expect(isset($hooks['woocommerce_after_order_object_save']),'Sales remain enabled');
 $_POST=['_wpnonce'=>'solodiscos_discogs_settings','enabled'=>1,'discogs_token'=>SoloDiscos_Discogs_Module::MASK,'spotify_client_secret'=>SoloDiscos_Discogs_Module::MASK];

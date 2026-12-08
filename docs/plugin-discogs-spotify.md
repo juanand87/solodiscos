@@ -1,8 +1,8 @@
-# Plugin SoloDiscos para WooCommerce 1.3.2
+# Plugin SoloDiscos para WooCommerce 1.4.0
 
 Un solo ZIP contiene la sincronización de ventas atribuidas y el módulo opcional de Discogs/Spotify. El módulo de catálogo funciona únicamente con un token personal de Discogs y no requiere licencia de DWooSync ni conexión al portal de SoloDiscos. No hay cuotas comerciales. La respuesta de HTTP 429 del proveedor activa una pausa y los reintentos posteriores respetan sus límites técnicos.
 
-La versión 1.3.2 inicia la interfaz integrada en español aunque el antiguo DWooSync hubiera guardado inglés, sin modificar plantillas ni credenciales. Esta elección inicial se aplica una vez; después puede elegirse inglés desde las opciones del módulo. El idioma del módulo prevalece sobre el idioma general de WordPress para los textos originales en español.
+La versión 1.4.0 inicia la interfaz integrada en español aunque el antiguo DWooSync hubiera guardado inglés, sin modificar plantillas ni credenciales. Esta elección inicial se aplica una vez; después puede elegirse inglés desde las opciones del módulo. El idioma del módulo prevalece sobre el idioma general de WordPress para los textos originales en español.
 
 ## Configuración y migración
 
@@ -14,7 +14,17 @@ La versión 1.3.2 inicia la interfaz integrada en español aunque el antiguo DWo
 
 Spotify utiliza su API mediante Client Credentials para buscar un álbum y mostrar el iframe oficial del shortcode `discogsync_spotify`. Un fallo de Spotify ofrece un enlace de búsqueda y no bloquea la importación. No se incluyen experimentos de reproductor demo ni credenciales incrustadas. El acceso efectivo de cada aplicación de Spotify depende de su modalidad y permisos; Client Credentials no equivale a controlar la reproducción de una cuenta personal.
 
-## Contador de peticiones
+## Descripción corta y larga
+
+En «Plantillas, categorías y opciones de importación» cada editor tiene botones para insertar campos en la posición del cursor, tanto en la vista visual de WordPress como en la vista HTML. Se puede elegir y ordenar información distinta en cada descripción. Las plantillas existentes se conservan; el importador usa el mismo valor inicial que el editor al no existir una plantilla guardada.
+
+Campos disponibles: artista, todos los artistas, álbum, formato, edición/presentación, cantidad de discos, año, fecha de publicación, país, sello, número de catálogo, código de barras, géneros, estilos, lista y cantidad de canciones, duración total, créditos, compañías, notas, identificadores, ID de edición, ID maestro, URL y enlace a Discogs. Se usan únicamente los datos del release ya consultado; no se hacen llamadas adicionales para completar estos campos ni se inventan valores ausentes. La duración solo se calcula si todas las pistas tienen duración informada.
+
+Con el idioma español, Vinyl se muestra como Vinilo y Europe como Europa, entre otras traducciones conocidas. No se traduce ni reescribe el nombre del artista o del álbum.
+
+Cada descripción tiene la casilla «Mostrar Spotify en esta descripción», independiente de la otra. Si se activa, el shortcode se mantiene en su posición o se añade al final una sola vez; si se desactiva, se elimina de esa salida aunque la plantilla antigua todavía lo contenga. Antes de guardar una elección explícita se respeta la presencia de Spotify en las plantillas anteriores. Se procesa también el shortcode en la descripción corta pública; en el editor de WordPress puede verse como texto. Los productos ya importados no se modifican automáticamente: guardar la configuración afecta las próximas importaciones.
+
+## Medición del uso
 
 Solo se incrementa al ejecutar una solicitud HTTP al API de Discogs; se incluyen los intentos fallidos y las respuestas de error. No se incrementa al usar una respuesta de caché, comprobar una pausa vigente, importar datos ya obtenidos o consultar Spotify. Una importación que necesita consultar Discogs sí cuenta esa petición. Las imágenes CDN no se incluyen en el contador de API.
 

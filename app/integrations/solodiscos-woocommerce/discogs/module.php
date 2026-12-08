@@ -9,6 +9,7 @@ class SoloDiscos_Discogs_Module {
     public static function init() {
         SoloDiscos_Discogs_Usage::init();
         add_action('admin_post_solodiscos_discogs_settings',[__CLASS__,'save']);
+        add_filter('woocommerce_short_description',[__CLASS__,'short_description'],11);
         if (!get_option('solodiscos_discogs_enabled')) {
             add_shortcode('discogsync_spotify',function(){return '';});
             return;
@@ -51,5 +52,8 @@ class SoloDiscos_Discogs_Module {
     public static function settings() {
         if (!current_user_can('manage_options')) { return; }
         include __DIR__.'/settings.php';
+    }
+    public static function short_description($content) {
+        return preg_replace_callback('/\[discogsync_spotify\b[^\]]*\]/i',function($match){return do_shortcode($match[0]);},$content);
     }
 }
