@@ -11,6 +11,7 @@ Route::prefix('v1/mobile')->middleware('throttle:90,1')->group(function(){
     Route::get('/albums/{album}/{format}',[$controller,'album'])->whereNumber('album')->where('format','cd|vinyl');
 });
 Route::middleware([\App\Http\Middleware\StoreIntegrationAccess::class,'throttle:store-integration'])->prefix('v1/woocommerce')->group(function(){
+    Route::post('/discogs-usage',\App\Http\Controllers\StoreDiscogsUsageController::class);
     Route::post('/orders',[StoreIntegrationController::class,'orders']);
     Route::post('/orders/withdraw',[StoreIntegrationController::class,'withdraw']);
     Route::get('/summary',[StoreIntegrationController::class,'summary']);

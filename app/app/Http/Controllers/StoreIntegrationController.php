@@ -10,6 +10,8 @@ class StoreIntegrationController extends Controller {
         $from=$dates['from']??now('UTC')->subDays(29)->toDateString();$to=$dates['to']??now('UTC')->toDateString();
         $stores=\App\Models\Store::orderBy('name')->paginate(25)->withQueryString();
         foreach($stores as $store){$store->sales_summary=$sales->summary($store->id,$from,$to);$store->integration=DB::table('store_integrations')->where('store_id',$store->id)->first();}
+        $discogsCounts=DB::table('store_discogs_usage')->whereBetween('day',[$from,$to])->selectRaw('store_id,SUM(total) as total')->groupBy('store_id')->pluck('total','store_id');
+        foreach($stores as $store)$store->discogs_calls=(int)($discogsCounts[$store->id]??0);
         return view('integrations-admin',compact('stores','from','to'));
     }
     private function store(){return Auth::guard('store')->user()->store;}
@@ -17,7 +19,8 @@ class StoreIntegrationController extends Controller {
         $store=$this->store();
         $dates=$r->validate(['from'=>'nullable|date_format:Y-m-d','to'=>'nullable|date_format:Y-m-d|after_or_equal:from']);
         $from=$dates['from']??now('UTC')->subDays(29)->toDateString();$to=$dates['to']??now('UTC')->toDateString();
-        return view('portal.integration',compact('store','from','to')+['integration'=>DB::table('store_integrations')->where('store_id',$store->id)->first(),'sales'=>$sales->summary($store->id,$from,$to)]);
+        $discogsCalls=DB::table('store_discogs_usage')->where('store_id',$store->id)->whereBetween('day',[$from,$to])->sum('total');
+        return view('portal.integration',compact('store','from','to','discogsCalls')+['integration'=>DB::table('store_integrations')->where('store_id',$store->id)->first(),'sales'=>$sales->summary($store->id,$from,$to)]);
     }
     public function rotate(){
         $store=$this->store();$token=bin2hex(random_bytes(32));

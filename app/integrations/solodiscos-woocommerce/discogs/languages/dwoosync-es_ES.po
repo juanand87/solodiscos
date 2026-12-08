@@ -1,0 +1,220 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: \n"
+"POT-Creation-Date: \n"
+"PO-Revision-Date: \n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"Language: es_ES\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"X-Generator: Poedit 3.7\n"
+
+msgid "Configuración API"
+msgstr "Configuración API"
+
+msgid "Plantillas y Etiquetas"
+msgstr "Plantillas y Etiquetas"
+
+msgid "Spotify"
+msgstr "Spotify"
+
+msgid "Opciones Avanzadas"
+msgstr "Opciones Avanzadas"
+
+msgid "Configuración de la API de Discogs"
+msgstr "Configuración de la API de Discogs"
+
+msgid "Introduce tus credenciales de la API de Discogs. Puedes obtenerlas desde el portal de desarrolladores de Discogs."
+msgstr "Introduce tus credenciales de la API de Discogs. Puedes obtenerlas desde el portal de desarrolladores de Discogs."
+
+msgid "Discogs API Key"
+msgstr "Clave de API de Discogs"
+
+msgid "Tu clave de API de Discogs."
+msgstr "Tu clave de API de Discogs."
+
+msgid "Discogs API Secret"
+msgstr "Secreto de API de Discogs"
+
+msgid "Tu secreto de API de Discogs."
+msgstr "Tu secreto de API de Discogs."
+
+msgid "Configuración del Servidor API"
+msgstr "Configuración del Servidor API"
+
+msgid "Configuración para conectar con el servidor API de Discogs Importer."
+msgstr "Configuración para conectar con el servidor API de Discogs Importer."
+
+msgid "URL del Servidor API"
+msgstr "URL del Servidor API"
+
+msgid "La URL completa del servidor API incluyendo el protocolo (http:// o https://)"
+msgstr "La URL completa del servidor API incluyendo el protocolo (http:// o https://)"
+
+msgid "Puerto del Servidor API"
+msgstr "Puerto del Servidor API"
+
+msgid "El puerto en el que el servidor API está ejecutándose"
+msgstr "El puerto en el que el servidor API está ejecutándose"
+
+msgid "Token de Autenticación"
+msgstr "Token de Autenticación"
+
+msgid "Token secreto para autenticación con el servidor API"
+msgstr "Token secreto para autenticación con el servidor API"
+
+msgid "Configuración de Plantillas de Títulos"
+msgstr "Configuración de Plantillas de Títulos"
+
+msgid "Personaliza cómo se generan los títulos de los productos desde los datos de Discogs."
+msgstr "Personaliza cómo se generan los títulos de los productos desde los datos de Discogs."
+
+msgid "Plantilla de Título"
+msgstr "Plantilla de Título"
+
+msgid "Usa etiquetas personalizadas para definir el formato del título. Ejemplo: {artist} - {title} ({year})"
+msgstr "Usa etiquetas personalizadas para definir el formato del título. Ejemplo: {artist} - {title} ({year})"
+
+msgid "Configuración de Spotify"
+msgstr "Configuración de Spotify"
+
+msgid "Configuración para la integración con Spotify"
+msgstr "Configuración para la integración con Spotify"
+
+msgid "Spotify Client ID"
+msgstr "ID de Cliente de Spotify"
+
+msgid "Tu Client ID de la aplicación Spotify"
+msgstr "Tu ID de Cliente de la aplicación Spotify"
+
+msgid "Spotify Client Secret"
+msgstr "Secreto de Cliente de Spotify"
+
+msgid "Tu Client Secret de la aplicación Spotify"
+msgstr "Tu Secreto de Cliente de la aplicación Spotify"
+
+msgid "Habilitar Reproductor de Spotify"
+msgstr "Habilitar Reproductor de Spotify"
+
+msgid "Mostrar reproductor de Spotify en las páginas de productos"
+msgstr "Mostrar reproductor de Spotify en las páginas de productos"
+
+msgid "Configuraciones Avanzadas del Plugin"
+msgstr "Configuraciones Avanzadas del Plugin"
+
+msgid "Configuraciones adicionales para el comportamiento del plugin"
+msgstr "Configuraciones adicionales para el comportamiento del plugin"
+
+msgid "Habilitar Logging"
+msgstr "Habilitar Registro de Eventos"
+
+msgid "Activar logging detallado para debugging"
+msgstr "Activar registro detallado para depuración"
+
+msgid "Nivel de Log"
+msgstr "Nivel de Registro"
+
+msgid "Selecciona el nivel de detalle para los logs"
+msgstr "Selecciona el nivel de detalle para los registros"
+
+msgid "Info"
+msgstr "Información"
+
+msgid "Debug"
+msgstr "Depuración"
+
+msgid "Error"
+msgstr "Error"
+
+msgid "Warning"
+msgstr "Advertencia"
+
+msgid "Habilitar Caché"
+msgstr "Habilitar Caché"
+
+msgid "Usar caché para mejorar el rendimiento de las consultas API"
+msgstr "Usar caché para mejorar el rendimiento de las consultas API"
+
+msgid "Tiempo de Caché (minutos)"
+msgstr "Tiempo de Caché (minutos)"
+
+msgid "Tiempo en minutos para mantener los datos en caché"
+msgstr "Tiempo en minutos para mantener los datos en caché"
+
+msgid "Importador de Discogs para WooCommerce"
+msgstr "Importador de Discogs para WooCommerce"
+
+msgid "Busca y sincroniza productos desde Discogs directamente en tu tienda WooCommerce"
+msgstr "Busca y sincroniza productos desde Discogs directamente en tu tienda WooCommerce"
+
+msgid "Buscar en Discogs"
+msgstr "Buscar en Discogs"
+
+msgid "Término de búsqueda"
+msgstr "Término de búsqueda"
+
+msgid "Buscar"
+msgstr "Buscar"
+
+msgid "Filtrar por tipo de formato"
+msgstr "Filtrar por tipo de formato"
+
+msgid "Todos los formatos"
+msgstr "Todos los formatos"
+
+msgid "Vinyl"
+msgstr "Vinilo"
+
+msgid "CD"
+msgstr "CD"
+
+msgid "Cassette"
+msgstr "Casete"
+
+msgid "Digital"
+msgstr "Digital"
+
+msgid "Filtrar por país"
+msgstr "Filtrar por país"
+
+msgid "Todos los países"
+msgstr "Todos los países"
+
+msgid "Seleccionar todo"
+msgstr "Seleccionar todo"
+
+msgid "Deseleccionar todo"
+msgstr "Deseleccionar todo"
+
+msgid "categoría(s) marcada(s) automáticamente en la pestaña \"Producto\""
+msgstr "categoría(s) marcada(s) automáticamente en la pestaña \"Producto\""
+
+msgid "Resultados"
+msgstr "Resultados"
+
+msgid "No se encontraron resultados para este filtro."
+msgstr "No se encontraron resultados para este filtro."
+
+msgid "Publicar"
+msgstr "Publicar"
+
+msgid "Actualizar"
+msgstr "Actualizar"
+
+msgid "Precio actual del producto"
+msgstr "Precio actual del producto"
+
+msgid "El dominio actual no corresponde a la suscripción contratada. Por favor, contacta soporte para actualizar el dominio registrado."
+msgstr "El dominio actual no corresponde a la suscripción contratada. Por favor, contacta soporte para actualizar el dominio registrado."
+
+msgid "Agregando imágenes a la galería..."
+msgstr "Agregando imágenes a la galería..."
+
+msgid "Importando datos..."
+msgstr "Importando datos..."
+
+msgid "Categorías marcadas automáticamente para"
+msgstr "Categorías marcadas automáticamente para"

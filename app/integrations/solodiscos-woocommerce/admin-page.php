@@ -78,4 +78,5 @@ $sales_url = add_query_arg(['sd_view' => 'sales'], $base_url).'#sd-sales';
         <p>La atribución requiere WooCommerce 8.5 o superior y la función Atribución de pedidos activada. Al actualizar se revisa el historial; los pedidos sin un origen registrado no se atribuyen por suposición.</p>
         <p>Los envíos se procesan en segundo plano. Consulta las tareas del grupo <code>solodiscos</code> en WooCommerce · Estado · Acciones programadas. Se envían importes, cantidades, fechas, estado, ID y atribución; los datos personales permanecen en WooCommerce.</p>
     </div></details>
+    <?php SoloDiscos_Discogs_Module::settings(); ?>
 </div>

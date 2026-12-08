@@ -1,0 +1,44 @@
+# Plugin SoloDiscos para WooCommerce 1.3.0
+
+Un solo ZIP contiene la sincronización de ventas atribuidas y el módulo opcional de Discogs/Spotify. El módulo de catálogo funciona únicamente con un token personal de Discogs y no requiere licencia de DWooSync ni conexión al portal de SoloDiscos. No hay cuotas comerciales. La respuesta de HTTP 429 del proveedor activa una pausa y los reintentos posteriores respetan sus límites técnicos.
+
+## Configuración y migración
+
+1. Actualizar el servidor y ejecutar la nueva migración.
+2. Descargar `solodiscos-woocommerce.zip` desde el portal de tienda o desde `app/integrations/solodiscos-woocommerce.zip`.
+3. En WordPress, actualizar el plugin SoloDiscos y desactivar el antiguo DWooSync antes de habilitar el módulo integrado. Se detectan también instalaciones activas en red para evitar clases duplicadas.
+4. En WooCommerce → SoloDiscos → Discogs y Spotify, activar el interruptor y guardar el token personal de Discogs y las credenciales Spotify Client ID/Client Secret. Las entradas vacías conservan el valor anterior y las casillas de borrado lo eliminan. Desactivar el módulo no elimina productos, opciones ni credenciales y no desactiva las ventas.
+5. En «Plantillas, categorías y opciones de importación» se conservan las opciones `dwoosync_options`. Abrir un producto WooCommerce, buscar el disco o release ID y seleccionar su edición. Se mantiene el producto existente, su precio y stock. No se soporta el editor de producto experimental por bloques sin los hooks clásicos de metaboxes.
+
+Spotify utiliza su API mediante Client Credentials para buscar un álbum y mostrar el iframe oficial del shortcode `discogsync_spotify`. Un fallo de Spotify ofrece un enlace de búsqueda y no bloquea la importación. No se incluyen experimentos de reproductor demo ni credenciales incrustadas. El acceso efectivo de cada aplicación de Spotify depende de su modalidad y permisos; Client Credentials no equivale a controlar la reproducción de una cuenta personal.
+
+## Contador de peticiones
+
+Solo se incrementa al ejecutar una solicitud HTTP al API de Discogs; se incluyen los intentos fallidos y las respuestas de error. No se incrementa al usar una respuesta de caché, comprobar una pausa vigente, importar datos ya obtenidos o consultar Spotify. Una importación que necesita consultar Discogs sí cuenta esa petición. Las imágenes CDN no se incluyen en el contador de API.
+
+El contador diario UTC se incrementa de forma atómica en WordPress, sin bloquear por cuotas. Se conserva una identidad de instalación UUID y se reporta al endpoint autenticado `POST /api/v1/woocommerce/discogs-usage` con solo `installation_id`, `day` y `total`. La tienda se deriva de su clave existente de SoloDiscos. No se envían búsquedas, releases, credenciales ni datos de compradores. La conexión de SoloDiscos sigue requiriendo la clave de tienda existente; no es requisito para usar Discogs.
+
+El envío usa Action Scheduler en el grupo `solodiscos`, con alternativa WP-Cron. Sin clave, se acumula localmente; los errores de reporte no borran cantidades y se reintenta. Solo se eliminan contadores antiguos confirmados por el servidor. Cada contador de servidor conserva el mayor acumulado por tienda/instalación/día: reintentos o mensajes fuera de orden no duplican ni reducen cifras. Cambiar la identidad de instalación inicia otra serie. Las cantidades son reportadas por el plugin, no una auditoría independiente del proveedor.
+
+Los totales aparecen en Administración → Ventas integradas y en Integración del portal de esa tienda, con el filtro de fechas. Las cifras son peticiones, no productos importados.
+
+## Despliegue
+
+```bash
+cd ~/public_html/solodiscos.cl
+git pull --ff-only origin main
+cd app
+php artisan migrate --force
+php artisan route:clear
+php artisan view:clear
+php artisan config:clear
+php artisan config:cache
+```
+
+Migración: `2026_12_08_010000_create_store_discogs_usage`. El ZIP ya está construido en el repositorio; no es necesario compilarlo en cPanel. Después hay que actualizar el plugin en WordPress: actualizar el servidor no cambia por sí solo las instalaciones de las tiendas.
+
+La fuente original no se modifica ni se distribuyen respaldos con credenciales. El módulo reutilizado y sus adaptaciones están documentados en `app/integrations/solodiscos-woocommerce/discogs/README.md`.
+
+## Validación
+
+StoreDiscogsUsageTest prueba autenticación, aislamiento, acumulados idempotentes, fechas UTC y visualización. WooDiscogsModuleTest ejecuta un contrato WordPress aislado, sin red ni tiendas reales: arranque independiente, transporte directo, token en cabecera, caché, errores, pausa 429, conteo, reporte y reintentos, Spotify, permisos y la importación original sin alterar precio/stock. Se mantiene la regresión de StoreIntegrationTest. Las credenciales y la entrega real deben comprobarse en una tienda de prueba; aquí no se utilizan secretos ni llamadas reales autenticadas.

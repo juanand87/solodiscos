@@ -1,8 +1,8 @@
 <?php
 /**
  * Plugin Name: SoloDiscos para WooCommerce
- * Description: Sincroniza solo ventas atribuidas a SoloDiscos sin datos personales de compradores.
- * Version: 1.2.0
+ * Description: Ventas atribuidas a SoloDiscos e importación opcional de Discogs y Spotify.
+ * Version: 1.3.0
  * Requires at least: 6.4
  * Requires PHP: 7.4
  * Requires Plugins: woocommerce
@@ -21,7 +21,7 @@ add_action('before_woocommerce_init', function () {
 final class SoloDiscos_WooCommerce {
     const API = 'https://www.solodiscos.cl/api/v1/woocommerce/';
     const GROUP = 'solodiscos';
-    const VERSION = '1.2.0';
+    const VERSION = '1.3.0';
     const CACHE = 'solodiscos_dashboard_v2';
     public static function init() {
         add_action('admin_menu', [__CLASS__, 'menu']);
@@ -202,11 +202,19 @@ final class SoloDiscos_WooCommerce {
         include __DIR__.'/admin-page.php';
     }
 }
-add_action('plugins_loaded', function () { if (class_exists('WooCommerce')) { SoloDiscos_WooCommerce::init(); } });
+add_action('plugins_loaded', function () {
+    if (class_exists('WooCommerce')) {
+        SoloDiscos_WooCommerce::init();
+        require_once __DIR__.'/discogs/module.php';
+        SoloDiscos_Discogs_Module::init();
+    }
+});
 register_deactivation_hook(__FILE__, function () {
+    wp_clear_scheduled_hook('solodiscos_discogs_report');
     if (function_exists('as_unschedule_all_actions')) {
         as_unschedule_all_actions('solodiscos_send_order', null, 'solodiscos');
         as_unschedule_all_actions('solodiscos_backfill', null, 'solodiscos');
         as_unschedule_all_actions('solodiscos_deleted_order', null, 'solodiscos');
+        as_unschedule_all_actions('solodiscos_discogs_report', null, 'solodiscos');
     }
 });
