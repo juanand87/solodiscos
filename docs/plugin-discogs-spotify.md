@@ -1,4 +1,4 @@
-# Plugin SoloDiscos para WooCommerce 1.3.0
+# Plugin SoloDiscos para WooCommerce 1.3.1
 
 Un solo ZIP contiene la sincronización de ventas atribuidas y el módulo opcional de Discogs/Spotify. El módulo de catálogo funciona únicamente con un token personal de Discogs y no requiere licencia de DWooSync ni conexión al portal de SoloDiscos. No hay cuotas comerciales. La respuesta de HTTP 429 del proveedor activa una pausa y los reintentos posteriores respetan sus límites técnicos.
 
@@ -7,7 +7,7 @@ Un solo ZIP contiene la sincronización de ventas atribuidas y el módulo opcion
 1. Actualizar el servidor y ejecutar la nueva migración.
 2. Descargar `solodiscos-woocommerce.zip` desde el portal de tienda o desde `app/integrations/solodiscos-woocommerce.zip`.
 3. En WordPress, actualizar el plugin SoloDiscos y desactivar el antiguo DWooSync antes de habilitar el módulo integrado. Se detectan también instalaciones activas en red para evitar clases duplicadas.
-4. En WooCommerce → SoloDiscos → Discogs y Spotify, activar el interruptor y guardar el token personal de Discogs y las credenciales Spotify Client ID/Client Secret. Las entradas vacías conservan el valor anterior y las casillas de borrado lo eliminan. Desactivar el módulo no elimina productos, opciones ni credenciales y no desactiva las ventas.
+4. En WooCommerce → SoloDiscos → Discogs y Spotify, activar el interruptor y guardar el token personal de Discogs y las credenciales Spotify Client ID/Client Secret. Los valores guardados se muestran enmascarados; dejarlos sin modificar los conserva, reemplazarlos los actualiza y vaciar el campo y guardar los elimina. Desactivar el módulo no elimina productos, opciones ni credenciales y no desactiva las ventas.
 5. En «Plantillas, categorías y opciones de importación» se conservan las opciones `dwoosync_options`. Abrir un producto WooCommerce, buscar el disco o release ID y seleccionar su edición. Se mantiene el producto existente, su precio y stock. No se soporta el editor de producto experimental por bloques sin los hooks clásicos de metaboxes.
 
 Spotify utiliza su API mediante Client Credentials para buscar un álbum y mostrar el iframe oficial del shortcode `discogsync_spotify`. Un fallo de Spotify ofrece un enlace de búsqueda y no bloquea la importación. No se incluyen experimentos de reproductor demo ni credenciales incrustadas. El acceso efectivo de cada aplicación de Spotify depende de su modalidad y permisos; Client Credentials no equivale a controlar la reproducción de una cuenta personal.

@@ -115,6 +115,7 @@ $admin=new WDI_Admin('dwoosync','1.3.0');$admin->enqueue_admin_assets('post.php'
 ob_start();SoloDiscos_Discogs_Module::settings();$settings=ob_get_clean();
 expect(str_contains($settings,'Token personal de Discogs')&&str_contains($settings,'Spotify Client Secret'),'Credential settings available');
 expect(!str_contains($settings,'private-discogs-token')&&!str_contains($settings,'spotify-secret'),'Saved secrets not rendered');
+expect(!str_contains($settings,'Borrar credencial guardada')&&!str_contains($settings,'Peticiones enviadas hoy'),'Unwanted controls removed');
 ob_start();$admin->display_settings_page();$templates=ob_get_clean();expect(str_contains($templates,'Descripción corta')&&str_contains($templates,'Categorías de vinilo'),'Original template and category controls render');
 update_option('dwoosync_options',['image_import_mode'=>'select','short_desc_template'=>'[artist] — [title]','long_desc_template'=>'[tracklist]']);
 $_POST=['nonce'=>'wdi_seguridad_total','post_id'=>7,'release_id'=>123];
@@ -122,10 +123,10 @@ $permissions['edit_post']=false;$exit=capture(fn()=>$admin->import_discogs_relea
 $exit=capture(fn()=>$admin->import_discogs_release_callback());expect($exit->success,'Original import succeeds');expect($posts[7]['post_title']==='Rainbow - On Stage','Original title mapping retained');expect(str_contains($posts[7]['post_content'],'Intro'),'Original track template retained');expect($posts[7]['price']===29990&&$posts[7]['stock']===5,'Import does not modify price or stock');expect(get_post_meta(7,'_solodiscos_discogs_release_id',true)===123,'Release ID retained');
 expect(SoloDiscos_Discogs_Media::download('http://127.0.0.1/secret') instanceof WP_Error,'Untrusted image URL blocked');
 $before=count($http);update_option('solodiscos_discogs_enabled','0');SoloDiscos_Discogs_API::release(123);expect(count($http)===$before,'Disabled transport never calls Discogs');expect(isset($hooks['woocommerce_after_order_object_save']),'Sales remain enabled');
-$_POST=['_wpnonce'=>'solodiscos_discogs_settings','enabled'=>1,'discogs_token'=>'','spotify_client_secret'=>''];
+$_POST=['_wpnonce'=>'solodiscos_discogs_settings','enabled'=>1,'discogs_token'=>SoloDiscos_Discogs_Module::MASK,'spotify_client_secret'=>SoloDiscos_Discogs_Module::MASK];
 try{SoloDiscos_Discogs_Module::save();}catch(WP_Redirect_Exit $exit){}
-expect(get_option('solodiscos_discogs_token')==='private-discogs-token'&&get_option('solodiscos_spotify_client_secret')==='spotify-secret','Blank settings preserve credentials');
-$_POST=['_wpnonce'=>'solodiscos_discogs_settings','clear_discogs_token'=>1];
+expect(get_option('solodiscos_discogs_token')==='private-discogs-token'&&get_option('solodiscos_spotify_client_secret')==='spotify-secret','Untouched masked fields preserve credentials');
+$_POST=['_wpnonce'=>'solodiscos_discogs_settings','discogs_token'=>''];
 try{SoloDiscos_Discogs_Module::save();}catch(WP_Redirect_Exit $exit){}
 expect(!get_option('solodiscos_discogs_enabled')&&!get_option('solodiscos_discogs_token'),'Disable and clear are independent of sales');
 echo "PASS: direct requests, cache, usage retries, Spotify, permissions and preserved import\n";

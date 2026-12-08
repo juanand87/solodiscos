@@ -5,6 +5,7 @@ require_once __DIR__.'/class-discogs-api.php';
 require_once __DIR__.'/class-spotify-api.php';
 
 class SoloDiscos_Discogs_Module {
+    const MASK='********';
     public static function init() {
         SoloDiscos_Discogs_Usage::init();
         add_action('admin_post_solodiscos_discogs_settings',[__CLASS__,'save']);
@@ -26,9 +27,12 @@ class SoloDiscos_Discogs_Module {
         check_admin_referer('solodiscos_discogs_settings');
         $updates=['solodiscos_discogs_enabled'=>empty($_POST['enabled'])?'0':'1'];$removals=[];
         foreach (['discogs_token','spotify_client_id','spotify_client_secret'] as $name) {
-            if (!empty($_POST['clear_'.$name])) { $removals[]='solodiscos_'.$name;continue; }
-            $value=isset($_POST[$name]) && is_string($_POST[$name]) ? trim(wp_unslash($_POST[$name])) : '';
-            if ($value!=='') {
+            if (!array_key_exists($name,$_POST)) { continue; }
+            if (!is_string($_POST[$name])) { wp_die('Credencial inválida.'); }
+            $value=trim(wp_unslash($_POST[$name]));
+            if ($value===self::MASK) { continue; }
+            if ($value==='') { $removals[]='solodiscos_'.$name; }
+            else {
                 if (strlen($value)>512 || preg_match('/[^\x21-\x7E]/',$value)) { wp_die('Credencial inválida. No debe contener espacios ni saltos de línea.'); }
                 $updates['solodiscos_'.$name]=$value;
             }

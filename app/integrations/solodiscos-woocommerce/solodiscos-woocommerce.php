@@ -2,7 +2,7 @@
 /**
  * Plugin Name: SoloDiscos para WooCommerce
  * Description: Ventas atribuidas a SoloDiscos e importación opcional de Discogs y Spotify.
- * Version: 1.3.0
+ * Version: 1.3.1
  * Requires at least: 6.4
  * Requires PHP: 7.4
  * Requires Plugins: woocommerce
@@ -21,7 +21,7 @@ add_action('before_woocommerce_init', function () {
 final class SoloDiscos_WooCommerce {
     const API = 'https://www.solodiscos.cl/api/v1/woocommerce/';
     const GROUP = 'solodiscos';
-    const VERSION = '1.3.0';
+    const VERSION = '1.3.1';
     const CACHE = 'solodiscos_dashboard_v2';
     public static function init() {
         add_action('admin_menu', [__CLASS__, 'menu']);

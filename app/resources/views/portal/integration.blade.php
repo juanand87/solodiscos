@@ -4,7 +4,7 @@
 @if(config('store-portal.show_agreement'))
 <p><a href="{{ route('portal.plan') }}">Leer el plan y acuerdo comercial · comisión del 4%</a></p>
 @endif
-<section class="panel"><h2>Conecta tu tienda</h2><p>Consulta estadísticas de SoloDiscos en WooCommerce y sincroniza únicamente pedidos atribuidos a SoloDiscos con el plugin 1.3.0. También incluye el módulo opcional de Discogs y Spotify, con tus propias credenciales.</p>
+<section class="panel"><h2>Conecta tu tienda</h2><p>Consulta estadísticas de SoloDiscos en WooCommerce y sincroniza únicamente pedidos atribuidos a SoloDiscos con el plugin 1.3.1. También incluye el módulo opcional de Discogs y Spotify, con tus propias credenciales.</p>
 <p>Peticiones a Discogs en el período: <strong>{{ number_format($discogsCalls,0,',','.') }}</strong>. Se cuentan solicitudes enviadas, no productos importados ni respuestas de caché.</p>
 <p>Estado: <strong>{{ $integration?->token_hash ? ($integration->last_sync_at ? 'Con datos recibidos' : 'Esperando primera sincronización') : 'Desconectada' }}</strong>. Último envío recibido: {{ $integration?->last_sync_at ?? 'Todavía no registrado' }} (UTC).</p>
 <ol><li><a href="{{ route('portal.integration.download') }}">Descargar plugin de WooCommerce (.zip)</a> e instalar desde WordPress → Plugins → Añadir plugin → Subir plugin.</li><li>Genera una clave y cópiala en WooCommerce → SoloDiscos.</li><li>Guarda y conecta. Solo los pedidos atribuidos se enviarán en segundo plano. Puedes importar ese historial desde el plugin.</li></ol>

@@ -2,15 +2,14 @@
 Contributors: solodiscos
 Requires at least: 6.4
 Requires PHP: 7.4
-Stable tag: 1.3.0
+Stable tag: 1.3.1
 License: GPLv2 or later
 
 == Instalación ==
 El módulo Discogs/Spotify es opcional y funciona sin conectar las ventas a SoloDiscos.
 Desactiva el antiguo DWooSync antes de activar el módulo integrado. Las plantillas y categorías
 guardadas en dwoosync_options se conservan. En WooCommerce > SoloDiscos activa Discogs y configura
-su token personal; para Spotify agrega Client ID y Client Secret de tu aplicación. Los campos vacíos
-conservan las credenciales existentes. No hay licencia ni cuotas de SoloDiscos.
+su token personal; para Spotify agrega Client ID y Client Secret de tu aplicación. Las credenciales se muestran enmascaradas; vaciar un campo y guardar elimina su valor. No hay licencia ni cuotas de SoloDiscos.
 
 SoloDiscos recibe únicamente cantidades diarias de peticiones a Discogs. Las respuestas de caché,
 Spotify y descargas de imágenes no cuentan. Una importación solo suma si necesita una petición API.
