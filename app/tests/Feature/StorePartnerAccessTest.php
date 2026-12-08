@@ -25,6 +25,21 @@ class StorePartnerAccessTest extends TestCase {
         $response=$this->actingAs($account,'store')->get(route('portal.plan'))->assertOk();
         return ['nonce'=>$response->viewData('nonce'),'business_name'=>'Tienda de discos','business_rut'=>'76.879.846-K','representative_name'=>'Juan Representante','representative_rut'=>'12.345.678-5','authority'=>1,'acceptance'=>1,'password'=>'ExamplePassword123'];
     }
+    public function test_admin_can_manage_association_when_portal_agreements_are_hidden():void {
+        config(['store-portal.show_agreement'=>false]);
+        $client=\Mockery::mock(StoreClient::class);$client->shouldReceive('validateUrl')->andReturn([]);$this->app->instance(StoreClient::class,$client);
+        $account=$this->account();$store=$account->store;
+        $this->actingAs(User::factory()->create(),'web');
+        $this->get(route('stores.edit',$store))->assertOk()->assertSee('Acuerdo comercial activo')->assertSee('name="commercial_agreement_active"',false)->assertSee('Referencia del documento firmado')->assertSee('Fecha de firma')->assertDontSee('Comisión propuesta:');
+        $data=['name'=>$store->name,'url'=>$store->url,'platform'=>'woocommerce','active'=>1,'currency'=>'CLP','default_condition'=>'unknown','interval_hours'=>48,'portal_limited'=>1,'catalog_visibility_percent'=>25,'commercial_agreement_active'=>1,'commercial_agreement_reference'=>'Acuerdo externo 2026','commercial_agreement_signed_at'=>now()->toDateString()];
+        $this->put(route('stores.update',$store),$data)->assertRedirect(route('admin'))->assertSessionHasNoErrors();
+        $this->assertTrue($store->fresh()->isAssociated());$this->assertSame(100,$store->fresh()->visibilityPercent());
+        DB::table('store_integrations')->insert(['store_id'=>$store->id,'domain'=>'partner.example','token_hash'=>str_repeat('a',64),'created_at'=>now(),'updated_at'=>now()]);
+        $this->put(route('stores.update',$store),array_replace($data,['commercial_agreement_active'=>0]))->assertRedirect(route('admin'))->assertSessionHasNoErrors();
+        $this->assertTrue($store->fresh()->isLimited());$this->assertSame(25,$store->fresh()->visibilityPercent());
+        $this->assertNull(DB::table('store_integrations')->where('store_id',$store->id)->value('token_hash'));
+        $this->assertFalse(config('store-portal.show_agreement'));
+    }
     public function test_three_states_enforce_navigation_and_direct_routes_without_plugin_dependency(): void {
         $account=$this->account();$store=$account->store;$this->actingAs($account,'store');
         $this->get(route('portal.dashboard'))->assertOk()->assertDontSee('Plan y acuerdo')->assertDontSee('>Solicitudes<',false)->assertDontSee('>Integración<',false);
