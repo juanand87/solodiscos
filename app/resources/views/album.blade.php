@@ -48,7 +48,11 @@
 <div class="offer-labels">@if($bestPrice)<span class="offer-best-label"><span aria-hidden="true">★</span> Mejor precio</span>@endif
 <span class="tag condition-tag">{{ ['new'=>'Nuevo','used'=>'Usado','unknown'=>'Condición sin especificar'][$offer->condition] ?? 'Condición sin especificar' }}</span></div><p class="offer-title">{{ $offer->title }}</p>
 <details><summary>Descripción de la tienda</summary><p class="offer-original-title" hidden><strong>Título en la tienda:</strong> {{ $offer->title }}</p><p class="description">{{ $offer->description ?: 'Sin descripción.' }}</p></details></div>
-<div class="offer-buy"><strong class="price"><span class="offer-currency">{{ $offer->currency }}</span> {{ number_format($offer->price,$offer->currency==='CLP'?0:2,',','.') }}</strong><div class="offer-price-details">@include('initial-discount-badge')@include('price-badge')</div><small>+ envío</small><a class="button secondary" href="{{ route('offers.visit',$offer->id) }}" target="_blank" rel="noopener noreferrer">Ver tienda <svg class="offer-external" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M14 4h6v6m0-6L10 14M10 5H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-5"/></svg></a></div></article>@endforeach</section>
+<div class="offer-buy"><strong class="price"><span class="offer-currency">{{ $offer->currency }}</span> {{ number_format($offer->price,$offer->currency==='CLP'?0:2,',','.') }}</strong><div class="offer-price-details">@include('initial-discount-badge')@include('price-badge')</div><small>+ envío</small><a class="button secondary" href="{{ route('offers.visit',$offer->id) }}" target="_blank" rel="noopener noreferrer">Ver tienda <svg class="offer-external" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M14 4h6v6m0-6L10 14M10 5H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-5"/></svg></a></div></article>@endforeach
+@if($album->offers->isNotEmpty())
+    @include('storefront.in-feed')
+@endif
+</section>
 @if($album->offers->isNotEmpty())
 <details class="album-price-history"><summary><span><strong>Historial de precios</strong><small>Revisa cómo ha variado el precio en cada tienda.</small></span></summary><div class="album-history-links">@foreach($album->offers as $historyOffer)<a href="{{ route('discounts.history',$historyOffer) }}">{{ $historyOffer->store->name }} · {{ $historyOffer->currency }} {{ number_format($historyOffer->price,$historyOffer->currency==='CLP'?0:2,',','.') }} →</a>@endforeach</div></details>
 @endif

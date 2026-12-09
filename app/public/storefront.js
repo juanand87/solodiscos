@@ -5,7 +5,8 @@
         const offers = [...section.querySelectorAll(':scope > [data-offer-price]')];
         offers.sort((left, right) => left.dataset.offerCurrency.localeCompare(right.dataset.offerCurrency)
             || direction * (Number(left.dataset.offerPrice) - Number(right.dataset.offerPrice)));
-        offers.forEach(offer => section.append(offer));
+        const ad = section.querySelector('.catalog-ad');
+        offers.forEach(offer => section.insertBefore(offer, ad));
     });
     document.querySelectorAll('[data-auto-submit]').forEach(select => select.addEventListener('change', () => select.form.requestSubmit()));
     const storage = {
@@ -128,4 +129,28 @@
     });
     mobileNavigation.addEventListener('change', arrangeMobileNavigation);
     arrangeMobileNavigation();
+})();
+
+(() => {
+    const ad = document.querySelector('.catalog-ad');
+    if (!ad) return;
+
+    function loadAd() {
+        try {
+            (window.adsbygoogle = window.adsbygoogle || []).push({});
+        } catch {
+            ad.hidden = true;
+        }
+    }
+
+    if (!('IntersectionObserver' in window)) {
+        loadAd();
+        return;
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+        if (!entry.isIntersecting) return;
+        observer.disconnect();
+        loadAd();
+    }, {rootMargin: '450px 0px'});
+    observer.observe(ad);
 })();

@@ -20,6 +20,10 @@
 <section class="catalog-section" id="catalogo" data-catalog-page><div class="catalog-heading"><div><span class="eyebrow">LA BÚSQUEDA TERMINA. LA MÚSICA EMPIEZA.</span><h2>{{ request('q')?'Esto encontramos para ti':'Encuentra tu próximo favorito' }}</h2><p>{{ $publications->total() }} {{ $publications->total()===1?'publicación':'publicaciones' }} para explorar y comparar</p></div>@include('storefront.catalog-tools')</div>
 <div class="album-grid">@forelse($publications as $publication)
 @include('storefront.album-card')
+@if($loop->iteration === 10 && $loop->count >= 15)
+    @include('storefront.in-feed')
+@endif
+
 @empty<section class="panel empty full"><span class="empty-disc disc" aria-hidden="true"></span><h2>{{ request('q')?'No encontramos ese disco':'El catálogo está por comenzar' }}</h2><p>{{ request('q')?'Prueba con otro artista o modifica los filtros.':'Pronto podrás descubrir y comparar CDs y vinilos de distintas tiendas.' }}</p>@if(request()->filled('q')||request()->filled('format')||request()->filled('condition'))<a class="button" href="{{ route('catalog') }}">Explorar todo</a>@endif @auth<a class="button" href="{{ route('admin') }}">Conectar una tienda</a>@endauth</section>@endforelse</div>
 {{ $publications->links('pagination') }}</section>
 @if($isLanding)

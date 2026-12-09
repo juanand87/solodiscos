@@ -14,6 +14,16 @@ class CatalogNavigationTest extends TestCase {
         }
         return $offer;
     }
+    public function test_in_feed_placement_and_short_pages(): void {
+        $offer = $this->catalogue(39);
+        $slot = 'data-ad-slot="6795967777"';
+        $html = $this->get('/?q=Artist')->assertOk()->getContent();
+        $this->assertSame(1, substr_count($html, $slot));
+        $this->assertSame(10, substr_count(explode($slot, $html)[0], 'data-catalog-product'));
+        $this->get('/?q=Artist&page=2')->assertOk()->assertDontSee($slot, false);
+        $this->get(\App\Services\AlbumUrl::route([$offer->album_id,'cd']))->assertOk()
+            ->assertSeeInOrder(['data-offer-price=', $slot, 'album-price-history'], false);
+    }
     public function test_page_sizes_are_bounded_and_carried_through_pagination_and_album_links(): void {
         $this->catalogue(260);
         foreach([25,50,100,250] as $size){

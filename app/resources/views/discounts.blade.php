@@ -28,6 +28,9 @@
         <a href="{{ route('discounts.history',$product->id) }}">Ver historial completo →</a>
     </details>
 </article>
+@if($loop->iteration === 6 && $loop->count === 12)
+    @include('storefront.in-feed')
+@endif
 @empty<div class="panel"><h2>No hay bajadas con estos filtros</h2><p>Se necesita un primer precio válido y un precio actual menor, de la misma publicación y moneda. Las próximas extracciones actualizarán esta sección.</p><a href="{{ route('discounts') }}">Restablecer filtros</a></div>@endforelse
 </div>{{ $products->links('pagination') }}
 @endsection

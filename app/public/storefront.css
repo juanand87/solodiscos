@@ -52,3 +52,15 @@ html{scroll-behavior:smooth;scroll-padding-top:24px}body{font-family:"Segoe UI",
 @media(max-width:580px){.storefront .music-search .search-input-wrap{padding:0 12px;min-height:54px}.storefront .music-search .search-input-wrap input{min-height:50px;font-size:16px}}
 
 .disc-rating{display:inline-flex}.disc-rating button{background:transparent;border:0;color:#637d13;font-size:1.8rem;min-width:44px;min-height:44px;cursor:pointer}.disc-rating:has(button:is(:hover,:focus-visible)) button{color:#777}.disc-rating button:is(:hover,:focus-visible),.disc-rating button:has(~button:is(:hover,:focus-visible)){color:#527100}
+
+.catalog-ad { grid-column: 1 / -1; width: 100%; min-width: 0; }
+.catalog-ad small { display: none; }
+.catalog-ad ins[data-ad-status="filled"] + small {
+    display: block;
+    text-align: center;
+    font-size: .75rem;
+    color: #58655d;
+    padding: .4rem 0;
+}
+.catalog-ad:has(ins[data-ad-status="unfilled"]) { display: none; }
+.album-alternatives .catalog-ad:has(ins[data-ad-status="filled"]) { margin-top: 1.5rem; }
