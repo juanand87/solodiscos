@@ -20,7 +20,7 @@
 @if($section==='resumen')
 <div class="sd-kpis">
 @foreach([
-    ['users','Navegadores-día del sitio',$traffic['visitors']],
+    ['users','Visitas confirmadas',$traffic['confirmed']],
     ['eye','Consultas de discos',$metrics['views']],
     ['click','Clics a tienda',$metrics['clicks']],
     ['ratio','Ratio clics / consultas',$metrics['views'] ? number_format(100*$metrics['clicks']/$metrics['views'],1,',','.').'%' : '—'],

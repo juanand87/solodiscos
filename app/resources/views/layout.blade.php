@@ -23,4 +23,26 @@
 @if(request()->routeIs('catalog','novelties','album','rankings*','discounts*','artists.*','public-stores.*')) @include('feedback.prompt') @endif
 @if(request()->routeIs('catalog','novelties','album','rankings*','discounts*','artists.*','public-stores.*')) @include('chatbot') @endif
 @unless(request()->is('admin','admin/*','tiendas','tiendas/*','login','novedades/baja/*')) @include('mobile-share') @endunless
+@if(request()->attributes->get('measure_visit'))
+<script>
+(() => {
+    if (navigator.webdriver || !navigator.cookieEnabled) return;
+    let timer;
+    function checkVisibility() {
+        clearTimeout(timer);
+        if (document.visibilityState !== 'visible') return;
+        timer = setTimeout(() => {
+            if (document.visibilityState !== 'visible') return;
+            document.removeEventListener('visibilitychange', checkVisibility);
+            fetch(@js(route('traffic.confirm', [], false)), {
+                method: 'POST', keepalive: true, mode: 'same-origin',
+                headers: {'X-CSRF-TOKEN': @json(csrf_token()), 'Accept': 'application/json'}
+            }).catch(() => {});
+        }, 800);
+    }
+    document.addEventListener('visibilitychange', checkVisibility);
+    checkVisibility();
+})();
+</script>
+@endif
 </body></html>

@@ -2,6 +2,7 @@
 
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\{AdminController,CatalogController,CoverController};
+Route::post('/visita/confirmar', [\App\Services\WebTraffic::class, 'confirm'])->name('traffic.confirm');
 Route::get('/',[CatalogController::class,'index'])->name('catalog');
 Route::get('/novedades',[\App\Http\Controllers\NoveltiesController::class,'index'])->name('novelties');
 Route::post('/discos/{album}/aviso/{format}',[\App\Http\Controllers\AvailabilityAlertController::class,'subscribe'])->whereNumber('album')->where('format','cd|vinyl')->middleware('throttle:availability-subscribe')->name('availability.subscribe');

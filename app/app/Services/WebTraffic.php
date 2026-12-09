@@ -10,32 +10,78 @@ class WebTraffic
 {
     public const COOKIE='solodiscos_daily_visit';
 
-    public function record(Request $request,$response): void {
-        if(Auth::guard('web')->check() || Auth::guard('store')->check())return;
-        if(!$request->userAgent() || preg_match('/bot|crawler|spider|headless|slurp|preview|facebookexternalhit|uptime|monitor|curl|wget/i',$request->userAgent()))return;
-        if(preg_match('/prefetch|prerender/i',implode(' ',[$request->header('Purpose',''),$request->header('Sec-Purpose',''),$request->header('X-Moz','')])))return;
+    public function excluded(Request $request): bool
+    {
+        return Auth::guard('web')->check() || Auth::guard('store')->check()
+            || preg_match('/prefetch|prerender/i', implode(' ', [
+                $request->header('Purpose',''), $request->header('Sec-Purpose',''), $request->header('X-Moz','')
+            ]));
+    }
+
+    public function automated(Request $request): bool
+    {
+        return !$request->userAgent() || preg_match(
+            '/bot|crawler|spider|headless|slurp|preview|facebookexternalhit|uptime|monitor|curl|wget|python-requests|python-httpx|go-http-client|lighthouse|scrapy|playwright|puppeteer/i',
+            $request->userAgent()
+        );
+    }
+
+    private function increment(string $day, string $column): void
+    {
+        DB::table('web_traffic_days')->upsert(
+            [['day' => $day, $column => 1]], ['day'], [$column => DB::raw($column.' + 1')]
+        );
+    }
+
+    private function setMarker($response, string $marker): void
+    {
+        $response->headers->setCookie(Cookie::create(self::COOKIE, $marker,
+            now('America/Santiago')->endOfDay(), '/', null, request()->isSecure(), true, false, 'lax'));
+    }
+
+    public function record(Request $request, $response): void
+    {
+        $day = now('America/Santiago')->toDateString();
         try {
-            $day=now('America/Santiago')->toDateString();
-            $marker=$request->cookie(self::COOKIE,'');
-            $fresh=!is_string($marker) || !preg_match('/^'.preg_quote($day,'/').'\.[a-f0-9-]{36}$/D',$marker);
-            $visitor=0;
-            if($fresh) {
-                // The session ID stabilizes concurrent first requests; the stored cache key
-                // is a day-specific HMAC. Neither identity nor IP is kept in the counters.
-                $identity=$request->hasSession()?$request->session()->getId():(string)Str::uuid();
-                $key='traffic:visit:'.hash_hmac('sha256',$day.'|'.$identity,config('app.key'));
-                $expires=now('America/Santiago')->endOfDay();
-                $visitor=Cache::add($key,1,$expires->copy()->addHour())?1:0;
-                $marker=$day.'.'.Str::uuid();
-                $response->headers->setCookie(Cookie::create(self::COOKIE,$marker,$expires,'/',null,$request->isSecure(),true,false,'lax'));
+            if ($this->automated($request)) {
+                $this->increment($day, 'bot_requests');
+                return;
             }
-            $search=$this->search($request,$response,$day);
-            if($visitor || $search)DB::table('web_traffic_days')->upsert([
-                ['day'=>$day,'visitors'=>$visitor,'searches'=>$search?1:0]
-            ],['day'],['visitors'=>DB::raw('visitors + '.$visitor),'searches'=>DB::raw('searches + '.($search?1:0))]);
-        }catch(\Throwable $ignored) {
-            // A missing migration or unavailable statistics storage must not block browsing.
+            $marker = (string) $request->cookie(self::COOKIE, '');
+            if (!str_starts_with($marker, $day.'.')) {
+                // A daily pseudonym keeps simultaneous tabs in the same session together.
+                $id = hash_hmac('sha256', $day.'|'.$request->session()->getId(), config('app.key'));
+                $this->setMarker($response, $day.'.'.$id);
+            }
+            if ($this->search($request, $response, $day)) {
+                $this->increment($day, 'searches');
+            }
+        } catch (\Throwable $ignored) {
+            // Measurement failures must not interrupt browsing.
         }
+    }
+
+    public function confirm(Request $request)
+    {
+        $now = now('America/Santiago');
+        $day = $now->toDateString();
+        $marker = (string) $request->cookie(self::COOKIE, '');
+        if ($this->excluded($request) || $this->automated($request)
+            || !preg_match('/^'.preg_quote($day, '/').'\.[a-f0-9]{64}$/D', $marker)) {
+            return response()->noContent();
+        }
+        $key = 'traffic:confirmed:'.$marker;
+        if (Cache::add($key, 1, $now->endOfDay()->addHour())) {
+            try {
+                $this->increment($day, 'confirmed');
+            } catch (\Throwable $error) {
+                Cache::forget($key);
+                throw $error;
+            }
+        }
+        $response = response()->noContent();
+        $this->setMarker($response, $marker.'.ok');
+        return $response;
     }
 
     private function search(Request $request,$response,string $day): bool {
@@ -72,7 +118,7 @@ class WebTraffic
         $searches=DB::table('web_search_days')->whereBetween('day',[$filters['from'],$filters['to']]);
         if(!empty($filters['format']))$searches->where('format',$filters['format']);
         if(!empty($filters['store_id']))$searches->where('store_id',$filters['store_id']);
-        return ['days'=>$days,'visitors'=>(int)$days->sum('visitors'),'searches'=>(int)(clone $searches)->sum('total'),
+        return ['days'=>$days,'legacy'=>(int)$days->sum('visitors'),'confirmed'=>(int)$days->sum('confirmed'),'bots'=>(int)$days->sum('bot_requests'),'searches'=>(int)(clone $searches)->sum('total'),
             'no_results'=>(int)(clone $searches)->sum('no_results'),
             'terms'=>(clone $searches)->select('term')->selectRaw('SUM(total) as total, SUM(no_results) as no_results')->groupBy('term')->orderByDesc('total')->orderBy('term')->limit(30)->get(),
             'recent'=>(clone $searches)->orderByDesc('day')->orderByDesc('total')->paginate(30,['*'],'search_page')->withQueryString()];
