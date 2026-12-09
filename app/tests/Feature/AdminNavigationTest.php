@@ -10,6 +10,9 @@ class AdminNavigationTest extends TestCase {
         foreach([route('catalog'),route('contact'),route('portal.login')] as $url){
             $response=$this->get($url)->assertOk()->assertDontSee('aria-label="Administración"',false)->assertDontSee('Cerrar sesión')->assertDontSee(route('admin.smtp'))->assertDontSee(route('admin.subscribers'));
             $response->assertSee('aria-label="Navegación principal"',false);
+            $expected = $url === route('portal.login') ? 0 : 1;
+            $head = explode('</head>', $response->getContent())[0];
+            $this->assertSame($expected, substr_count($head, 'adsbygoogle.js?client=ca-pub-7833096724151035'));
         }
     }
     public function test_admin_pages_have_an_independent_menu_and_public_site_link():void{
