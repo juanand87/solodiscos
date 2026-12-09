@@ -108,7 +108,7 @@ class CatalogController extends Controller {
         $format=$format==='vinilo'?'vinyl':$format;
         $filters=$r->validate(['condition'=>'nullable|in:new,used,unknown','currency'=>'nullable|in:CLP','comparison'=>'nullable|boolean','return_to'=>'nullable|string|max:4096']);
         $return=$filters['return_to']??'';
-        $backUrl=preg_match('~^(?:/|/artistas/[a-f0-9]{16}/[a-z0-9-]+|/tiendas-de-discos/[1-9][0-9]*/[a-z0-9-]+)(?:\?[^\r\n#]*)?(?:#catalogo)?$~D',$return)?$return:route('catalog').'#catalogo';
+        $backUrl=preg_match('~^(?:/|/novedades|/artistas/[a-f0-9]{16}/[a-z0-9-]+|/tiendas-de-discos/[1-9][0-9]*/[a-z0-9-]+)(?:\?[^\r\n#]*)?(?:#catalogo)?$~D',$return)?$return:route('catalog').'#catalogo';
         $filter=function($q)use($filters){
             $q->available();
             if(!empty($filters['condition']))$q->where('condition',$filters['condition']);

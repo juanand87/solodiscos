@@ -65,6 +65,13 @@ class SeoMetadata {
                 if($product=app(ProductSeo::class)->build($album,$data['format'],$canonical,$image))$graph[]=$product;
             }
             if($index)$graph[]=['@type'=>'BreadcrumbList','itemListElement'=>[['@type'=>'ListItem','position'=>1,'name'=>'SoloDiscos','item'=>self::url()],['@type'=>'ListItem','position'=>2,'name'=>$artist,'item'=>self::url($data['artistPath']??app(CatalogDiscovery::class)->artistPath($album->artist))],['@type'=>'ListItem','position'=>3,'name'=>$album->title.' · '.$format,'item'=>$canonical]]];
+        }elseif($route==='novelties'){
+            $title='Novedades: CDs y vinilos de vuelta en stock | SoloDiscos';
+            $description='Descubre discos que vuelven a estar disponibles en tiendas de Chile. Explora las últimas reposiciones de CDs y vinilos y compara precios.';
+            $index=!$r->filled('q')&&!$r->filled('format')&&!$r->filled('condition');
+            if($page>1){$query['page']=$page;$title='Página '.$page.' · '.$title;}
+            if(isset($data['publications'])&&$data['publications']->isEmpty())$index=false;
+            if($index)$canonical=self::url('/novedades',$query);
         }elseif($route==='discounts'){
             $title='Descuentos en CDs y vinilos en Chile | SoloDiscos';$description='Descubre discos cuyo precio ha bajado desde su primer registro en SoloDiscos. Compara descuentos por tienda y consulta el historial de precios.';
             $index=!$r->filled('q')&&!$r->filled('store_id')&&!$r->filled('format')&&!$r->filled('condition')&&(!$r->filled('sort')||$r->query('sort')==='percent');
@@ -79,7 +86,7 @@ class SeoMetadata {
         }elseif($route==='policies.show'){
             $title=($data['policy']['title']??'Información').' | SoloDiscos';$description=$data['policy']['intro']??$description;$index=true;$canonical=self::url('/politicas/'.$r->route('policy'));
         }
-        $public=$r->routeIs('catalog','album','discounts','rankings','contact','contact.send','policies.show','discounts.history','rankings.*','artists.*','public-stores.*');
+        $public=$r->routeIs('catalog','novelties','album','discounts','rankings','contact','contact.send','policies.show','discounts.history','rankings.*','artists.*','public-stores.*');
         if($index){
             $graph[]=['@type'=>'Organization','@id'=>self::url().'#organization','name'=>'SoloDiscos','url'=>self::url(),'logo'=>['@type'=>'ImageObject','url'=>self::url('/images/solodiscos-logo.png'),'width'=>512,'height'=>512]];
             $graph[]=['@type'=>'WebSite','@id'=>self::url().'#website','name'=>'SoloDiscos','url'=>self::url(),'inLanguage'=>'es-CL','publisher'=>['@id'=>self::url().'#organization']];

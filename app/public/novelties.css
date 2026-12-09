@@ -1,0 +1,9 @@
+.novelties-filters{display:grid;grid-template-columns:2fr 1fr 1fr auto auto;align-items:end;gap:16px;margin-bottom:28px}
+.novelties-filters label{display:grid;gap:8px;min-width:0}
+.novelties-filters input,.novelties-filters select{width:100%;box-sizing:border-box}
+.novelties-filters>a{align-self:center}
+.novelty-card{min-width:0}
+.novelty-card .album-card{display:block}
+.novelty-date{color:#536f20;font-size:.85rem;font-weight:600;margin:0 0 10px}
+@media(max-width:900px){.novelties-filters{grid-template-columns:1fr 1fr}.novelties-filters label:first-child{grid-column:1/-1}}
+@media(max-width:480px){.novelties-filters{grid-template-columns:1fr}.novelties-filters label:first-child{grid-column:auto}}
