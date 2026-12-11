@@ -133,7 +133,8 @@ class CatalogController extends Controller {
         $ratings=DB::table('album_ratings')->where('album_id',$album->id)->selectRaw('count(*) as votes, avg(stars) as average')->first();
         $availabilityHistory=$album->offers->isEmpty() && !$r->filled('condition') && !$r->filled('currency') && !$r->boolean('comparison')
             ?app(\App\Services\AlbumAvailabilityHistory::class)->rows($album,$format):[];
-        return view('album',compact('album','format','formats','backUrl','artistPath','relatedAlbums','cover','ratings','availabilityHistory'));
+        $priceStats = app(\App\Services\InitialPriceDiscounts::class)->albumStatistics($album->offers);
+        return view('album',compact('priceStats','album','format','formats','backUrl','artistPath','relatedAlbums','cover','ratings','availabilityHistory'));
     }
     public function rate(Request $request,Album $album){
         $data=$request->validate(['stars'=>'required|integer|between:1,5']);

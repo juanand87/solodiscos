@@ -7,6 +7,27 @@ use App\Models\{Album,Offer,Store};
 use App\Services\{AlbumUrl,ProductSeo};
 class SeoProductAndFreshnessTest extends TestCase {
     use RefreshDatabase;
+    public function test_album_price_statistics_use_store_minima_and_matching_history(): void {
+        $offer = $this->offer();
+        $this->offer(['price'=>18000], $offer->album, $offer->store);
+        $this->offer(['price'=>14000], $offer->album);
+        $this->offer(['price'=>3000,'condition'=>'used'], $offer->album);
+        $this->offer(['price'=>2000,'format'=>'vinyl'], $offer->album);
+        $history = app(\App\Services\PriceHistory::class);
+        foreach ([45=>8000, 5=>9000] as $days => $price) {
+            $offer->checked_at = now()->subDays($days);
+            $offer->price = $price;
+            $history->record($offer);
+        }
+        $response = $this->get(AlbumUrl::route([$offer->album,'cd']))->assertOk()
+            ->assertSee('Promedio por tienda')->assertSee('$12.000')->assertSee('Precio mínimo diario');
+        $stats = $response->viewData('priceStats');
+        $this->assertEquals(2000, $stats['new']['saving']);
+        $this->assertEquals(8000, $stats['new']['minimum']);
+        $this->assertEquals(9000, $stats['new']['chart']['low']);
+        $this->assertEquals(3000, $stats['used']['best']);
+        $this->assertNull($stats['used']['chart']);
+    }
     private function offer(array $extra=[],?Album $album=null,?Store $store=null):Offer {
         $store??=Store::create(['name'=>'Shop','url'=>'https://'.uniqid().'.example','platform'=>'woocommerce','active'=>true]);
         $album??=Album::create(['artist'=>'Queen','title'=>'Greatest Hits','match_key'=>uniqid()]);

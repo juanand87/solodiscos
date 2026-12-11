@@ -96,3 +96,18 @@
   .album-header-rating{flex-basis:100%;text-align:left}
   .album-rating-score{justify-content:flex-start}
 }
+
+.album-market { margin: 1rem 0 .5rem; padding: 1rem 1.25rem; border: 1px solid #dce5d7; border-radius: 14px; background: #f7faf4; color: #193d29; }
+.album-market h3 { font-size: .95rem; margin: 0; }
+.album-market dl { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 10rem),1fr)); gap: .9rem; margin: .8rem 0; }
+.album-market dt { font-size: .83rem; color: #485d4d; }
+.album-market dd { font-size: 1.35rem; font-weight: 700; margin: .15rem 0 0; font-variant-numeric: tabular-nums; }
+.album-market summary { cursor: pointer; font-weight: 600; padding: .65rem 0 .1rem; border-top: 1px solid #dce5d7; }
+.album-market .price-chart { max-width: 660px; margin: 1rem auto 0; }
+.album-market .price-chart svg { display: block; width: 100%; height: auto; overflow: visible; font-size: 20px; fill: #36533a; }
+.album-market small, .market-note { font-size: .81rem; line-height: 1.5; color: #4b5d55; }
+@media (max-width: 640px) {
+    .album-market { padding: .85rem; }
+    .album-market dl { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    .album-market dd { font-size: 1.15rem; }
+}

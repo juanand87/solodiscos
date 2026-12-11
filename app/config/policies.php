@@ -57,6 +57,7 @@ return [
             ],
         ],
         'privacidad' => [
+            'updated_at' => '11 de diciembre de 2026',
             'title' => 'Privacidad y uso de cookies',
             'label' => 'Privacidad y cookies',
             'intro' => 'Conoce qué información se utiliza cuando buscas y comparas discos en SoloDiscos.cl y cómo controlar los datos de tu navegación.',
@@ -85,6 +86,15 @@ return [
                     'Cookie de sesión: mantiene la continuidad de la navegación y los mensajes del sitio. Su duración es de hasta '.max(1,(int)env('SESSION_LIFETIME',120)).' minutos de inactividad y se renueva al continuar navegando.',
                     'Cookie de seguridad XSRF-TOKEN: ayuda a proteger los formularios contra envíos no autorizados.',
                     'Estas cookies se utilizan para funciones del sitio y no para mostrar publicidad personalizada.',
+                ]],
+                ['title' => 'Publicidad y cookies de Google AdSense', 'paragraphs' => [
+                    'SoloDiscos utiliza Google AdSense para mostrar anuncios en el sitio web. Al cargar un anuncio, Google, sus socios y otras redes publicitarias pueden recibir la dirección IP, la URL de la página y datos del navegador o dispositivo. Pueden usar cookies y otros identificadores para seleccionar anuncios, medir su rendimiento, limitar repeticiones y detectar tráfico inválido.',
+                    'Cuando la personalización está habilitada, Google y otros proveedores pueden mostrarte anuncios basados en tus visitas anteriores a SoloDiscos y a otros sitios web. Puedes desactivar la publicidad personalizada de Google en Mi centro de anuncios y consultar las opciones de otros proveedores en AdChoices. Al desactivarla aún puedes ver anuncios contextuales.',
+                ], 'links' => [
+                    'Gestionar la publicidad personalizada de Google' => 'https://myadcenter.google.com/',
+                    'Cómo usa Google los datos de sitios asociados' => 'https://policies.google.com/technologies/partner-sites?hl=es',
+                    'Proveedores de tecnología publicitaria de Google' => 'https://support.google.com/adsense/answer/9012903?hl=es',
+                    'Opciones de otros proveedores en AdChoices' => 'https://optout.aboutads.info/',
                 ]],
                 ['title' => 'Recordar tu navegación', 'paragraphs' => [
                     'Utilizamos almacenamiento de sesión del navegador para recordar la página del catálogo, los filtros y la posición de desplazamiento. Así puedes abrir un disco y regresar al punto donde estabas.',

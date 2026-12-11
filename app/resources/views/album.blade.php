@@ -1,7 +1,7 @@
 @extends('layout')
 @section('title',$album->artist.' — '.$album->title.' · '.($format==='cd'?'CD':'Vinilo').' | SoloDiscos')
 @section('content')
-<link rel="stylesheet" href="{{ asset('album-desktop.css') }}?v=4">
+<link rel="stylesheet" href="{{ asset('album-desktop.css') }}?v=5">
 <link rel="stylesheet" href="{{ asset('album-availability.css') }}?v=1">
 <a class="catalog-back-button" data-catalog-return href="{{ $backUrl }}"><span aria-hidden="true">←</span> Volver al catálogo</a>
 <nav class="discovery-breadcrumb" aria-label="Ruta de navegación"><a href="{{ route('catalog') }}">Inicio</a><span aria-hidden="true">›</span><a href="{{ url($artistPath) }}">{{ $album->artist }}</a><span aria-hidden="true">›</span><span>{{ $album->title }} · {{ $format==='cd'?'CD':'Vinilo' }}</span></nav>
@@ -34,6 +34,7 @@
 
 <section class="panel album-alternatives"><div class="section-heading"><h2><span class="album-desktop-only">Compara precios</span><span class="album-mobile-heading">Compara las alternativas</span></h2><span class="album-store-count">{{ $album->offers->unique('store_id')->count() }} {{ $album->offers->unique('store_id')->count()===1?'tienda encontrada':'tiendas encontradas' }}</span><label class="album-sort-control">Ordenar por: <select data-offer-sort aria-label="Ordenar alternativas"><option value="asc">Menor precio</option><option value="desc">Mayor precio</option></select></label><span class="tag album-mobile-heading">{{ $format==='cd'?'CD':'Vinilo' }}</span></div>
 @include('album-price-summary')
+@include('album-price-statistics')
 @if($album->offers->isEmpty())
 @if(request()->filled('condition') || request()->filled('currency') || request()->boolean('comparison'))
 <div class="empty"><h2>Sin ofertas disponibles</h2><p>No encontramos ofertas con los filtros seleccionados.</p><a href="{{ \App\Services\AlbumUrl::route([$album,$format]) }}">Ver ficha sin filtros</a></div>

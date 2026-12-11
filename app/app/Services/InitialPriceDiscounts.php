@@ -48,6 +48,57 @@ class InitialPriceDiscounts {
         for($start=1;$start<count($points)-1;$start+=$size){$indices=range($start,min(count($points)-2,$start+$size-1));$min=$max=$indices[0];foreach($indices as $i){if($points[$i]['price']<$points[$min]['price'])$min=$i;if($points[$i]['price']>$points[$max]['price'])$max=$i;}$kept[$min]=$points[$min];$kept[$max]=$points[$max];}
         ksort($kept);return array_values($kept);
     }
+    public function albumStatistics($offers): array
+    {
+        $offers = $offers->where('currency', 'CLP');
+        if ($offers->isEmpty()) return [];
+
+        $today = today();
+        $start = $today->copy()->subDays(29)->toDateString();
+        $history = DB::table('offer_price_days')
+            ->whereIn('offer_id', $offers->pluck('id'))
+            ->whereIn('identity_key', $offers->map(fn($offer) => PriceHistory::identity($offer)))
+            ->where('valid', true)->where('minimum_price', '>', 0)
+            ->where('day', '<=', $today->toDateString())
+            ->select('offer_id')
+            ->selectRaw('CASE WHEN day >= ? THEN day ELSE NULL END AS observed_day, MIN(minimum_price) AS low', [$start])
+            ->groupBy('offer_id', 'observed_day')->get()->groupBy('offer_id');
+
+        $stats = [];
+        foreach ($offers->groupBy('condition') as $condition => $items) {
+            $prices = $items->groupBy('store_id')->map(fn($rows) => (float) $rows->min('price'));
+            $best = $prices->min();
+            $average = $prices->avg();
+            $minimum = $best;
+            $daily = [];
+            foreach ($items as $offer) {
+                $checked = $offer->checked_at->toDateString();
+                foreach ($history->get($offer->id, []) as $row) {
+                    if ($row->observed_day > $checked) continue;
+                    $price = (float) $row->low;
+                    $minimum = min($minimum, $price);
+                    if ($row->observed_day !== null) {
+                        $daily[$row->observed_day] = min($daily[$row->observed_day] ?? $price, $price);
+                    }
+                }
+                if ($checked >= $start && $checked <= $today->toDateString()) {
+                    $daily[$checked] = min($daily[$checked] ?? INF, (float) $offer->price);
+                }
+            }
+            ksort($daily);
+            $points = [];
+            foreach ($daily as $day => $price) {
+                $points[] = ['at' => $day, 'price' => $price];
+            }
+            $stats[$condition] = [
+                'stores' => $prices->count(), 'best' => $best, 'average' => $average,
+                'saving' => $average - $best, 'minimum' => $minimum,
+                'chart' => count($points) >= 2 ? $this->coordinates($points) : null,
+            ];
+        }
+        return $stats;
+    }
+
     private function coordinates(array $points): array {
         $prices=array_column($points,'price');$low=min($prices);$high=max($prices);$start=Carbon::parse($points[0]['at'])->timestamp;$end=Carbon::parse($points[array_key_last($points)]['at'])->timestamp;
         foreach($points as &$point){$point['x']=round(35+530*(Carbon::parse($point['at'])->timestamp-$start)/max(1,$end-$start),2);$point['y']=$high===$low?75:round(115-85*($point['price']-$low)/($high-$low),2);}unset($point);
