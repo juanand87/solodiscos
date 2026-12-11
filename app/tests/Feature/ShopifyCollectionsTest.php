@@ -11,6 +11,52 @@ class ShopifyCollectionsTest extends TestCase {
     private function product(int $id,string $title,string $type='VINILO',bool $available=true): array {
         return ['title'=>$title,'product_type'=>$type,'handle'=>'disco-'.$id,'variants'=>[['id'=>$id,'title'=>'Default Title','price'=>'29990','available'=>$available,'sku'=>'SKU'.$id]]];
     }
+    public function test_hitway_imports_only_music_collections_and_resumes_after_rate_limit(): void {
+        $store=$this->store();
+        $store->update(['name'=>'Hitway','url'=>'https://hitway.cl']);
+        $client=\Mockery::mock(StoreClient::class);
+        $this->app->instance(StoreClient::class,$client);
+        $run=ScrapeRun::create(['store_id'=>$store->id]);
+        $collections=[
+            'longplay'=>['vinyl','new','VINILO'],
+            '12-maxi-singles-nuevo'=>['vinyl','new',"12'' MAXI SINGLE"],
+            'vinilo-de-epoca-long-play'=>['vinyl','used','VINILO USADO'],
+            'vinilo-de-epoca-12-maxi-singles'=>['vinyl','used','12” MAXI SINGLE USADO'],
+            'vinilo-de-epoca-7-singles'=>['vinyl','used','7” SINGLE USADO'],
+            'cd'=>['cd','new','CD'],
+            'cd-usado'=>['cd','used','CD USADO'],
+            'cd-single-usado'=>['cd','used','CD SINGLE USADO'],
+        ];
+        $id=0;
+        foreach ($collections as $slug=>[$format,$condition,$suffix]) {
+            $args=[$store->url,"/collections/$slug/products.json",['limit'=>100,'page'=>1],false];
+            if ($slug==='12-maxi-singles-nuevo') {
+                $client->shouldReceive('get')->with(...$args)->once()->ordered()->andThrow(new \RuntimeException('La tienda respondió HTTP 429.'));
+            }
+            $items=[$this->product(++$id,"ARTISTA - DISCO | $suffix",'')];
+            if ($slug==='cd') {
+                $items[]=$this->product(91,'ARTISTA - VIDEO | DVD','DVD');
+                $items[]=$this->product(92,'ARTISTA - CINTA | CASSETTE','');
+                $items[]=$this->product(93,'LIBRO - BIOGRAFÍA','Libro');
+                $items[]=$this->product(94,'ARTISTA - OTRO | VINILO','');
+            }
+            $client->shouldReceive('get')->with(...$args)->once()->ordered()->andReturn(['products'=>$items]);
+        }
+        app(CatalogImporter::class)->run($run);
+        $this->assertSame('queued',$run->refresh()->status);
+        $this->assertEquals(1,$store->fresh()->shopify_collection);
+        $this->assertSame(1,$run->continuation_state['connection_retries']);
+        app(CatalogImporter::class)->run($run->fresh());
+        $this->assertSame('success',$run->refresh()->status);
+        $this->assertEquals(8,$run->imported);
+        $this->assertSame(8,$store->offers()->count());
+        $id=0;
+        foreach ($collections as $slug=>[$format,$condition]) {
+            $offer=$store->offers()->where('external_id',(string)++$id)->firstOrFail();
+            $this->assertSame([$format,$condition,$slug],[$offer->format,$offer->condition,$offer->source_metadata['collection']]);
+            $this->assertSame('DISCO',$offer->album->title);
+        }
+    }
     public function test_only_configured_music_collections_are_imported_and_suffixes_do_not_split_albums(): void {
         $store=$this->store();$client=\Mockery::mock(StoreClient::class);
         Offer::create(['store_id'=>$store->id,'external_id'=>'3','title'=>'CONGRESO - POR AMOR AL VIENTO','format'=>'cd','currency'=>'CLP','availability'=>'in_stock','url'=>'https://latiendanacional.cl/products/disco-3','checked_at'=>now()]);

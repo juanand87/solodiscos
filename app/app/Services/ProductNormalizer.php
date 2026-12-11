@@ -16,6 +16,11 @@ class ProductNormalizer {
         $used=$used || preg_match('/(?:^|\n)\s*(?:(?:estado|condicion)(?:\s+del\s+(?:disco|producto|vinilo|cd))?\s*:\s*|(?:vinilo|disco|cd|producto|cassette)\s+)(?:usad[oa]|used|segunda mano)\b/m',$conditionDescription);
         $new=$new || preg_match('/(?:^|\n)\s*(?:estado|condicion)(?:\s+del\s+(?:disco|producto|vinilo|cd))?\s*:\s*(?:nuev[oa]|new|sellad[oa]|sealed)\b|\bnuev[oa]\s+y\s+sellad[oa]\b/m',$conditionDescription);
         $title=preg_replace('/\p{Cf}/u','',html_entity_decode($title,ENT_QUOTES|ENT_HTML5,'UTF-8'));
+        if (isset($source['hitway_condition'])) {
+            $used = $source['hitway_condition'] === 'used';
+            $new = $source['hitway_condition'] === 'new';
+            $title = HitwayCatalog::title($title);
+        }
         $title=preg_replace('/^\s*\((?:PREVENTA|PRE[ -]?ORDER)\)\s*/iu','',$title);
         $parts = preg_split('/\s+[-–—]\s+/u', $title, 2);
         $artist = count($parts)===2 ? trim($parts[0]) : null;
