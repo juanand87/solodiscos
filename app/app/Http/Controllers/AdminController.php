@@ -60,7 +60,14 @@ class AdminController extends Controller {
                 $fail('Esta tienda ya está registrada como «'.$duplicate->name.'» ('.$duplicate->url.'), '.$state.'. Usa su registro existente para actualizar el catálogo.');
             }
         };
-        $data=$r->validate([...app(\App\Services\StoreSocialLinks::class)->rules(),'name'=>'required|string|max:150','url'=>['bail','required','url:http,https','max:255',$duplicateRule],'platform'=>['required',Rule::in(['shopify','woocommerce','bsale','cdmania','prestashop','jumpseller'])],
+        if ($r->input('platform')==='merchant_xml') {
+            $r->merge(['default_condition'=>'unknown']);
+            if (!$r->filled('merchant_feed_url') && in_array($url,['https://monophone.cl','https://www.monophone.cl'],true)) {
+                $r->merge(['merchant_feed_url'=>\App\Services\MerchantXmlCatalog::MONOPHONE]);
+            }
+        }
+        $data=$r->validate([...app(\App\Services\StoreSocialLinks::class)->rules(),'name'=>'required|string|max:150','url'=>['bail','required','url:http,https','max:255',$duplicateRule],'platform'=>['required',Rule::in(['shopify','woocommerce','bsale','cdmania','prestashop','jumpseller','merchant_xml'])],
+            'merchant_feed_url'=>'exclude_unless:platform,merchant_xml|required|url:http,https|max:2000',
             'currency'=>['required',Rule::in(['CLP','USD','EUR'])],'default_condition'=>['required',Rule::in(['unknown','new','used','category'])],
             'new_condition_categories'=>'nullable|string|max:5000','used_condition_categories'=>'nullable|string|max:5000',
             'category_condition_fallback'=>['sometimes','required',Rule::in(['unknown','new','used'])],
@@ -84,6 +91,14 @@ class AdminController extends Controller {
             if(array_intersect($new,$used))throw ValidationException::withMessages(['used_condition_categories'=>'Una misma categoría no puede indicar nuevo y usado a la vez.']);
         }
         try { $client->validateUrl($data['url']); } catch (\Throwable $e) { throw ValidationException::withMessages(['url'=>$e->getMessage()]); }
+        if ($data['platform']==='merchant_xml') {
+            try {
+                [$origin]=\App\Services\MerchantXmlCatalog::endpoint($data['merchant_feed_url']);
+                $client->validateUrl($origin);
+            } catch (\Throwable $e) {
+                throw ValidationException::withMessages(['merchant_feed_url'=>$e->getMessage()]);
+            }
+        }
         if ($store?->exists && $store->offers()->exists() && ($store->url!==$data['url'] || $store->platform!==$data['platform'])) {
             throw ValidationException::withMessages(['url'=>'Para cambiar el dominio o la plataforma de una tienda con productos, pausa esta fuente y agrega una tienda nueva.']);
         }

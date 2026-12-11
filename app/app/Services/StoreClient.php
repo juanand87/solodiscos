@@ -24,6 +24,10 @@ class StoreClient {
         return $data;
     }
     public function html(string $base,string $path='/',array $query=[],bool $retry=true): string { return $this->request($base,$path,$query,'text/html',$retry); }
+    public function merchantXml(string $url): string {
+        [$origin,$path]=MerchantXmlCatalog::endpoint($url);
+        return $this->request($origin,$path,[],'application/xml, application/rss+xml, application/atom+xml, text/xml',true);
+    }
     /** Fetch product pages in listing order, slowing down after a transient HTTP error. */
     public function productPages(string $base, array $paths): \Generator {
         $parallel = config('scraping.transport') !== 'system';

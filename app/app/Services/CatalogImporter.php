@@ -97,6 +97,16 @@ class CatalogImporter {
                     }
                     $pageCount=$batch['page_count']??max(1,(int)ceil($batch['total']/$pageSize));
                     $run->update(['message'=>$store->name.' · '.$batch['category'].' · página '.$sourcePage.' de '.$pageCount.'.']);
+                } elseif ($store->platform==='merchant_xml') {
+                    $run->update(['message'=>'Leyendo el catálogo XML de Google Merchant Center.']);
+                    $xml=$this->client->merchantXml($store->merchant_feed_url);
+                    $products=app(MerchantXmlCatalog::class)->parse($xml,$store->url,$store->currency);
+                    unset($xml);
+                    $known=count($this->knownExternalIds);
+                    if ($known>10 && count(array_intersect_key($this->knownExternalIds,array_flip(array_column($products,'id'))))<$known*0.6) {
+                        throw new RuntimeException('El XML conserva menos del 60 % de los identificadores anteriores. Se mantiene el catálogo para revisión.');
+                    }
+                    $run->update(['message'=>count($products).' vinilos y CDs detectados en el XML. Actualizando disponibilidad.']);
                 } elseif ($store->platform==='cdmania') {
                     $batch=app(CdmaniaCatalog::class)->page($store->url,$page);$products=$batch['products'];
                     if($cdmaniaTotal!==null&&$cdmaniaTotal!==$batch['total'])throw new RuntimeException('El total de CDManía cambió durante el recorrido; se conservan las publicaciones ausentes.');
@@ -155,7 +165,7 @@ class CatalogImporter {
                             ($hitway ? HitwayCatalog::source($slug) : []) +
                             ['product_type'=>$product['product_type']??'','vendor'=>$product['vendor']??'','reported_stock_quantity'=>(!array_key_exists('inventory_management',$variant) || $variant['inventory_management'])?($variant['inventory_quantity']??null):null,'tags'=>is_array($product['tags']??null)?$product['tags']:explode(',',$product['tags']??''),'sku'=>$variant['sku']??null,'barcode'=>$variant['barcode']??null,'variant_title'=>($variant['title']??'')==='Default Title'?'':($variant['title']??'')]);
                         }
-                    } elseif (in_array($store->platform,['bsale','cdmania','prestashop','jumpseller'],true)) {
+                    } elseif (in_array($store->platform,['bsale','cdmania','prestashop','jumpseller','merchant_xml'],true)) {
                         if(isset($sharedProducts[$product['id']]))continue;
                         if($store->platform==='cdmania'){
                             if(isset($cdmaniaIds[$product['id']]))throw new RuntimeException('CDManía repitió una página del catálogo; recorrido detenido.');
@@ -200,6 +210,7 @@ class CatalogImporter {
                     $run->update(['continuation_state'=>array_replace($state,['skipped'=>$skipped,'invalid_prices'=>$this->invalidPrices,'ignored_unavailable'=>$this->ignoredUnavailable]),
                         'status'=>'queued','message'=>$store->name.' · '.$batch['category'].' página '.$sourcePage.' procesada. El siguiente lote continuará automáticamente.']);return;
                 }
+                if($store->platform==='merchant_xml')break;
                 if($store->platform==='cdmania'&&!$batch['has_next'])break;
                 if ($shopifyCollections && count($products)<100) {
                     if ((int)$store->shopify_collection+1<count($shopifyCollections)) {

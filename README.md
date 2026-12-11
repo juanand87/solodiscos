@@ -149,6 +149,14 @@ El panel actualiza automáticamente cada tres segundos sus contadores y las extr
 
 ## Alcance de los conectores
 
+### Google Merchant Center · XML
+
+Ejecuta `php artisan migrate --force` desde la carpeta de Laravel. Para registrar Monophone con actualización cada seis horas, ejecuta `php artisan db:seed --class=MonophoneSeeder --force`. Si ya existe una tienda con ese dominio, el comando conserva su configuración. El trabajador habitual procesa las extracciones.
+
+Para otra tienda elige **Google Merchant Center · XML** en Administración → Tiendas, indica la dirección de la tienda, la moneda y el enlace público directo al XML (RSS 2.0 o Atom con atributos de Google, hasta 20 MiB). Los enlaces de compra deben corresponder al dominio de la tienda. El formato se reconoce en la categoría de producto y la condición debe ser `new` o `used`. Solo se incorporan altas con stock. Las ofertas conocidas se actualizan también cuando se agotan. Los archivos inválidos, vacíos, con identificadores duplicados o con una caída anormal de cobertura se detienen antes de reconciliar ausencias.
+
+### Otros conectores
+
 - Shopify: catálogo público `/products.json`, paginado de 100 publicaciones, una oferta por variante. La moneda se configura manualmente en la tienda: debe coincidir con la real. Este endpoint no está habilitado en todas las tiendas.
 - WooCommerce: Store API pública, precios según moneda y unidad menor, disponibilidad y descripciones. Los productos variables se omiten y se reportan: necesitan adaptar el conector antes de importarlos, para no mezclar precios mínimos de un padre con variantes.
 - Bsale: conector público para la plantilla que incluye `coll_data_base` en `/collection/vinilos` y `/collection/cds`, probado con Plaza Música. Recorre cada colección en páginas de 100 y sigue su indicación `rel=next`. Guarda un cursor por colección para reanudar errores. Usa `finalPrice` (precio final de la ficha del catálogo, no precio neto ni el anterior al descuento), `variantId`, `defaultImage`, descripción y `totalStock` con `stockControl=1`. Stock cero, bajo pedido o sin datos no se publica. El inventario se toma de los datos del catálogo; algunas plantillas tienen JSON-LD de disponibilidad inconsistente. La moneda debe configurarse correctamente en la tienda. No requiere claves de la API administrativa Bsale. Otras plantillas, rutas o estructuras necesitan adaptar el conector; no se garantiza compatibilidad universal.
