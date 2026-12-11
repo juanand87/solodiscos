@@ -12,6 +12,7 @@ class SeoProductAndFreshnessTest extends TestCase {
         $this->offer(['price'=>18000], $offer->album, $offer->store);
         $this->offer(['price'=>14000], $offer->album);
         $this->offer(['price'=>3000,'condition'=>'used'], $offer->album);
+        $this->offer(['price'=>11000,'condition'=>'unknown'], $offer->album);
         $this->offer(['price'=>2000,'format'=>'vinyl'], $offer->album);
         $history = app(\App\Services\PriceHistory::class);
         foreach ([45=>8000, 5=>9000] as $days => $price) {
@@ -22,6 +23,8 @@ class SeoProductAndFreshnessTest extends TestCase {
         $response = $this->get(AlbumUrl::route([$offer->album,'cd']))->assertOk()
             ->assertSee('Promedio por tienda')->assertSee('$12.000')->assertSee('Precio mínimo diario');
         $stats = $response->viewData('priceStats');
+        $response->assertSee('Condición sin especificar')->assertDontSee('Condición sin especificar ·');
+        $this->assertArrayNotHasKey('unknown', $stats);
         $this->assertEquals(2000, $stats['new']['saving']);
         $this->assertEquals(8000, $stats['new']['minimum']);
         $this->assertEquals(9000, $stats['new']['chart']['low']);

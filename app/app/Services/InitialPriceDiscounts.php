@@ -50,7 +50,7 @@ class InitialPriceDiscounts {
     }
     public function albumStatistics($offers): array
     {
-        $offers = $offers->where('currency', 'CLP');
+        $offers = $offers->where('currency', 'CLP')->whereIn('condition', ['new', 'used']);
         if ($offers->isEmpty()) return [];
 
         $today = today();

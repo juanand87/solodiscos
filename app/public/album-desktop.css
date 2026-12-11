@@ -97,17 +97,25 @@
   .album-rating-score{justify-content:flex-start}
 }
 
-.album-market { margin: 1rem 0 .5rem; padding: 1rem 1.25rem; border: 1px solid #dce5d7; border-radius: 14px; background: #f7faf4; color: #193d29; }
-.album-market h3 { font-size: .95rem; margin: 0; }
-.album-market dl { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 10rem),1fr)); gap: .9rem; margin: .8rem 0; }
-.album-market dt { font-size: .83rem; color: #485d4d; }
-.album-market dd { font-size: 1.35rem; font-weight: 700; margin: .15rem 0 0; font-variant-numeric: tabular-nums; }
-.album-market summary { cursor: pointer; font-weight: 600; padding: .65rem 0 .1rem; border-top: 1px solid #dce5d7; }
+.album-market { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin: .5rem 0; padding: .6rem .9rem; border: 1px solid #dce5d7; border-radius: 10px; background: #f7faf4; color: #193d29; line-height: 1.35; }
+.album-market h3 { font-size: .875rem; margin: 0; }
+.album-market dl { flex: 1 1 40rem; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; margin: 0; }
+.album-market dl > div { border-left: 1px solid #dce5d7; padding-left: .8rem; }
+.album-market dt { font-size: .75rem; color: #485d4d; }
+.album-market dd { font-size: 1rem; font-weight: 700; margin: .1rem 0 0; font-variant-numeric: tabular-nums; }
+.album-market summary { cursor: pointer; font-size: .8rem; font-weight: 600; padding: .4rem 0; color: #36533a; }
+.album-market details[open] { flex-basis: 100%; border-top: 1px solid #dce5d7; }
 .album-market .price-chart { max-width: 660px; margin: 1rem auto 0; }
 .album-market .price-chart svg { display: block; width: 100%; height: auto; overflow: visible; font-size: 20px; fill: #36533a; }
-.album-market small, .market-note { font-size: .81rem; line-height: 1.5; color: #4b5d55; }
+.market-note { margin: .4rem 0 .7rem; font-size: .76rem; line-height: 1.4; color: #4b5d55; }
+@media (max-width: 1050px) {
+    .album-market dl { order: 1; flex-basis: 100%; }
+    .album-market details { margin-left: auto; }
+    .album-market details[open] { order: 2; }
+    .album-market dl > div { border: 0; padding: 0; }
+}
 @media (max-width: 640px) {
-    .album-market { padding: .85rem; }
-    .album-market dl { grid-template-columns: repeat(2,minmax(0,1fr)); }
-    .album-market dd { font-size: 1.15rem; }
+    .album-market { gap: .4rem; padding: .6rem .75rem; }
+    .album-market dl { grid-auto-flow: row; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .45rem; }
+    .album-market details { order: 2; margin: 0; }
 }

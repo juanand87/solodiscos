@@ -1,6 +1,6 @@
 @foreach($priceStats as $condition => $stats)
 <section class="album-market">
-    <h3>{{ ['new'=>'Nuevos','used'=>'Usados','unknown'=>'Condición sin especificar'][$condition] }} · {{ $stats['stores'] }} {{ $stats['stores'] === 1 ? 'tienda' : 'tiendas' }}</h3>
+    <h3>{{ ['new'=>'Nuevos','used'=>'Usados'][$condition] }} · {{ $stats['stores'] }} {{ $stats['stores'] === 1 ? 'tienda' : 'tiendas' }}</h3>
     <dl>
         <div><dt>Mejor precio</dt><dd>${{ number_format($stats['best'],0,',','.') }}</dd></div>
         @if($stats['stores'] > 1)
@@ -11,11 +11,9 @@
     </dl>
     @if($stats['chart'])
         <details>
-            <summary>Precio mínimo diario · últimos 30 días</summary>
+            <summary>Precio mínimo diario · 30 días</summary>
             @include('price-chart',['chart'=>$stats['chart']])
         </details>
-    @else
-        <small>El gráfico aparecerá cuando haya precios de dos días distintos en los últimos 30 días.</small>
     @endif
 </section>
 @endforeach
