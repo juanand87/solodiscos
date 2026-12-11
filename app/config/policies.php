@@ -41,7 +41,7 @@ return [
                 ['title' => 'Cómo calculamos el Top 10', 'items' => [
                     'Comparamos el mismo álbum, formato y condición en al menos dos tiendas. Nuevos y usados se comparan por separado; los productos de condición desconocida quedan fuera del ranking de precios.',
                     'Para cada producto tomamos la oferta más económica de cada tienda. Dividimos su precio por la mediana de los precios de las otras tiendas y calculamos la mediana de esas relaciones para ordenar las tiendas.',
-                    'Cada tienda necesita al menos 100 productos comparables para recibir posición. Usamos todos los comparables elegibles, no una selección fija de 100. La muestra puede ser diferente para cada tienda y cambia con los filtros.',
+                    'Cada tienda necesita al menos '.\App\Services\StoreRankings::MIN_COMPARABLE.' discos comparables para recibir una posición. Usamos todos los discos que cumplen los requisitos. La muestra puede variar según la tienda y los filtros. El ranking público muestra hasta diez tiendas.',
                     'Solo participan publicaciones de tiendas activas, con álbum, formato y precio válidos, disponibles y comprobadas en las últimas 72 horas. Una condición o identidad sin resolver puede reducir la muestra.',
                 ]],
                 ['title' => 'Qué significan las estrellas', 'paragraphs' => [

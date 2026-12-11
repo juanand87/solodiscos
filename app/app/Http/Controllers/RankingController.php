@@ -17,6 +17,9 @@ class RankingController extends Controller {
             'currency'=>['nullable',Rule::in(['CLP'])]]);
         $filters=['format'=>$filters['format']??'','condition'=>$filters['condition']??'','currency'=>$filters['currency']??'CLP'];
         $statistics=$r->routeIs('rankings.statistics','admin.rankings.statistics');
-        return view($statistics?'ranking-statistics':'rankings',$rankings->get($filters)+['filters'=>$filters,'administration'=>$r->routeIs('admin.*')]);
+        $administration=$r->routeIs('admin.*');
+        $pausedStores=$administration && !$statistics
+            ? \App\Models\Store::where('active',false)->orderBy('name')->pluck('name') : collect();
+        return view($statistics?'ranking-statistics':'rankings',$rankings->get($filters)+compact('filters','administration','pausedStores'));
     }
 }

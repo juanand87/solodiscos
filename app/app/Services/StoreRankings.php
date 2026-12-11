@@ -3,7 +3,7 @@ namespace App\Services;
 use Illuminate\Support\Facades\{DB,Cache};
 
 class StoreRankings {
-    public const MIN_COMPARABLE=100;
+    public const MIN_COMPARABLE=60;
     public const MIN_STORES=2;
     public const MIN_DISCOUNTS=10;
     public static function median(array $values): float {
@@ -12,7 +12,7 @@ class StoreRankings {
     }
     public function get(array $filters): array {
         ksort($filters);
-        return Cache::remember('store-rankings:v7:'.Cache::get('store-rankings:revision','0').':'.hash('sha256',json_encode($filters)),300,fn()=>$this->calculate($filters));
+        return Cache::remember('store-rankings:v8:'.Cache::get('store-rankings:revision','0').':'.hash('sha256',json_encode($filters)),300,fn()=>$this->calculate($filters));
     }
     private function eligibleQuery(array $filters): \Illuminate\Database\Query\Builder {
         $query=DB::table('offers as o')->join('stores as s','s.id','=','o.store_id')->join('albums as a','a.id','=','o.album_id')

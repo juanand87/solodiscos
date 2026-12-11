@@ -137,7 +137,7 @@ class RankingsTest extends TestCase {
         $this->assertSame(50.0,$rows[0]['percent']);$this->assertSame(100,$rows[0]['catalog_percent']);$this->assertFalse($rows[1]['eligible']);
     }
     public function test_public_and_private_rankings_render_and_reject_invalid_filters(): void {
-        $this->get(route('rankings'))->assertOk()->assertSee('Top 10 tiendas recomendadas')->assertSee('Otras tiendas recomendadas')->assertDontSee('Tiendas con más productos');
+        $this->get(route('rankings'))->assertOk()->assertSee('Top 10 tiendas recomendadas')->assertDontSee('Otras tiendas recomendadas')->assertDontSee('Tiendas con más productos');
         $this->get(route('admin.rankings'))->assertRedirect('/login');$this->actingAs(User::factory()->create());
         $this->get(route('admin.rankings'))->assertOk()->assertSee('Control del ranking');
         $this->get(route('rankings',['format'=>'dvd']))->assertSessionHasErrors('format');
@@ -165,9 +165,12 @@ class RankingsTest extends TestCase {
     }
     public function test_active_stores_without_eligible_products_receive_no_displayed_position(): void {
         $store=$this->store('Sin muestra');$this->offer($store,1,10000,['availability'=>'out_of_stock']);
-        $response=$this->get(route('rankings'))->assertOk()->assertSee('Todavía no hay tiendas con 100 productos comparables');
+        $response=$this->get(route('rankings'))->assertOk()->assertSee('Todavía no hay tiendas con 60 productos comparables');
         $this->assertStringNotContainsString('<span class="ranking-position">',$response->getContent());
         $this->assertSame(0,$this->rankings()['variety'][0]['total']);
+        $this->store('Tienda pausada')->update(['active'=>false]);
+        $this->actingAs(User::factory()->create())->get(route('admin.rankings'))->assertOk()
+            ->assertSee('Sin muestra')->assertSee('Sin datos')->assertSee('Tienda pausada');
     }
     public function test_two_stores_are_sufficient_and_a_single_store_product_is_not_comparable(): void {
         $a=$this->store('A');$b=$this->store('B');$c=$this->store('C');
