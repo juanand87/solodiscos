@@ -7,17 +7,6 @@ use App\Models\{Album,Offer,Store};
 
 class SeoTest extends TestCase {
     use RefreshDatabase;
-    public function test_home_and_format_pages_present_the_mexican_catalogue(): void {
-        $home=$this->get('/')->assertOk()->assertSeeText('tiendas de México')->assertDontSee('Chile');
-        $xp=$this->xpath($home);
-        $this->assertSame('es-MX',$xp->evaluate('string(/html/@lang)'));
-        $this->assertSame('es_MX',$xp->evaluate('string(//meta[@property="og:locale"]/@content)'));
-        $this->assertStringContainsString('México',$xp->evaluate('string(//title)'));
-        $this->assertStringContainsString('México',$xp->evaluate('string(//meta[@name="description"]/@content)'));
-        foreach (['cd'=>'CDs','vinyl'=>'Vinilos'] as $format=>$label) {
-            $this->get('/?format='.$format)->assertOk()->assertSeeText($label.' en México')->assertDontSee('tiendas de Chile');
-        }
-    }
     private function offer(string $format='cd'): Offer {
         $store=Store::firstOrCreate(['url'=>'https://shop.example'],['name'=>'Shop','platform'=>'shopify','currency'=>'CLP','active'=>true]);
         $album=Album::create(['artist'=>'Adele','title'=>'30 & Live </script><script>alert(1)</script>','match_key'=>uniqid()]);

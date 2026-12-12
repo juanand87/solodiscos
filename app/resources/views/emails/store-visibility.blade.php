@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es-MX"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Visibilidad de su tienda en SoloDiscos</title></head>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Visibilidad de su tienda en SoloDiscos</title></head>
 <body style="margin:0;background:#f3f6f1;color:#17251e;font-family:Arial,sans-serif;font-size:16px;line-height:1.6">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 12px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:620px;background:white;border-radius:16px"><tr><td style="padding:28px">
@@ -36,7 +36,7 @@
 <p style="font-size:13px">El enlace permite revisar el plan y el acuerdo; no activa la asociación automáticamente. Si todavía no tienen una cuenta, pueden registrarse con un correo del dominio de su tienda.</p>
 @endif
 
-<p>Sigamos haciendo crecer juntos el mercado de la música en México.</p>
-<p><strong>Equipo SoloDiscos México</strong><br><a href="https://www.solodiscos.cl" style="color:#194c32">www.solodiscos.cl</a></p>
+<p>Sigamos haciendo crecer juntos el mercado de la música en Chile.</p>
+<p><strong>Equipo SoloDiscos Chile</strong><br><a href="https://www.solodiscos.cl" style="color:#194c32">www.solodiscos.cl</a></p>
 <p style="font-size:12px;color:#59675e;border-top:1px solid #dfe5dc;padding-top:16px">Las estadísticas corresponden a la actividad registrada en SoloDiscos y no representan ventas confirmadas ni personas únicas. Se filtran bots conocidos, sesiones autenticadas del administrador y del portal, y repeticiones rápidas.</p>
 </td></tr></table></td></tr></table></body></html>

@@ -18,5 +18,5 @@
 </section>
 @endforeach
 @if($priceStats)
-<p class="market-note">Precios en CLP sin envío. El promedio usa la oferta más barata de cada tienda. El histórico considera las publicaciones visibles en esta ficha desde que SoloDiscos empezó a seguirlas.</p>
+<p class="market-note">Precios en pesos chilenos sin envío. El promedio usa la oferta más barata de cada tienda. El histórico considera las publicaciones visibles en esta ficha desde que SoloDiscos empezó a seguirlas.</p>
 @endif
