@@ -34,6 +34,8 @@ class CatalogImporter {
             $hitway=$store->platform==='shopify' && in_array($host,['hitway.cl','www.hitway.cl'],true);
             $shopifyCollections=$store->platform==='shopify'?(config('scraping.shopify_collections',[])[$host]??[]):[];
             if ($hitway) $shopifyCollections=array_keys(HitwayCatalog::COLLECTIONS);
+            $kindOfBlue=$store->platform==='shopify' && in_array($host,['kindofblue.cl','www.kindofblue.cl'],true);
+            if ($kindOfBlue) $shopifyCollections=array_keys(KindOfBlueCatalog::COLLECTIONS);
             $reported=0;$cdmaniaTotal=null;$cdmaniaIds=[];$batchStarted=microtime(true);
             $wooSettings=$store->platform==='woocommerce'?(config('scraping.woocommerce_catalogs',[])[parse_url($store->url,PHP_URL_HOST)]??[]):[];
             $pageSize=match($store->platform){'prestashop'=>60,'jumpseller'=>30,default=>max(1,min(100,(int)($wooSettings['page_size']??100)))};
@@ -125,7 +127,7 @@ class CatalogImporter {
                     }
                     $query=$store->platform==='shopify'?['limit'=>100,'page'=>$page]:['per_page'=>$pageSize,'page'=>$page,'stock_status'=>['instock','outofstock','onbackorder']];
                     if($store->platform==='woocommerce'&&($wooSettings['send_per_page']??true)===false)unset($query['per_page']);
-                    if ($hitway) {
+                    if ($hitway || $kindOfBlue) {
                         try {
                             $data=$this->client->get($store->url,$path,$query,false);
                         } catch (\Throwable $e) {
@@ -138,7 +140,7 @@ class CatalogImporter {
                             $state['invalid_prices']=$this->invalidPrices;
                             $state['ignored_unavailable']=$this->ignoredUnavailable;
                             $run->update(['status'=>'queued','continuation_state'=>$state,'heartbeat_at'=>now(),
-                                'message'=>"Hitway · $slug, página $page. Pausa temporal, reintento $attempt de 3."]);
+                                'message'=>($hitway?'Hitway':'Kind of Blue')." · $slug, página $page. Pausa temporal, reintento $attempt de 3."]);
                             return;
                         }
                         unset($state['connection_retries']);
@@ -154,6 +156,11 @@ class CatalogImporter {
                         if ($hitway && empty($product['variants'])) throw new RuntimeException('Hitway entregó un producto sin variantes.');
                         foreach ($product['variants']??[] as $variant) {
                             if ($hitway && !HitwayCatalog::accepts($product,$variant,$slug)) continue;
+                            $collectionSource=$hitway?HitwayCatalog::source($slug):[];
+                            if ($kindOfBlue) {
+                                $collectionSource=KindOfBlueCatalog::source($slug,$product,$variant);
+                                if ($collectionSource===null) continue;
+                            }
                             $id=(string)($variant['id']??'');
                             if (!$id) throw new RuntimeException('Variante sin identificador.');
                             $variantStock=array_key_exists('available',$variant)?($variant['available']?'in_stock':'out_of_stock'):'unknown';
@@ -162,7 +169,7 @@ class CatalogImporter {
                             $metadata=($product['product_type']??'').' '.(is_array($product['tags']??null)?implode(' ',$product['tags']):($product['tags']??''));
                             $seen[]=$this->save($store,$id,trim($title),$metadata,$product['body_html']??'',rtrim($store->url,'/').'/products/'.($product['handle']??'').'?variant='.$id,
                                 $product['images'][0]['src']??null,$variant['price']??null,array_key_exists('available',$variant)?($variant['available']?'in_stock':'out_of_stock'):'unknown',$store->currency,
-                            ($hitway ? HitwayCatalog::source($slug) : []) +
+                            $collectionSource +
                             ['product_type'=>$product['product_type']??'','vendor'=>$product['vendor']??'','reported_stock_quantity'=>(!array_key_exists('inventory_management',$variant) || $variant['inventory_management'])?($variant['inventory_quantity']??null):null,'tags'=>is_array($product['tags']??null)?$product['tags']:explode(',',$product['tags']??''),'sku'=>$variant['sku']??null,'barcode'=>$variant['barcode']??null,'variant_title'=>($variant['title']??'')==='Default Title'?'':($variant['title']??'')]);
                         }
                     } elseif (in_array($store->platform,['bsale','cdmania','prestashop','jumpseller','merchant_xml'],true)) {

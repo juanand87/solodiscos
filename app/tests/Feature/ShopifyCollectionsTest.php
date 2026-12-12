@@ -7,6 +7,16 @@ use App\Services\{StoreClient,CatalogImporter};
 
 class ShopifyCollectionsTest extends TestCase {
     use RefreshDatabase;
+    public function test_kind_of_blue_uses_collection_and_explicit_vinyl_condition(): void {
+        $product=['title'=>'Artista - Disco','product_type'=>'Vinilo','tags'=>['Reacondicionado']];
+        $vinyl=\App\Services\KindOfBlueCatalog::source('lp',$product,[]);
+        $this->assertSame('vinyl',$vinyl['declared_primary_format']);
+        $this->assertSame('used',$vinyl['kindofblue_condition']);
+        $this->assertNull(\App\Services\KindOfBlueCatalog::source('lp',array_replace($product,['tags'=>[]]),[]));
+        $this->assertNull(\App\Services\KindOfBlueCatalog::source('cds-nuevos',['product_type'=>'DVD'],[]));
+        $this->assertSame('new',\App\Services\KindOfBlueCatalog::source('cds-nuevos',['product_type'=>'CD'],[])['kindofblue_condition']);
+        $this->assertSame('used',\App\Services\KindOfBlueCatalog::source('cds-reacondicionados',['product_type'=>'CD'],[])['kindofblue_condition']);
+    }
     private function store(): Store { return Store::create(['name'=>'La Tienda Nacional','url'=>'https://latiendanacional.cl','platform'=>'shopify','currency'=>'CLP','logo_checked_at'=>now()]); }
     private function product(int $id,string $title,string $type='VINILO',bool $available=true): array {
         return ['title'=>$title,'product_type'=>$type,'handle'=>'disco-'.$id,'variants'=>[['id'=>$id,'title'=>'Default Title','price'=>'29990','available'=>$available,'sku'=>'SKU'.$id]]];
