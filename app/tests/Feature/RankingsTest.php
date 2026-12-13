@@ -49,7 +49,11 @@ class RankingsTest extends TestCase {
             $row=collect($this->rankings($filters)['recommendations'])->firstWhere('store.id',$a->id);
             $this->assertSame($i===0?99:1,$row['cheaper_products']);
         }
-        $this->get(route('rankings'))->assertOk()->assertSee('Productos más baratos que otras tiendas')->assertSee('Incluye empates');
+        $this->get(route('rankings'))->assertOk()
+            ->assertSee('Productos más baratos que otras tiendas')
+            ->assertSee('<details class="recommendation-method">',false)
+            ->assertDontSee('Incluye empates')
+            ->assertDontSee('incluye empates');
         $this->actingAs(User::factory()->create())->get(route('admin.rankings'))->assertOk()->assertSee('Productos más baratos que otras tiendas');
     }
     private function check(Offer $offer,float $price,?string $stock=null): void {

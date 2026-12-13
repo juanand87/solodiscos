@@ -27,6 +27,11 @@ class RankingSamplesTest extends TestCase {
         $this->assertCount(2,$samples[1]['offers']);$this->assertSame([1,1],array_column($samples[1]['offers'],'price_rank'));
         $this->get(route('rankings.sample',['store'=>$a,'condition'=>'new','format'=>'cd']))->assertOk()->assertSee('Álbumes comparados de A')->assertSee('Mejor precio')->assertSee('Ahorra hasta $200')->assertSee('$400')->assertDontSee('Comprobado:')->assertDontSee('Sin envío');
         $this->get(route('rankings.sample',['store'=>$a,'condition'=>'new','format'=>'cd']))->assertOk()->assertSee('Ver todas las tiendas')->assertSee('Mostrando las 3 tiendas más baratas de 4.')->assertSee(\App\Services\AlbumUrl::route([$samples[0]['anchor']->album_id,'cd']));
+        // The public ranking only links to stores that meet its minimum sample size.
+        for ($album=7; $album<7+StoreRankings::MIN_COMPARABLE-2; $album++) {
+            $this->offer($a,$album,100);
+            $this->offer($b,$album,100);
+        }
         $this->get(route('rankings',['format'=>'cd']))->assertOk()->assertSee(route('rankings.sample',['store'=>$a->id,'condition'=>'all','format'=>'cd','currency'=>'CLP']));
     }
     public function test_pagination_filters_validation_and_admin_access(): void {
