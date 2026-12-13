@@ -6,6 +6,17 @@ use App\Models\{Album,Offer,Store};
 
 class CatalogNavigationTest extends TestCase {
     use RefreshDatabase;
+    public function test_public_catalogue_shows_whatsapp_group_invitation(): void {
+        $offer=$this->catalogue();
+        $invite='https://chat.whatsapp.com/GEf6WUtInc4K3uoB62zcBv?s=cl&p=a&iam=2';
+        $this->get('/')->assertOk()
+            ->assertSee('data-whatsapp-group-launcher',false)
+            ->assertSee('Únete a nuestro grupo de WhatsApp')
+            ->assertSee('Unirme al grupo de WhatsApp')
+            ->assertSee($invite);
+        $this->get(\App\Services\AlbumUrl::route([$offer->album_id,'cd']))->assertOk()->assertSee($invite);
+        $this->get(route('login'))->assertOk()->assertDontSee('data-whatsapp-group-launcher',false);
+    }
     private function catalogue(int $count=1): Offer {
         $store=Store::create(['name'=>'Shop','url'=>'https://shop.example','platform'=>'shopify','currency'=>'CLP','logo_url'=>'https://shop.example/logo.png']);
         for($i=1;$i<=$count;$i++){

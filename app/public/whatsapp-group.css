@@ -1,0 +1,108 @@
+.whatsapp-group-launcher {
+    position: fixed;
+    inset-inline-end: 18px;
+    bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+    z-index: 45;
+    display: grid;
+    place-items: center;
+    width: 52px;
+    height: 52px;
+    border: 1px solid #126344;
+    border-radius: 50%;
+    background: #147d52;
+    color: #fff;
+    box-shadow: 0 4px 14px #132b2438;
+}
+
+.whatsapp-group-launcher:hover,
+.whatsapp-group-join:hover {
+    background: #126344;
+    color: #fff;
+}
+
+.whatsapp-group-launcher:focus-visible,
+.whatsapp-group-dialog :focus-visible {
+    outline: 3px solid #1b6945;
+    outline-offset: 3px;
+}
+
+.whatsapp-group-dialog {
+    position: fixed;
+    inset: 0;
+    box-sizing: border-box;
+    width: min(28rem, calc(100% - 2rem));
+    max-height: calc(100% - 2rem);
+    margin: auto;
+    padding: clamp(1rem, 4vw, 1.6rem);
+    overflow: auto;
+    border: 1px solid #dce5d7;
+    border-radius: 16px;
+    background: #fff;
+    color: #193d29;
+    box-shadow: 0 14px 44px #132b2438;
+}
+
+.whatsapp-group-dialog::backdrop {
+    background: #132b2466;
+}
+
+.whatsapp-group-dialog h2 {
+    margin: 0;
+    padding-inline-end: 2rem;
+    font-size: clamp(1.25rem, 4vw, 1.55rem);
+    line-height: 1.25;
+}
+
+.whatsapp-group-close-form {
+    position: absolute;
+    top: .65rem;
+    inset-inline-end: .65rem;
+    margin: 0;
+}
+
+.whatsapp-group-close {
+    width: 44px;
+    height: 44px;
+    border: 0;
+    border-radius: 50%;
+    background: #f0f5ef;
+    color: inherit;
+    font: inherit;
+    font-size: 1.35rem;
+    cursor: pointer;
+}
+
+.whatsapp-group-dialog p {
+    margin: .85rem 0;
+    line-height: 1.55;
+}
+
+.whatsapp-group-tip {
+    padding: .8rem;
+    border-radius: 8px;
+    background: #f0f5ef;
+    font-size: .9rem;
+}
+
+.whatsapp-group-join {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: .55rem .9rem;
+    border-radius: 8px;
+    background: #147d52;
+    color: #fff;
+    font-weight: 700;
+    text-align: center;
+    text-decoration: none;
+}
+
+@media (max-width: 640px) {
+    .whatsapp-group-launcher {
+        inset-inline-end: 12px;
+        bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+        width: 48px;
+        height: 48px;
+    }
+}

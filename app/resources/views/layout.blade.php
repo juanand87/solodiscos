@@ -28,6 +28,7 @@
 @if(request()->routeIs('catalog','novelties','album','rankings*','discounts*','artists.*','public-stores.*')) @include('feedback.prompt') @endif
 @if(request()->routeIs('catalog','novelties','album','rankings*','discounts*','artists.*','public-stores.*')) @include('chatbot') @endif
 @unless(request()->is('admin','admin/*','tiendas','tiendas/*','login','novedades/baja/*')) @include('mobile-share') @endunless
+@if($publicPage) @include('storefront.whatsapp-group') @endif
 @if(request()->attributes->get('measure_visit'))
 <script>
 (() => {
