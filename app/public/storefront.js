@@ -1,4 +1,27 @@
 (() => {
+    const mobileNavToggle = document.querySelector('[data-mobile-nav-toggle]');
+    if (mobileNavToggle) {
+        const nav = document.getElementById(mobileNavToggle.getAttribute('aria-controls'));
+        const phone = window.matchMedia('(max-width: 640px)');
+        const isOpen = () => mobileNavToggle.getAttribute('aria-expanded') === 'true';
+        const setOpen = open => mobileNavToggle.setAttribute('aria-expanded', String(open));
+
+        setOpen(false);
+        mobileNavToggle.addEventListener('click', () => setOpen(!isOpen()));
+        phone.addEventListener('change', () => {
+            const focusInNav = nav.contains(document.activeElement);
+            setOpen(false);
+            if (phone.matches && focusInNav) mobileNavToggle.focus();
+        });
+        mobileNavToggle.closest('header').addEventListener('keydown', event => {
+            if (event.key === 'Escape' && phone.matches && isOpen()) {
+                event.preventDefault();
+                setOpen(false);
+                mobileNavToggle.focus();
+            }
+        });
+    }
+
     document.querySelector('[data-offer-sort]')?.addEventListener('change', event => {
         const section = document.querySelector('.album-alternatives');
         const direction = event.target.value === 'desc' ? -1 : 1;
