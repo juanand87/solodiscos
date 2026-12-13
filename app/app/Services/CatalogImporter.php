@@ -22,6 +22,8 @@ class CatalogImporter {
             default=>null,
         };
         $stateKey=$store->platform.'_';
+        $deduplicateBsale=$store->platform==='bsale' && BsaleCatalog::isSoloVinilos($store->url);
+        $bsaleVariants=[];
         if($pagedConnector&&!$run->started_at&&!$state)$store->update(['next_page'=>1,'cycle_started_at'=>null]);
         $run->update(['status'=>'running','started_at'=>$run->started_at??now(),'heartbeat_at'=>now()]); $store->update(['last_attempt_at'=>now()]);
         $previousImported=(int)$run->imported;$seen=[]; $skipped=(int)($state['skipped']??0);$invalidBsale=0; $started=$store->cycle_started_at??now()->startOfSecond();
@@ -178,7 +180,9 @@ class CatalogImporter {
                             if(isset($cdmaniaIds[$product['id']]))throw new RuntimeException('CDManía repitió una página del catálogo; recorrido detenido.');
                             $cdmaniaIds[$product['id']]=true;
                         }
+                        if($deduplicateBsale && isset($bsaleVariants[$product['id']]))continue;
                         if(!$this->shouldImport((string)$product['id'],$product['availability']))continue;
+                        if($deduplicateBsale)$bsaleVariants[$product['id']]=true;
                         $seen[]=$this->save($store,$product['id'],$product['title'],$product['metadata'],$product['description'],$product['url'],$product['image'],$product['price'],$product['availability'],$product['currency']??$store->currency,$product['source']);
                     } else {
                         if (($product['type']??'')==='variable') { $skipped++; continue; }

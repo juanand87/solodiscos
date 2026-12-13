@@ -7,8 +7,20 @@ use RuntimeException;
 
 class BsaleCatalog {
     public const COLLECTIONS=['vinilos','cds'];
+    private const SOLO_VINILOS = [
+        'vinilos-nuevos' => ['Vinilo', 'new'],
+        'vinilos-escuchados' => ['Vinilo', 'used'],
+        'cds-nuevos' => ['CD', 'new'],
+        'cds-escuchados' => ['CD', 'used'],
+        'vinilos-japoneses' => ['Vinilo', null],
+        'vinilos-7' => ['Vinilo', null],
+    ];
     public function __construct(private StoreClient $client) {}
+    public static function isSoloVinilos(string $base): bool {
+        return in_array(strtolower(parse_url($base,PHP_URL_HOST)??''),['solovinilos.cl','www.solovinilos.cl'],true);
+    }
     public function collections(string $base): array {
+        if (self::isSoloVinilos($base)) return array_keys(self::SOLO_VINILOS);
         return config('scraping.bsale_collections',[])[parse_url($base,PHP_URL_HOST)]??self::COLLECTIONS;
     }
     public function page(string $base,int $collection,int $page): array {
@@ -60,6 +72,18 @@ class BsaleCatalog {
                 'total_stock'=>$item['totalStock']??null,'stock_control'=>$item['stockControl']??null,'allow_negative_stock'=>$item['allowNegativeStock']??null];
             $source['sku']=$item['sku']??$item['code']??null;
             $source['barcode']=$item['barcode']??$item['barCode']??null;
+            if (self::isSoloVinilos($base) && isset(self::SOLO_VINILOS[$collection])) {
+                [$type,$condition]=self::SOLO_VINILOS[$collection];
+                if (preg_match('/\b(?:cass?ettes?|casetes?|dvd|blu[ -]?ray)\b/iu',$title)) continue;
+                $condition ??= match (true) {
+                    preg_match('/\b(?:escuchad[oa]s?|usad[oa]s?|de [ée]poca)\b/iu',$title)===1 => 'used',
+                    preg_match('/\b(?:nuev[oa]s?|sellad[oa]s?)\b/iu',$title)===1 => 'new',
+                    default => null,
+                };
+                if ($condition===null) continue;
+                $source['product_type']=$type;
+                $source['bsale_condition']=$condition;
+            }
             if($artist && $album) {$source['artist']=$artist;$source['album']=$album;}
             $products[]=['id'=>(string)$item['variantId'],'title'=>$title,'description'=>$description,'price'=>is_numeric($price)?$price:null,'url'=>$url,
                 'image'=>$item['defaultImage']??null,'availability'=>$stock,'metadata'=>($item['notice']??''),'source'=>$source];

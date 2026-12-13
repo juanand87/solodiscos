@@ -6,6 +6,33 @@ use App\Models\{Store,Offer,ScrapeRun,User};
 use App\Services\{BsaleCatalog,StoreClient,CatalogImporter};
 class BsaleCatalogTest extends TestCase {
     use RefreshDatabase;
+    public function test_solo_vinilos_imports_distinct_music_variants_with_their_condition(): void {
+        $base='https://www.solovinilos.cl';
+        $store=Store::create(['name'=>'Solo Vinilos','url'=>$base,'platform'=>'bsale','currency'=>'CLP','logo_checked_at'=>now()]);
+        $new=$this->item(['title'=>'Artista - Disco']);
+        $used=$this->item(['variantId'=>2,'title'=>'Banda - Disco']);
+        $fixtures=[
+            'vinilos-nuevos'=>[$new,$this->item(['variantId'=>3,'title'=>'Artista - Disco (Cassette)'])],
+            'vinilos-escuchados'=>[],
+            'cds-nuevos'=>[],
+            'cds-escuchados'=>[$used],
+            'vinilos-japoneses'=>[$new,$this->item(['variantId'=>4,'title'=>'Solista - Disco Escuchado'])],
+            'vinilos-7'=>[$this->item(['variantId'=>5,'title'=>'Banda - Single'])],
+        ];
+        $client=\Mockery::mock(StoreClient::class);
+        foreach($fixtures as $slug=>$items) {
+            $client->shouldReceive('html')->once()->with($base,'/collection/'.$slug,\Mockery::type('array'))->andReturn($this->html($items));
+        }
+        $this->app->instance(StoreClient::class,$client);
+        $this->assertSame('new',app(BsaleCatalog::class)->parse($this->html([$new]),$base,'vinilos-nuevos')['products'][0]['source']['bsale_condition']);
+        $run=ScrapeRun::create(['store_id'=>$store->id]);
+        app(CatalogImporter::class)->run($run);
+        $this->assertSame('success',$run->fresh()->status);
+        $this->assertEquals(3,$run->fresh()->imported);
+        $this->assertSame('vinyl',$store->offers()->where('external_id',4)->firstOrFail()->format);
+        $this->assertSame('used',$store->offers()->where('external_id',2)->firstOrFail()->condition);
+        $this->assertSame('cd',$store->offers()->where('external_id',2)->firstOrFail()->format);
+    }
     public function test_billboard_wrapped_json_and_singular_cd_collection_are_supported_without_script_execution(): void {
         $catalog=app(BsaleCatalog::class);
         $this->assertSame(['vinilos','cd'],$catalog->collections('https://www.billboard.cl'));
