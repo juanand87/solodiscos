@@ -8,7 +8,19 @@ class ScrapeDispatcher {
         return DB::transaction(function() use($store) {
             $store=Store::whereKey($store->id)->lockForUpdate()->firstOrFail();
             if (!$store->active || $store->runs()->whereIn('status',['queued','running'])->exists()) return false;
-            $run=ScrapeRun::create(['store_id'=>$store->id]); ScrapeStore::dispatch($run->id)->afterCommit(); return true;
+            $run = $store->platform === 'prestashop' ? $store->runs()->latest('id')->first() : null;
+            if ($run?->status === 'failed' && $store->cycle_started_at
+                && (int)$store->next_page === (int)$run->current_page
+                && isset($run->continuation_state['prestashop_page'])
+                && preg_match('/\bcURL error (?:7|18|28|35|52|55|56)\b/i', $run->message ?? '')) {
+                $state = $run->continuation_state;
+                unset($state['connection_retries']);
+                $run->update(['status'=>'queued','finished_at'=>null,'continuation_state'=>$state,'message'=>'Reanudando la página '.$run->current_page.' tras un corte de conexión.']);
+            } else {
+                $run = ScrapeRun::create(['store_id'=>$store->id]);
+            }
+            ScrapeStore::dispatch($run->id)->afterCommit();
+            return true;
         });
     }
 }

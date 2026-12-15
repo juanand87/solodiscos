@@ -55,7 +55,7 @@ class CatalogImporter {
                             : $connector->page($store->url,$collection,$sourcePage);
                     } catch (\Illuminate\Http\Client\ConnectionException|\GuzzleHttp\Exception\ConnectException $error) {
                         $attempt = ($state['connection_retries'] ?? 0) + 1;
-                        if ($store->platform !== 'jumpseller' || $attempt > 3) throw $error;
+                        if (!in_array($store->platform,['jumpseller','prestashop'],true) || $attempt > 3) throw $error;
                         $state['connection_retries'] = $attempt;
                         $run->update(['status'=>'queued','continuation_state'=>$state,
                             'message'=>"Conexión interrumpida. Página $page guardada para reintento $attempt de 3."]);

@@ -19,6 +19,28 @@ class PrestashopCatalogTest extends TestCase {
         return '<h1>'.$this->title($id,$cd).'</h1><input id="product_page_product_id" value="'.$id.'"><img id="bigpic" src="https://elevenstore.cl/elevenstore/'.$id.'-large_default/cover.jpg"><div id="short_description_content">UPC: 075596065412<br>Formato: '.($cd?'CD':'Vinilo').'</div><span id="our_price_display">$ 34.900</span><meta itemprop="priceCurrency" content="CLP"><span id="quantityAvailable">'.$quantity.'</span><link itemprop="availability" href="https://schema.org/InStock"><script>var productHasAttributes = false; var productAvailableForOrder = true; var allowBuyWhenOutOfStock = '.($backorder?'true':'false').'; var quantitiesDisplayAllowed = true; var secure_key = "DO-NOT-STORE";</script>';
     }
     private function store():Store {$this->artisan('stores:add-elevenstore')->assertSuccessful();return Store::firstOrFail();}
+    public function test_connection_reset_reuses_the_saved_elevenstore_page(): void {
+        Queue::fake();
+        $store=$this->store();
+        $store->update(['next_page'=>35,'cycle_started_at'=>now(),'logo_checked_at'=>now()]);
+        $run=ScrapeRun::create(['store_id'=>$store->id,'status'=>'failed','imported'=>1087,'current_page'=>35,
+            'started_at'=>now(),'finished_at'=>now(),'message'=>'cURL error 56: Recv failure',
+            'continuation_state'=>['prestashop_collection'=>1,'prestashop_page'=>2]]);
+        $this->assertTrue(app(\App\Services\ScrapeDispatcher::class)->dispatch($store));
+        $this->assertSame('queued',$run->fresh()->status);
+        $this->assertSame(1,$store->runs()->count());
+        $client=\Mockery::mock(StoreClient::class);
+        $client->shouldReceive('html')->once()->with(PrestashopCatalog::URL,'/21-cd',['n'=>60,'p'=>2])
+            ->andThrow(new \Illuminate\Http\Client\ConnectionException('cURL error 56: Recv failure'));
+        $this->app->instance(StoreClient::class,$client);
+        app(CatalogImporter::class)->run($run->fresh());
+        $run->refresh();
+        $this->assertSame('queued',$run->status);
+        $this->assertEquals(1087,$run->imported);
+        $this->assertEquals(35,$store->fresh()->next_page);
+        $this->assertSame(2,$run->continuation_state['prestashop_page']);
+        $this->assertSame(1,$run->continuation_state['connection_retries']);
+    }
     public function test_listing_preserves_full_titles_prices_and_rejects_partial_or_foreign_pages():void {
         $catalog=app(PrestashopCatalog::class);$batch=$catalog->listing($this->listing([43]),0,1);
         $this->assertSame($this->title(43),$batch['products'][0]['title']);$this->assertSame(34900,$batch['products'][0]['price']);$this->assertFalse($batch['has_next']);
