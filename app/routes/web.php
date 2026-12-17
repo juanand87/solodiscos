@@ -145,6 +145,9 @@ Route::middleware('auth:web')->prefix('admin')->group(function() {
     Route::get('/estadisticas/exportar',[\App\Http\Controllers\StatisticsController::class,'export'])->name('statistics.export');
     Route::get('/progreso',[AdminController::class,'progress'])->name('admin.progress');
     Route::post('/procesar-pendientes',[AdminController::class,'processQueue'])->middleware('throttle:3,1')->name('admin.queue.start');
+    Route::get('/destacados',[\App\Http\Controllers\FeaturedOfferController::class,'index'])->name('admin.featured.index');
+    Route::post('/destacados',[\App\Http\Controllers\FeaturedOfferController::class,'store'])->name('admin.featured.store');
+    Route::delete('/destacados/{offer}',[\App\Http\Controllers\FeaturedOfferController::class,'destroy'])->name('admin.featured.destroy');
     Route::get('/portadas',[CoverController::class,'index'])->name('covers.index');
     Route::post('/portadas/comparar',[CoverController::class,'scan'])->name('covers.scan');
     Route::post('/portadas/aprobar-pagina',[CoverController::class,'acceptPage'])->name('covers.accept-page');

@@ -20,6 +20,33 @@ class CatalogNavigationTest extends TestCase {
             ->assertDontSee('data-whatsapp-group-launcher',false)
             ->assertDontSee('data-mobile-nav-toggle',false);
     }
+    public function test_admin_pins_viniloteca_offer_alongside_automatic_featured_discs(): void
+    {
+        $other = $this->catalogue();
+        $viniloteca = Store::create(['name'=>'Viniloteca','url'=>'https://www.viniloteca.cl','platform'=>'shopify']);
+        $offer = $other->replicate();
+        $offer->fill(['store_id'=>$viniloteca->id,'external_id'=>'viniloteca-1'])->save();
+        $automatic = Album::create(['artist'=>'Banda','title'=>'Otro disco','match_key'=>'otro-disco-destacado']);
+        for ($index=0;$index<6;$index++) {
+            $store=Store::create(['name'=>'Tienda '.$index,'url'=>'https://shop'.$index.'.example','platform'=>'shopify']);
+            $other->replicate()->fill(['album_id'=>$automatic->id,'store_id'=>$store->id])->save();
+        }
+
+        $this->get(route('admin.featured.index'))->assertRedirect(route('login'));
+        $this->actingAs(\App\Models\User::factory()->create());
+        $this->get(route('admin.featured.index',['q'=>'Album 1']))->assertOk()->assertSee('Fijar en la portada');
+        $this->post(route('admin.featured.store'),['offer_id'=>$other->id])->assertNotFound();
+        $this->post(route('admin.featured.store'),['offer_id'=>$offer->id])->assertRedirect();
+        $featured=$this->get('/')->assertOk()->viewData('featuredPublications');
+        $this->assertSame([$offer->album_id,$automatic->id],$featured->pluck('album_id')->all());
+
+        $offer->update(['availability'=>'out_of_stock']);
+        $this->assertSame([$automatic->id],$this->get('/')->viewData('featuredPublications')->pluck('album_id')->all());
+        $offer->update(['availability'=>'in_stock']);
+        $this->assertSame($offer->album_id,$this->get('/')->viewData('featuredPublications')->first()->album_id);
+        $this->delete(route('admin.featured.destroy',$offer))->assertRedirect();
+        $this->assertSame([$automatic->id],$this->get('/')->viewData('featuredPublications')->pluck('album_id')->all());
+    }
     private function catalogue(int $count=1): Offer {
         $store=Store::create(['name'=>'Shop','url'=>'https://shop.example','platform'=>'shopify','currency'=>'CLP','logo_url'=>'https://shop.example/logo.png']);
         for($i=1;$i<=$count;$i++){

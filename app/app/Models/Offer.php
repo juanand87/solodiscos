@@ -14,6 +14,15 @@ class Offer extends Model {
         });
     }
     protected function casts(): array { return ['checked_at'=>'datetime','stock_quantity_checked_at'=>'datetime','stock_quantity'=>'integer','reviewed'=>'boolean','source_metadata'=>'array','discogs_genres'=>'array','discogs_styles'=>'array','discogs_taxonomy_checked_at'=>'datetime']; }
+    public function scopeViniloteca($query)
+    {
+        $storeIds = Store::query()->get(['id','url'])->filter(function (Store $store) {
+            $host = strtolower(parse_url($store->url, PHP_URL_HOST) ?? '');
+            return in_array($host, ['viniloteca.cl','www.viniloteca.cl'], true);
+        })->modelKeys();
+
+        return $query->whereIn('store_id', $storeIds);
+    }
     public function store() { return $this->belongsTo(Store::class); }
     public function album() { return $this->belongsTo(Album::class); }
     public ?bool $visibleInCatalog=null;

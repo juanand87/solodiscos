@@ -67,8 +67,14 @@ class CatalogController extends Controller {
         $bannerCovers=$landing?Offer::available()->where('format','cd')->whereNotNull('image')->orderByDesc('id')->limit(1)->get(['image','title']):collect();
         $featuredPublications=collect();
         if($landing){
-            $featuredPublications=Offer::available()->select('album_id','format')->groupBy('album_id','format')
-                ->havingRaw('COUNT(DISTINCT store_id) > 5')->inRandomOrder()->limit(10)->get();
+            $key = fn (Offer $offer) => $offer->album_id.'|'.$offer->format;
+            $pinned = Offer::available()->where('featured_pin', true)->viniloteca()
+                ->orderBy('id')->get(['id','album_id','format','featured_pin','image'])->unique($key);
+            $automatic = Offer::available()->select('album_id','format')->groupBy('album_id','format')
+                ->havingRaw('COUNT(DISTINCT store_id) > 5')->inRandomOrder()->limit(10+$pinned->count())->get()
+                ->reject(fn (Offer $offer) => $pinned->contains(fn (Offer $pin) => $key($pin)===$key($offer)))
+                ->take(10);
+            $featuredPublications = $pinned->concat($automatic);
             $featuredPublications->load(['album.offers'=>fn($q)=>$q->available()->with('store')]);
             app(\App\Services\InitialPriceDiscounts::class)->attach($featuredPublications->flatMap(fn($p)=>$p->album->offers)->unique('id')->values());
         }
