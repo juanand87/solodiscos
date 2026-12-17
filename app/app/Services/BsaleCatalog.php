@@ -24,8 +24,14 @@ class BsaleCatalog {
         return config('scraping.bsale_collections',[])[parse_url($base,PHP_URL_HOST)]??self::COLLECTIONS;
     }
     public function page(string $base,int $collection,int $page): array {
+        if (self::isSoloVinilos($base)) $base='https://www.solovinilos.cl';
         $slug=$this->collections($base)[$collection]??throw new RuntimeException('Colección Bsale no reconocida.');
-        return $this->parse($this->client->html($base,'/collection/'.$slug,['limit'=>100,'page'=>$page,'order'=>'id','way'=>'DESC']),$base,$slug,$page);
+        $html=$this->client->html($base,'/collection/'.$slug,['limit'=>100,'page'=>$page,'order'=>'id','way'=>'DESC']);
+        try {
+            return $this->parse($html,$base,$slug,$page);
+        } catch (RuntimeException $error) {
+            throw new RuntimeException("Colección $slug, página $page. ".$error->getMessage(),0,$error);
+        }
     }
     public function parse(string $html,string $base,string $collection,int $page=1): array {
         $dom=new DOMDocument(); $previous=libxml_use_internal_errors(true);

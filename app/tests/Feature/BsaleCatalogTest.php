@@ -8,7 +8,7 @@ class BsaleCatalogTest extends TestCase {
     use RefreshDatabase;
     public function test_solo_vinilos_imports_distinct_music_variants_with_their_condition(): void {
         $base='https://www.solovinilos.cl';
-        $store=Store::create(['name'=>'Solo Vinilos','url'=>$base,'platform'=>'bsale','currency'=>'CLP','logo_checked_at'=>now()]);
+        $store=Store::create(['name'=>'Solo Vinilos','url'=>'https://solovinilos.cl','platform'=>'bsale','currency'=>'CLP','logo_checked_at'=>now()]);
         $new=$this->item(['title'=>'Artista - Disco']);
         $used=$this->item(['variantId'=>2,'title'=>'Banda - Disco']);
         $fixtures=[
