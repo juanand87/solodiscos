@@ -6,6 +6,29 @@ use App\Models\{Album,Offer,Store};
 
 class CatalogNavigationTest extends TestCase {
     use RefreshDatabase;
+    public function test_discogs_text_is_queued_once_and_shared_while_fresh(): void
+    {
+        \Illuminate\Support\Facades\Queue::fake();
+        config(['services.argos.python'=>'/example/python']);
+        \App\Models\ApiIntegration::discogs()->update(['enabled'=>true,'secret'=>'test']);
+        $album = $this->catalogue()->album;
+        $album->update(['identity_source_url'=>'https://www.discogs.com/master/123']);
+        $url = route('albums.info.request',[$album->slug,'disco']);
+        $page = route('albums.info',[$album->slug,'disco']);
+        $this->get(\App\Services\AlbumUrl::route([$album,'cd']))->assertOk()
+            ->assertSee('Más información del artista')->assertSee('Más información del disco');
+        $this->post($url)->assertRedirect($page);
+        $this->post($url)->assertRedirect($page);
+        \Illuminate\Support\Facades\Queue::assertPushed(\App\Jobs\TranslateDiscogsText::class,1);
+        $this->get($page)->assertOk()->assertSee('Estamos preparando');
+        $row = \Illuminate\Support\Facades\DB::table('discogs_texts')->where('resource','masters/123');
+        $discogs = \Mockery::mock(\App\Services\DiscogsClient::class);
+        $discogs->shouldReceive('get')->once()->with('/masters/123',[],false,true)->andReturn(['year'=>1985]);
+        (new \App\Jobs\TranslateDiscogsText('masters/123',$row->value('expires_at')))->handle($discogs);
+        $this->get($page)->assertOk()->assertSee('Año de la referencia: 1985.')->assertSee('Data provided by Discogs');
+        $row->update(['expires_at'=>now()->subMinute()]);
+        $this->get($page)->assertOk()->assertDontSee('Año de la referencia: 1985.');
+    }
     public function test_public_catalogue_shows_whatsapp_group_invitation(): void {
         $offer=$this->catalogue();
         $invite='https://chat.whatsapp.com/GEf6WUtInc4K3uoB62zcBv?s=cl&p=a&iam=2';

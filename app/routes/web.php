@@ -44,6 +44,10 @@ Route::get('/rankings/estadisticas',[\App\Http\Controllers\RankingController::cl
 Route::get('/rankings/{store}/comparados/{condition}',[\App\Http\Controllers\RankingController::class,'sample'])->where('condition','new|used|all')->name('rankings.sample');
 Route::get('/album/{legacyAlbum}/{format?}',[CatalogController::class,'legacy'])->whereNumber('legacyAlbum')->where('format','cd|vinyl|vinilo')->name('album.legacy');
 Route::get('/album/{album:slug}/{format?}',[CatalogController::class,'show'])->where('album','[a-z0-9-]+')->where('format','cd|vinilo|vinyl')->name('album');
+Route::get('/discos/{album:slug}/informacion/{kind}',[\App\Http\Controllers\DiscogsTextController::class,'show'])
+    ->whereIn('kind',['artista','disco'])->name('albums.info');
+Route::post('/discos/{album:slug}/informacion/{kind}',[\App\Http\Controllers\DiscogsTextController::class,'requestText'])
+    ->whereIn('kind',['artista','disco'])->middleware('throttle:12,1')->name('albums.info.request');
 Route::get('/login',[AdminController::class,'login'])->name('login')->middleware('guest:web');
 Route::post('/login',[AdminController::class,'authenticate'])->middleware('guest:web');
 Route::prefix('tiendas')->name('portal.')->group(function(){

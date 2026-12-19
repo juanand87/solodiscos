@@ -2,8 +2,11 @@
 
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
+
 use App\Models\Store;
 use App\Services\ScrapeDispatcher;
+
+Schedule::call(fn () => \Illuminate\Support\Facades\DB::table('discogs_texts')->where('expires_at','<=',now())->delete())->hourly()->name('discogs-texts:prune');
 // The worker holds an OS lock, so scheduled and manual starts share the same queue safely.
 Schedule::command('queue:drain --seconds=50 --memory=512')
     ->everyMinute()
