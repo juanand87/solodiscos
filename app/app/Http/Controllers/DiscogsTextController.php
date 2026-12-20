@@ -4,7 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Jobs\TranslateDiscogsText;
 use App\Models\{Album,ApiIntegration};
-use App\Services\{DiscogsClient,DiscogsWait};
+use App\Services\{DiscogsClient,DiscogsMatcher,DiscogsWait};
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class DiscogsTextController extends Controller
@@ -14,25 +15,38 @@ class DiscogsTextController extends Controller
         abort_unless($album->offers()->discoverable()->exists(),404);
         $resource = $this->resource($album,$kind);
         $entry = $resource ? DB::table('discogs_texts')->where('resource',$resource)->where('expires_at','>',now())->first() : null;
-        $source = $entry && $entry->status === 'ready'
-            ? 'https://www.discogs.com/'.str_replace(['artists/','masters/','releases/'],['artist/','master/','release/'],$resource)
-            : null;
+        $source = $this->source($entry,$resource);
 
         return response()->view('discogs-text', compact('album','kind','entry','resource','source'))
             ->header('X-Robots-Tag','noindex, follow')->header('Cache-Control','private, no-store');
     }
 
-    public function requestText(Album $album, string $kind, DiscogsClient $discogs)
+    public function requestText(Request $request, Album $album, string $kind, DiscogsClient $discogs)
     {
         abort_unless($album->offers()->discoverable()->exists(),404);
         $resource = $this->resource($album,$kind);
-        if ($resource && filled(config('services.argos.python')) && ApiIntegration::discogs()->enabled) {
+        $enabled = ApiIntegration::discogs()->enabled && ($kind === 'disco' || filled(config('services.argos.python')));
+        $retryAfter = null;
+        if ($enabled && !$resource && $kind === 'disco' && $request->expectsJson() && $this->resource($album,'artista')) {
+            try {
+                $resource = $this->findMaster($album,$discogs,app(DiscogsMatcher::class));
+            } catch (DiscogsWait $wait) {
+                return response()->json(['message'=>'Discogs está en pausa.','retry_after'=>$wait->seconds],429);
+            } catch (\Throwable $error) {
+                report($error);
+                return response()->json(['message'=>'No se pudo buscar el disco en Discogs.'],503);
+            }
+        }
+        if ($resource && $enabled) {
             $claim = now()->addSeconds(90)->toDateTimeString();
             $values = ['status'=>'processing','body'=>null,'expires_at'=>$claim];
             $claimed = DB::transaction(function () use ($resource,$values) {
                 if (DB::table('discogs_texts')->insertOrIgnore(['resource'=>$resource]+$values)) return true;
                 return DB::table('discogs_texts')->where('resource',$resource)
-                    ->where(fn ($query) => $query->where('expires_at','<=',now())->orWhere('status','pending'))
+                    ->where(function ($query) use ($resource) {
+                        $query->where('expires_at','<=',now())->orWhere('status','pending');
+                        if (!str_starts_with($resource,'artists/')) $query->orWhereIn('status',['ready','missing']);
+                    })
                     ->update($values) > 0;
             });
             if ($claimed) {
@@ -40,6 +54,7 @@ class DiscogsTextController extends Controller
                     (new TranslateDiscogsText($resource,$claim))->translateAndSave($discogs,'processing');
                 } catch (DiscogsWait $wait) {
                     $this->markFailed($resource,$claim,$wait->seconds);
+                    $retryAfter = $wait->seconds;
                     session()->flash('status',"Discogs pidió una pausa. Vuelve a intentar en $wait->seconds segundos.");
                 } catch (\Throwable $error) {
                     report($error);
@@ -51,7 +66,49 @@ class DiscogsTextController extends Controller
             session()->flash('status','La consulta a Discogs no está disponible en este momento.');
         }
 
+        if ($request->expectsJson()) {
+            $entry = $resource ? DB::table('discogs_texts')->where('resource',$resource)->where('expires_at','>',now())->first() : null;
+            if ($source = $this->source($entry,$resource)) {
+                return response()->json(['html'=>view('storefront.discogs-info-content',compact('entry','source'))->render()]);
+            }
+            if ($entry?->status === 'failed') {
+                $retryAfter ??= max(1,strtotime($entry->expires_at) - now()->timestamp);
+                return response()->json(['message'=>'La consulta no está disponible por el momento.','retry_after'=>$retryAfter],429);
+            }
+            if ($entry?->status === 'processing') {
+                return response()->json(['message'=>'Ya hay una consulta en curso.','retry_after'=>2],409);
+            }
+            $message = match (true) {
+                !$enabled => 'La consulta a Discogs no está disponible en este momento.',
+                !$resource => 'No encontramos una referencia identificada para esta información.',
+                default => 'Discogs aún no aporta información adicional para esta referencia.',
+            };
+            return response()->json(['message'=>$message]);
+        }
+
         return redirect()->route('albums.info',[$album->slug,$kind]);
+    }
+
+    private function source(?object $entry, ?string $resource): ?string
+    {
+        if (!$resource || !in_array($entry?->status,['ready','album_details'],true)) return null;
+
+        return 'https://www.discogs.com/'.str_replace(['artists/','masters/','releases/'],['artist/','master/','release/'],$resource);
+    }
+
+    private function findMaster(Album $album, DiscogsClient $discogs, DiscogsMatcher $matcher): ?string
+    {
+        $title = trim(preg_replace('/\s*\(\s*\+\s*[^)]+\)\s*$/u','',$matcher->title($album->title)));
+        $expected = $matcher->text($album->artist.' '.$title);
+        if ($title === '' || blank($album->artist)) return null;
+        $results = $discogs->get('/database/search', ['artist'=>$album->artist,'release_title'=>$title,'type'=>'master','per_page'=>10]);
+        $ids = collect($results['results'] ?? [])->filter(
+            fn ($result) => ($result['type'] ?? '') === 'master'
+                && $matcher->text((string)($result['title'] ?? '')) === $expected
+                && (int)($result['id'] ?? 0) > 0
+        )->pluck('id')->unique();
+
+        return $ids->count() === 1 ? 'masters/'.(int)$ids->first() : null;
     }
 
     private function markFailed(string $resource, string $claim, int $seconds): void

@@ -6,15 +6,13 @@
     <h1>{{ $kind === 'artista' ? 'Más información del artista' : 'Más información del disco' }}</h1>
     <h2>{{ $kind === 'artista' ? $album->artist : $album->title }}</h2>
     @if($source)
-        @foreach(preg_split('/\R/u',$entry->body) as $line)
-            @if(trim($line) !== '')<p>{{ $line }}</p>@endif
-        @endforeach
-        <small>Traducción automática cuando hay texto disponible. <a href="{{ $source }}">Data provided by Discogs</a>.</small>
+        <link rel="stylesheet" href="{{ asset('discogs-info.css') }}">
+        @include('storefront.discogs-info-content')
         <p><small>SoloDiscos usa la API de Discogs y opera de forma independiente, sin patrocinio ni respaldo de Discogs. Discogs es una marca de Zink Media, LLC.</small></p>
     @elseif($entry?->status === 'processing')
         <p>Ya hay una consulta en curso para esta referencia.</p>
         <a class="button secondary" href="{{ route('albums.info',[$album->slug,$kind]) }}">Ver resultado</a>
-    @elseif($entry?->status === 'missing')
+    @elseif(in_array($entry?->status,['missing','no_details'],true))
         <p>Discogs aún no aporta información adicional para esta referencia.</p>
     @elseif(!$resource)
         <p>Esta ficha aún no tiene una referencia confirmada en Discogs para esta información.</p>

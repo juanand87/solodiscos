@@ -31,11 +31,11 @@ class DiscogsClient {
         // Keep only database identification metadata, including in the temporary cache.
         if(str_starts_with($path,'/releases/')) {
             $fields=['id','title','artists','master_id','formats','year','country','labels','identifiers','genres','styles'];
-            if($fresh)$fields[]='notes';
+            if($fresh)$fields[]='tracklist';
             $data=array_intersect_key($data,array_flip($fields));
         }
         if(str_starts_with($path,'/artists/'))$data=array_intersect_key($data,array_flip(['id','profile']));
-        if(str_starts_with($path,'/masters/') && $fresh)$data=array_intersect_key($data,array_flip(['id','year','genres','notes']));
+        if(str_starts_with($path,'/masters/') && $fresh)$data=array_intersect_key($data,array_flip(['id','year','genres','styles','tracklist','artists']));
         if($path==='/database/search')$data=['pagination'=>$data['pagination']??[], 'results'=>array_map(fn($result)=>array_intersect_key($result,array_flip(['id','title','type','format','country','year','catno','label','master_id','barcode','genre','style','thumb','cover_image'])),$data['results']??[])];
         $limit=$response->header('X-Discogs-Ratelimit');$remaining=$response->header('X-Discogs-Ratelimit-Remaining');
         if(is_numeric($remaining) && (int)$remaining<=2)$this->pause($setting,60);

@@ -34,24 +34,47 @@ class TranslateDiscogsText implements ShouldQueue
         $fetchedAt = now();
         $data = $discogs->get('/'.$this->resource, fresh: true);
 
-        $body = '';
-        if (str_starts_with($this->resource,'artists/')) {
-            $body = (string)($data['profile'] ?? '');
+        $artist = str_starts_with($this->resource,'artists/');
+        if ($artist) {
+            $profile = trim(preg_replace('/\[[^\]\r\n]{1,150}\]/u', '', strip_tags((string)($data['profile'] ?? ''))));
+            $body = $profile === '' ? null : $this->translate(mb_substr($profile,0,3500), $status === 'processing' ? 25 : 65);
+            $result = $body === null ? 'missing' : 'ready';
         } else {
-            $year = (int)($data['year'] ?? 0);
-            $genres = implode(', ', array_filter($data['genres'] ?? [], 'is_string'));
-            $facts = array_filter([$year > 0 ? "Año de la referencia: $year." : '', $genres !== '' ? "Géneros: $genres." : '']);
-            $body = implode("\n", $facts);
+            $details = array_filter([
+                'year' => (int)($data['year'] ?? 0),
+                'genres' => array_values(array_filter($data['genres'] ?? [], 'is_string')),
+                'styles' => array_values(array_filter($data['styles'] ?? [], 'is_string')),
+                'tracks' => $this->tracks($data['tracklist'] ?? []),
+            ]);
+            $body = $details ? json_encode($details,JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE) : null;
+            $result = $body === null ? 'no_details' : 'album_details';
         }
-        $notes = str_starts_with($this->resource,'artists/') ? $body : (string)($data['notes'] ?? '');
-        $notes = trim(preg_replace('/\[[^\]\r\n]{1,150}\]/u', '', strip_tags($notes)));
-        $translated = $notes === '' ? '' : $this->translate(mb_substr($notes,0,3500), $status === 'processing' ? 25 : 65);
-        $body = str_starts_with($this->resource,'artists/') ? $translated : trim($body."\n\n".$translated);
         $record->update([
-            'status'=>$body === '' ? 'missing' : 'ready',
-            'body'=>$body === '' ? null : $body,
+            'status'=>$result,
+            'body'=>$body,
             'expires_at'=>$fetchedAt->addHours(6),
         ]);
+    }
+
+    private function tracks(array $entries, int $depth = 0): array
+    {
+        if ($depth > 4) return [];
+        $tracks = [];
+        foreach ($entries as $entry) {
+            if (!is_array($entry)) continue;
+            $children = $this->tracks($entry['sub_tracks'] ?? [],$depth+1);
+            if ($children) {
+                array_push($tracks,...$children);
+            } elseif (($entry['type_'] ?? 'track') !== 'heading' && filled($entry['title'] ?? null)) {
+                $tracks[] = [
+                    'position' => (string)($entry['position'] ?? ''),
+                    'title' => (string)$entry['title'],
+                    'duration' => (string)($entry['duration'] ?? ''),
+                ];
+            }
+            if (count($tracks) >= 250) break;
+        }
+        return array_slice($tracks,0,250);
     }
 
     private function translate(string $text, int $timeout): string

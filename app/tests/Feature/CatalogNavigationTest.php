@@ -16,22 +16,39 @@ class CatalogNavigationTest extends TestCase {
         $url = route('albums.info.request',[$album->slug,'disco']);
         $page = route('albums.info',[$album->slug,'disco']);
         $this->get(\App\Services\AlbumUrl::route([$album,'cd']))->assertOk()
-            ->assertSee('Más información del artista')->assertSee('Más información del disco');
+            ->assertSee('Más información de este disco')->assertDontSee('Más información del artista');
         $row = \Illuminate\Support\Facades\DB::table('discogs_texts')->where('resource','masters/123');
         $row->insert(['resource'=>'masters/123','status'=>'pending','expires_at'=>now()->addMinutes(30)]);
         $discogs = \Mockery::mock(\App\Services\DiscogsClient::class);
-        $discogs->shouldReceive('get')->once()->with('/masters/123',[],false,true)->andReturn(['year'=>1985]);
+        $discogs->shouldReceive('get')->once()->with('/masters/123',[],false,true)->andReturn([
+            'year'=>1985,'styles'=>['Synth-pop'],
+            'tracklist'=>[['position'=>'1','title'=>'Mujer Contra Mujer','duration'=>'4:05']],
+        ]);
         $this->app->instance(\App\Services\DiscogsClient::class,$discogs);
-        $this->post($url)->assertRedirect($page);
+        $this->postJson($url)->assertOk()->assertSee('Mujer Contra Mujer')->assertSee('4:05')->assertSee('Synth-pop');
         $this->post($url)->assertRedirect($page);
         \Illuminate\Support\Facades\Queue::assertNothingPushed();
-        $this->get($page)->assertOk()->assertSee('Año de la referencia: 1985.')->assertSee('Data provided by Discogs');
+        $this->get($page)->assertOk()->assertSee('1985')->assertSee('Data provided by Discogs');
         $row->update(['expires_at'=>now()->subMinute()]);
-        $this->get($page)->assertOk()->assertDontSee('Año de la referencia: 1985.');
+        $this->get($page)->assertOk()->assertDontSee('Mujer Contra Mujer');
         $discogs->shouldReceive('get')->once()->with('/masters/123',[],false,true)->andThrow(new \App\Services\DiscogsWait(20));
         $this->post($url)->assertRedirect($page)->assertSessionHas('status','Discogs pidió una pausa. Vuelve a intentar en 20 segundos.');
         $this->assertSame('failed',$row->value('status'));
         \Illuminate\Support\Facades\Queue::assertNothingPushed();
+    }
+    public function test_artist_only_match_can_find_an_exact_discogs_master_for_the_inline_panel(): void
+    {
+        \App\Models\ApiIntegration::discogs()->update(['enabled'=>true,'secret'=>'test']);
+        $album = $this->catalogue()->album;
+        $album->update(['artist'=>'Mecano','title'=>'Descanso Dominical','identity_source_url'=>'https://www.discogs.com/artist/148781']);
+        $discogs = \Mockery::mock(\App\Services\DiscogsClient::class);
+        $discogs->shouldReceive('get')->once()->with('/database/search',[
+            'artist'=>'Mecano','release_title'=>'Descanso Dominical','type'=>'master','per_page'=>10,
+        ])->andReturn(['results'=>[['type'=>'master','id'=>123,'title'=>'Mecano - Descanso Dominical']]]);
+        $discogs->shouldReceive('get')->once()->with('/masters/123',[],false,true)->andReturn(['year'=>1988,'genres'=>['Pop']]);
+        $this->app->instance(\App\Services\DiscogsClient::class,$discogs);
+        $this->postJson(route('albums.info.request',[$album->slug,'disco']))->assertOk()
+            ->assertSee('1988')->assertSee('Pop')->assertSee('Data provided by Discogs');
     }
     public function test_public_catalogue_shows_whatsapp_group_invitation(): void {
         $offer=$this->catalogue();

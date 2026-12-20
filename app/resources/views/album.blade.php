@@ -12,11 +12,7 @@
 <p>{{ $album->offers->unique('store_id')->count() }} {{ $album->offers->unique('store_id')->count()===1?'tienda':'tiendas' }} para comparar @if(request('condition')) · {{ ['new'=>'Nuevos','used'=>'Usados','unknown'=>'Condición sin especificar'][request('condition')] }} @endif</p>
 @foreach($album->offers->groupBy('currency') as $currency=>$items)<strong class="price">Desde {{ $currency }} {{ number_format($items->min('price'),$currency==='CLP'?0:2,',','.') }}</strong>@endforeach
 <p class="muted">Las ediciones pueden variar. Revisa la descripción de cada tienda.</p>
-<form class="format-tabs" method="post">
-    @csrf
-    <button class="tag" type="submit" formaction="{{ route('albums.info.request',[$album->slug,'artista']) }}">Más información del artista</button>
-    <button class="tag" type="submit" formaction="{{ route('albums.info.request',[$album->slug,'disco']) }}">Más información del disco</button>
-</form></div>
+</div>
 <section class="album-header-rating" aria-label="Calificación del disco">
     <div class="album-rating-score">
         @if($ratings->votes)
@@ -35,6 +31,7 @@
     @if(session('rating_saved'))<p role="status">Tu valoración quedó guardada.</p>@endif
 </section>
 </section>
+@include('storefront.discogs-info')
 
 
 <section class="panel album-alternatives"><div class="section-heading"><h2><span class="album-desktop-only">Compara precios</span><span class="album-mobile-heading">Compara las alternativas</span></h2><span class="album-store-count">{{ $album->offers->unique('store_id')->count() }} {{ $album->offers->unique('store_id')->count()===1?'tienda encontrada':'tiendas encontradas' }}</span><label class="album-sort-control">Ordenar por: <select data-offer-sort aria-label="Ordenar alternativas"><option value="asc">Menor precio</option><option value="desc">Mayor precio</option></select></label><span class="tag album-mobile-heading">{{ $format==='cd'?'CD':'Vinilo' }}</span></div>
