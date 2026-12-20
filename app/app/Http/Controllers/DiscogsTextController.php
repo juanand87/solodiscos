@@ -120,10 +120,21 @@ class DiscogsTextController extends Controller
         $expected = $matcher->text($artist);
         if ($expected === '') return null;
 
+        $matches = fn (string $name) => $matcher->text($matcher->artistName($name)) === $expected;
         $data = $discogs->get('/database/search',['q'=>$artist,'type'=>'artist','per_page'=>10]);
-        $ids = $this->matchingIds($data,'artist',fn ($title) => $matcher->text($matcher->artistName($title)) === $expected);
+        $ids = $this->matchingIds($data,'artist',$matches);
+        if (count($ids) === 1) return 'artists/'.$ids[0];
 
-        return count($ids) === 1 ? 'artists/'.$ids[0] : null;
+        // Album credits can disambiguate artist searches that span several pages or contain namesakes.
+        $record = $this->resource($album,'disco') ?? $this->findMaster($album,$discogs,$matcher);
+        if (!$record) return null;
+
+        $data = $discogs->get('/'.$record);
+        $credits = collect($data['artists'] ?? [])
+            ->filter(fn ($credit) => (int)($credit['id'] ?? 0) > 0 && $matches((string)($credit['name'] ?? '')))
+            ->pluck('id')->map(fn ($id) => (int)$id)->unique()->values();
+
+        return $credits->count() === 1 ? 'artists/'.$credits->first() : null;
     }
 
     private function findMaster(Album $album, DiscogsClient $discogs, DiscogsMatcher $matcher): ?string

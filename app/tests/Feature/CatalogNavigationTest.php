@@ -100,6 +100,37 @@ class CatalogNavigationTest extends TestCase {
         $this->get(route('albums.info',[$album->slug,'artista']))->assertOk()->assertSee('Banda chilena formada en San Miguel.');
         $this->assertNull($album->fresh()->identity_source_url);
     }
+    public function test_soda_stereo_biography_can_be_found_from_album_credits_after_a_paginated_artist_search(): void
+    {
+        config(['services.argos.python'=>'/example/python']);
+        \App\Models\ApiIntegration::discogs()->update(['enabled'=>true,'secret'=>'test']);
+        $album = $this->catalogue()->album;
+        $album->update(['artist'=>'Soda Stereo','title'=>'Sueño Stereo']);
+        $discogs = \Mockery::mock(\App\Services\DiscogsClient::class);
+        $discogs->shouldReceive('get')->once()->with('/database/search',[
+            'q'=>'Soda Stereo','type'=>'artist','per_page'=>10,
+        ])->andReturn(['pagination'=>['pages'=>2],'results'=>[
+            ['type'=>'artist','id'=>1,'title'=>'Soda Stereo (2)'],
+        ]]);
+        $discogs->shouldReceive('get')->once()->with('/database/search',[
+            'artist'=>'Soda Stereo','release_title'=>'Sueño Stereo','type'=>'master','per_page'=>10,
+        ])->andReturn(['results'=>[['type'=>'master','id'=>342422,'title'=>'Soda Stereo - Sueño Stereo']]]);
+        $discogs->shouldReceive('get')->once()->with('/masters/342422')->andReturn(['artists'=>[
+            ['id'=>2,'name'=>'Soda Stereo'],
+            ['id'=>3,'name'=>'Otro artista'],
+        ]]);
+        $this->app->instance(\App\Services\DiscogsClient::class,$discogs);
+        \Illuminate\Support\Facades\DB::table('discogs_texts')->insert([
+            'resource'=>'artists/2','status'=>'ready','body'=>'Banda argentina de rock.',
+            'expires_at'=>now()->addHour(),
+        ]);
+
+        $url = route('albums.info.request',[$album->slug,'artista']);
+        $this->postJson($url)->assertOk()->assertSee('Banda argentina de rock.');
+        $this->postJson($url)->assertOk()->assertSee('Banda argentina de rock.');
+        $this->assertNull($album->fresh()->identity_source_url);
+    }
+
     public function test_admin_pins_viniloteca_offer_alongside_automatic_featured_discs(): void
     {
         $other = $this->catalogue();
