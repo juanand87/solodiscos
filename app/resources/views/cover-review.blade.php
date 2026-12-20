@@ -54,7 +54,7 @@
 <fieldset @disabled($stale)><legend>Nombre que se conservará al agrupar</legend><label class="check"><input type="radio" name="target" value="left" required checked> {{ $left?->album?->title }} (izquierda)</label><label class="check"><input type="radio" name="target" value="right" required> {{ $right?->album?->title }} (derecha)</label>
 <p class="muted">Se moverán las ofertas automáticas del álbum de origen en este formato a la ficha elegida. Cada tienda conserva su título original.</p>
 @if($left?->reviewed || $right?->reviewed)
-    <label class="check"><input type="checkbox" name="confirm_protected" value="1"> Confirmo que las dos publicaciones corresponden al mismo álbum y autorizo mover la oferta protegida de esta comparación a la ficha elegida.</label>
+    <p class="muted">El botón también autoriza mover la oferta protegida de esta comparación si quedó en la ficha de origen.</p>
 @endif
 <button class="button">Confirmar agrupación</button></fieldset></form>
 <form method="post" action="{{ route('covers.reject',$match) }}">@csrf<button class="button secondary">Descartar propuesta</button></form>

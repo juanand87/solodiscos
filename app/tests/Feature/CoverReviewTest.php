@@ -72,10 +72,9 @@ class CoverReviewTest extends TestCase {
         $otherProtected=$this->offer('25','cd','Adele',['reviewed'=>true]);
         $automatic=$this->offer('25');
         $this->actingAs(User::factory()->create());
-        $this->get(route('covers.index'))->assertOk()->assertSee('name="confirm_protected"',false);
+        $this->get(route('covers.index'))->assertOk()->assertSee('Confirmar agrupación')->assertDontSee('name="confirm_protected"',false);
         $oldAlbum=$left->album_id;
 
-        $this->post(route('covers.accept',$match),['target'=>'right'])->assertSessionHasErrors('cover');
         $this->post(route('covers.accept-page'),[
             'page_token'=>$this->pageToken([$match->id]),'targets'=>[$match->id=>'right'],
             'confirm'=>1,'confirm_protected'=>1,
@@ -83,7 +82,7 @@ class CoverReviewTest extends TestCase {
         $this->assertSame('pending',$match->fresh()->status);
         $this->assertSame($oldAlbum,$left->fresh()->album_id);
 
-        $this->post(route('covers.accept',$match),['target'=>'right','confirm_protected'=>1])
+        $this->post(route('covers.accept',$match),['target'=>'right'])
             ->assertRedirect()->assertSessionHasNoErrors();
         $this->assertSame($right->album_id,$left->fresh()->album_id);
         $this->assertSame($right->album_id,$automatic->fresh()->album_id);
