@@ -1,5 +1,5 @@
 <link rel="stylesheet" href="{{ asset('discogs-info.css') }}?v=2">
-<script src="{{ asset('discogs-info.js') }}?v=3" defer></script>
+<script src="{{ asset('discogs-info.js') }}?v=4" defer></script>
 <details class="discogs-info" data-discogs-info data-csrf="{{ csrf_token() }}">
     <summary>Más información de este disco</summary>
     <div class="discogs-info-grid">

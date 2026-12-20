@@ -55,15 +55,9 @@
         }
     }
 
-    panel.addEventListener('toggle', async () => {
+    panel.addEventListener('toggle', () => {
         if (!panel.open || started) return;
         started = true;
-        const sections = [...panel.querySelectorAll('[data-discogs-url]')];
-        for (const section of sections) {
-            const result = section.querySelector('[data-discogs-result]');
-            result.textContent = 'Cargando';
-            result.setAttribute('aria-busy', 'true');
-        }
-        for (const section of sections) await load(section);
+        panel.querySelectorAll('[data-discogs-url]').forEach(section => load(section));
     });
 })();

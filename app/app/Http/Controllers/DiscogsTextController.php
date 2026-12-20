@@ -26,6 +26,10 @@ class DiscogsTextController extends Controller
     {
         $album = $this->publicAlbum($album);
         $resource = $this->resource($album,$kind);
+        if ($kind === 'artista' && $resource && $request->expectsJson()) {
+            $entry = DB::table('discogs_texts')->where('resource',$resource)->where('status','ready')->where('expires_at','>',now())->first();
+            if ($entry) return $this->renderContent($entry,$this->source($entry,$resource));
+        }
         $enabled = ApiIntegration::discogs()->enabled && ($kind === 'disco' || filled(config('services.argos.python')));
         $retryAfter = null;
         if ($enabled && !$resource) {
@@ -48,7 +52,8 @@ class DiscogsTextController extends Controller
         }
         if ($resource && $enabled) {
             $claim = now()->addSeconds(90)->toDateTimeString();
-            $values = ['status'=>'processing','body'=>null,'expires_at'=>$claim];
+            $values = ['status'=>'processing','expires_at'=>$claim];
+            if (!str_starts_with($resource,'artists/')) $values['body'] = null;
             $claimed = DB::transaction(function () use ($resource,$values) {
                 if (DB::table('discogs_texts')->insertOrIgnore(['resource'=>$resource]+$values)) return true;
                 return DB::table('discogs_texts')->where('resource',$resource)
@@ -80,7 +85,7 @@ class DiscogsTextController extends Controller
         if ($request->expectsJson()) {
             $entry = $resource ? DB::table('discogs_texts')->where('resource',$resource)->where('expires_at','>',now())->first() : null;
             if ($source = $this->source($entry,$resource)) {
-                return response()->json(['html'=>view('storefront.discogs-info-content',compact('entry','source'))->render()]);
+                return $this->renderContent($entry,$source);
             }
             if ($entry?->status === 'failed') {
                 $retryAfter ??= max(1,strtotime($entry->expires_at) - now()->timestamp);
@@ -105,6 +110,11 @@ class DiscogsTextController extends Controller
         if (!$resource || !in_array($entry?->status,['ready','album_details'],true)) return null;
 
         return 'https://www.discogs.com/'.str_replace(['artists/','masters/','releases/'],['artist/','master/','release/'],$resource);
+    }
+
+    private function renderContent(object $entry, string $source): \Illuminate\Http\JsonResponse
+    {
+        return response()->json(['html'=>view('storefront.discogs-info-content',compact('entry','source'))->render()]);
     }
 
     private function publicAlbum(Album $album): Album

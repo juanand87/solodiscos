@@ -36,6 +36,48 @@ class CatalogNavigationTest extends TestCase {
         $this->assertSame('failed',$row->value('status'));
         \Illuminate\Support\Facades\Queue::assertNothingPushed();
     }
+    public function test_artist_biography_is_shared_and_only_retranslated_when_the_profile_changes(): void
+    {
+        config(['services.argos.python'=>'/example/python']);
+        \App\Models\ApiIntegration::discogs()->update(['enabled'=>true,'secret'=>'test']);
+        $this->catalogue(2);
+        [$first,$second] = Album::orderBy('id')->get()->all();
+        foreach ([$first,$second] as $album) {
+            $album->update(['artist'=>'Metallica','identity_source_url'=>'https://www.discogs.com/artist/18839']);
+        }
+
+        $discogs = \Mockery::mock(\App\Services\DiscogsClient::class);
+        $discogs->shouldReceive('get')->times(3)->with('/artists/18839',[],false,true)->andReturn(
+            ['profile'=>'American metal band.'],
+            ['profile'=>'American metal band.'],
+            ['profile'=>'American metal band formed in 1981.'],
+        );
+        $this->app->instance(\App\Services\DiscogsClient::class,$discogs);
+        \Illuminate\Support\Facades\Process::fake([
+            '*' => \Illuminate\Support\Facades\Process::sequence()
+                ->push(\Illuminate\Support\Facades\Process::result(output:'Banda estadounidense de metal.'))
+                ->push(\Illuminate\Support\Facades\Process::result(output:'Banda de metal formada en 1981.')),
+        ]);
+
+        $firstUrl = route('albums.info.request',[$first->slug,'artista']);
+        $secondUrl = route('albums.info.request',[$second->slug,'artista']);
+        $this->postJson($firstUrl)->assertOk()->assertSee('Banda estadounidense de metal.');
+        $this->postJson($secondUrl)->assertOk()->assertSee('Banda estadounidense de metal.');
+        $this->assertDatabaseCount('discogs_texts',1);
+
+        $this->travel(7)->hours();
+        $this->get(route('albums.info',[$second->slug,'artista']))->assertOk()->assertDontSee('Banda estadounidense de metal.');
+        $this->postJson($secondUrl)->assertOk()->assertSee('Banda estadounidense de metal.');
+        $translatesBiography = fn ($process) => str_starts_with($process->input,'American metal band');
+        \Illuminate\Support\Facades\Process::assertRanTimes($translatesBiography,1);
+
+        $this->travel(7)->hours();
+        $this->postJson($firstUrl)->assertOk()->assertSee('Banda de metal formada en 1981.');
+        $this->postJson($secondUrl)->assertOk()->assertSee('Banda de metal formada en 1981.');
+        \Illuminate\Support\Facades\Process::assertRanTimes($translatesBiography,2);
+        $this->assertDatabaseCount('discogs_texts',1);
+    }
+
     public function test_discogs_panel_has_its_own_request_limit(): void
     {
         $album = $this->catalogue()->album;

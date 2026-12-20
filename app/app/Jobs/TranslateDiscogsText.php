@@ -5,8 +5,7 @@ namespace App\Jobs;
 use App\Services\{DiscogsClient,DiscogsWait};
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
-use Illuminate\Support\Facades\DB;
-use Symfony\Component\Process\Process;
+use Illuminate\Support\Facades\{DB,Process};
 
 class TranslateDiscogsText implements ShouldQueue
 {
@@ -29,15 +28,23 @@ class TranslateDiscogsText implements ShouldQueue
     public function translateAndSave(DiscogsClient $discogs, string $status = 'pending'): void
     {
         $record = $this->pending($status)->where('expires_at','>',now());
-        if (!(clone $record)->exists()) return;
+        $existing = (clone $record)->first(['body','source_hash']);
+        if (!$existing) return;
 
         $fetchedAt = now();
         $data = $discogs->get('/'.$this->resource, fresh: true);
 
         $artist = str_starts_with($this->resource,'artists/');
+        $sourceHash = null;
         if ($artist) {
-            $profile = trim(preg_replace('/\[[^\]\r\n]{1,150}\]/u', '', strip_tags((string)($data['profile'] ?? ''))));
-            $body = $profile === '' ? null : $this->translate(mb_substr($profile,0,3500), $status === 'processing' ? 25 : 65);
+            $profile = mb_substr(trim(preg_replace('/\[[^\]\r\n]{1,150}\]/u', '', strip_tags((string)($data['profile'] ?? '')))),0,3500);
+            $body = null;
+            if ($profile !== '') {
+                $sourceHash = hash('sha256',$profile);
+                $body = $existing->source_hash === $sourceHash && filled($existing->body)
+                    ? $existing->body
+                    : $this->translate($profile,$status === 'processing' ? 25 : 65);
+            }
             $result = $body === null ? 'missing' : 'ready';
         } else {
             $details = array_filter([
@@ -52,6 +59,7 @@ class TranslateDiscogsText implements ShouldQueue
         $record->update([
             'status'=>$result,
             'body'=>$body,
+            'source_hash'=>$sourceHash,
             'expires_at'=>$fetchedAt->addHours(6),
         ]);
     }
@@ -79,13 +87,12 @@ class TranslateDiscogsText implements ShouldQueue
 
     private function translate(string $text, int $timeout): string
     {
-        $process = new Process([
+        $process = Process::env(['ARGOS_DEVICE_TYPE'=>'cpu','ARGOS_CHUNK_TYPE'=>'MINISBD','ARGOS_INTRA_THREADS'=>'1','PYTHONIOENCODING'=>'utf-8'])
+            ->input($text)->timeout($timeout);
+        $translated = trim($process->run([
             config('services.argos.python'), '-c',
             'import sys; from argostranslate.translate import translate; print(translate(sys.stdin.read(), "en", "es"))',
-        ], null, ['ARGOS_DEVICE_TYPE'=>'cpu','ARGOS_CHUNK_TYPE'=>'MINISBD','ARGOS_INTRA_THREADS'=>'1','PYTHONIOENCODING'=>'utf-8']);
-        $process->setInput($text)->setTimeout($timeout)->mustRun();
-
-        $translated = trim($process->getOutput());
+        ])->throw()->output());
         if ($translated === '') throw new \RuntimeException('Argos devolvió una traducción vacía.');
 
         return $translated;
