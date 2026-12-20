@@ -35,6 +35,7 @@ return [
             'sections' => [
                 ['title' => 'Qué incluye el catálogo', 'paragraphs' => [
                     'Mostramos publicaciones de las tiendas incorporadas al comparador. La cobertura no representa necesariamente a todas las tiendas ni a todos los discos del mercado. La incorporación de una tienda no certifica su calidad de servicio ni implica una alianza comercial.',
+                    'SoloDiscos usa la API de Discogs y opera de forma independiente, sin patrocinio ni respaldo de Discogs. Discogs es una marca de Zink Media, LLC.',
                     'La cobertura de una tienda puede estar sujeta a una cuota de publicaciones configurada por SoloDiscos. Las tiendas limitadas conocen ese porcentaje en su portal y recuperan la publicación de todos sus productos aptos al incorporarse al Programa de Tiendas Asociadas. Esta cuota puede reducir las alternativas visibles; no altera los precios ni agrega puntos al ranking.',
                     'La identificación de artista, álbum, formato y condición utiliza reglas automáticas y puede recibir correcciones manuales. La comparación de portadas ayuda a proponer agrupaciones; una portada parecida no prueba que dos ediciones sean idénticas.',
                 ]],

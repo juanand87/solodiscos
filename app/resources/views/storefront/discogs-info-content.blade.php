@@ -12,12 +12,13 @@
                 <li><span>{{ $track['position'] }}</span><span>{{ $track['title'] }}</span><span>{{ $track['duration'] }}</span></li>
             @endforeach
         </ol>
-        <small>La lista corresponde a la referencia de Discogs. Puede variar según la edición de cada tienda.</small>
+        <small class="discogs-info-note">Las canciones pueden variar según la edición.</small>
     @endif
 @else
-    @foreach(preg_split('/\R/u',$entry->body) as $line)
-        @if(trim($line) !== '')<p>{{ $line }}</p>@endif
-    @endforeach
-    <small>Biografía traducida automáticamente.</small>
+    <div class="discogs-info-bio">
+        @foreach(preg_split('/\R/u',$entry->body) as $line)
+            @if(trim($line) !== '')<p>{{ $line }}</p>@endif
+        @endforeach
+    </div>
 @endif
-<p><small><a href="{{ $source }}">Data provided by Discogs</a></small></p>
+<p class="discogs-info-source"><small><a href="{{ $source }}">Data provided by Discogs</a></small></p>

@@ -31,10 +31,10 @@ class DiscogsTextController extends Controller
             try {
                 $resource = $this->findMaster($album,$discogs,app(DiscogsMatcher::class));
             } catch (DiscogsWait $wait) {
-                return response()->json(['message'=>'Discogs está en pausa.','retry_after'=>$wait->seconds],429);
+                return response()->json(['message'=>'La consulta está en pausa.','retry_after'=>$wait->seconds],429);
             } catch (\Throwable $error) {
                 report($error);
-                return response()->json(['message'=>'No se pudo buscar el disco en Discogs.'],503);
+                return response()->json(['message'=>'No se pudo buscar el disco en este momento.'],503);
             }
         }
         if ($resource && $enabled) {
@@ -55,7 +55,7 @@ class DiscogsTextController extends Controller
                 } catch (DiscogsWait $wait) {
                     $this->markFailed($resource,$claim,$wait->seconds);
                     $retryAfter = $wait->seconds;
-                    session()->flash('status',"Discogs pidió una pausa. Vuelve a intentar en $wait->seconds segundos.");
+                    session()->flash('status',"La consulta está en pausa. Vuelve a intentar en $wait->seconds segundos.");
                 } catch (\Throwable $error) {
                     report($error);
                     $this->markFailed($resource,$claim,30);
@@ -63,7 +63,7 @@ class DiscogsTextController extends Controller
                 }
             }
         } else {
-            session()->flash('status','La consulta a Discogs no está disponible en este momento.');
+            session()->flash('status','La consulta no está disponible en este momento.');
         }
 
         if ($request->expectsJson()) {
@@ -79,9 +79,9 @@ class DiscogsTextController extends Controller
                 return response()->json(['message'=>'Ya hay una consulta en curso.','retry_after'=>2],409);
             }
             $message = match (true) {
-                !$enabled => 'La consulta a Discogs no está disponible en este momento.',
+                !$enabled => 'La consulta no está disponible en este momento.',
                 !$resource => 'No encontramos una referencia identificada para esta información.',
-                default => 'Discogs aún no aporta información adicional para esta referencia.',
+                default => 'Aún no hay información adicional para esta referencia.',
             };
             return response()->json(['message'=>$message]);
         }

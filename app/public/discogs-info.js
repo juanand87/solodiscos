@@ -6,7 +6,7 @@
     async function load(section) {
         const result = section.querySelector('[data-discogs-result]');
         result.setAttribute('aria-busy', 'true');
-        result.textContent = 'Consultando Discogs…';
+        result.textContent = 'Cargando';
         let message = 'No pudimos cargar la información. Puedes volver a intentar.';
         let retry = true;
         try {
@@ -48,6 +48,12 @@
     panel.addEventListener('toggle', async () => {
         if (!panel.open || started) return;
         started = true;
-        for (const section of panel.querySelectorAll('[data-discogs-url]')) await load(section);
+        const sections = [...panel.querySelectorAll('[data-discogs-url]')];
+        for (const section of sections) {
+            const result = section.querySelector('[data-discogs-result]');
+            result.textContent = 'Cargando';
+            result.setAttribute('aria-busy', 'true');
+        }
+        for (const section of sections) await load(section);
     });
 })();

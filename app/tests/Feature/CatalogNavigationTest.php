@@ -32,7 +32,7 @@ class CatalogNavigationTest extends TestCase {
         $row->update(['expires_at'=>now()->subMinute()]);
         $this->get($page)->assertOk()->assertDontSee('Mujer Contra Mujer');
         $discogs->shouldReceive('get')->once()->with('/masters/123',[],false,true)->andThrow(new \App\Services\DiscogsWait(20));
-        $this->post($url)->assertRedirect($page)->assertSessionHas('status','Discogs pidió una pausa. Vuelve a intentar en 20 segundos.');
+        $this->post($url)->assertRedirect($page)->assertSessionHas('status','La consulta está en pausa. Vuelve a intentar en 20 segundos.');
         $this->assertSame('failed',$row->value('status'));
         \Illuminate\Support\Facades\Queue::assertNothingPushed();
     }
