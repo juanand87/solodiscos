@@ -34,6 +34,6 @@
             </tbody>
         </table>
     </div>
-    {{ $items->links() }}
+    {{ $items->links('pagination') }}
 </section>
 @endsection

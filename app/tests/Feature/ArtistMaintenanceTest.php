@@ -14,6 +14,22 @@ class ArtistMaintenanceTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_artist_and_biography_lists_use_the_spanish_pager_and_preserve_filters(): void
+    {
+        for ($index = 1; $index <= 41; $index++) {
+            $name = sprintf('Ejemplo %02d',$index);
+            $this->album($name,'Disco');
+            ArtistMaintenanceItem::create(['kind'=>'biographies','artist'=>$name,
+                'artist_key'=>hash('sha256',$name),'aliases'=>[$name]]);
+        }
+        $this->actingAs(User::factory()->create());
+        $this->get(route('admin.artists.index',['q'=>'Ejemplo']))
+            ->assertOk()->assertSee('Página 1 de 2')->assertSee('q=Ejemplo&amp;page=2',false);
+        $this->get(route('admin.artists.biographies',['status'=>'pending','page'=>2]))
+            ->assertOk()->assertSee('Página 2 de 2')->assertSee('Anterior')
+            ->assertSee('status=pending&amp;page=1',false)->assertSee('Ejemplo 41')->assertDontSee('Showing');
+    }
+
     public function test_cover_cron_advances_one_artist_at_a_time_and_preserves_progress_when_paused(): void
     {
         Queue::fake();

@@ -25,6 +25,6 @@
             </tbody>
         </table>
     </div>
-    {{ $artists->links() }}
+    {{ $artists->links('pagination') }}
 </section>
 @endsection
