@@ -36,6 +36,21 @@ class CatalogNavigationTest extends TestCase {
         $this->assertSame('failed',$row->value('status'));
         \Illuminate\Support\Facades\Queue::assertNothingPushed();
     }
+    public function test_discogs_panel_has_its_own_request_limit(): void
+    {
+        $album = $this->catalogue()->album;
+        $url = route('albums.info.request',[$album->slug,'artista']);
+        for ($attempt = 0; $attempt < 12; $attempt++) {
+            $this->getJson(route('search.artists',['q'=>'Los Prisioneros']))->assertOk();
+        }
+        for ($attempt = 0; $attempt < 12; $attempt++) {
+            $this->postJson($url)->assertOk();
+        }
+        $this->postJson($url)->assertTooManyRequests()->assertHeader('Retry-After');
+        $this->travel(61)->seconds();
+        $this->postJson($url)->assertOk();
+    }
+
     public function test_artist_only_match_can_find_an_exact_discogs_master_for_the_inline_panel(): void
     {
         \App\Models\ApiIntegration::discogs()->update(['enabled'=>true,'secret'=>'test']);

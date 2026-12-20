@@ -9,23 +9,29 @@
         result.textContent = 'Cargando';
         let message = 'No pudimos cargar la información. Puedes volver a intentar.';
         let retry = true;
+        let retryAfter = 0;
         try {
             for (let attempt = 0; attempt < 4; attempt++) {
                 const response = await fetch(section.dataset.discogsUrl, {
                     method: 'POST',
                     headers: {'Accept': 'application/json', 'X-CSRF-TOKEN': panel.dataset.csrf},
                 });
-                const data = await response.json();
-                if (response.ok && typeof data.html === 'string') {
+                const data = await response.json().catch(() => null);
+                if (response.ok && typeof data?.html === 'string') {
                     result.innerHTML = data.html;
                     return;
                 }
-                const seconds = Number(data.retry_after);
-                if (seconds > 0 && seconds <= 8 && attempt < 3) {
-                    await new Promise(resolve => setTimeout(resolve, (seconds + 0.25) * 1000));
+                retryAfter = Math.ceil(Math.max(
+                    0, Number(data?.retry_after) || 0, Number(response.headers.get('Retry-After')) || 0,
+                ));
+                if (response.status === 429 && !retryAfter) retryAfter = 60;
+                if (retryAfter > 0 && retryAfter <= 8 && attempt < 3) {
+                    await new Promise(resolve => setTimeout(resolve, (retryAfter + 0.25) * 1000));
                     continue;
                 }
-                message = seconds > 0 ? data.message + ' Reintenta en ' + seconds + ' s.' : (data.message || message);
+                message = retryAfter > 0
+                    ? 'La consulta está en pausa. Vuelve a intentar en ' + retryAfter + ' s.'
+                    : (data?.message || message);
                 retry = !response.ok;
                 break;
             }
@@ -40,6 +46,10 @@
             button.type = 'button';
             button.className = 'button secondary';
             button.textContent = 'Volver a intentar';
+            if (retryAfter > 0) {
+                button.disabled = true;
+                setTimeout(() => { button.disabled = false; }, (retryAfter + 0.25) * 1000);
+            }
             button.addEventListener('click', () => load(section), {once: true});
             result.append(' ', button);
         }

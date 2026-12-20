@@ -47,7 +47,7 @@ Route::get('/album/{album:slug}/{format?}',[CatalogController::class,'show'])->w
 Route::get('/discos/{album:slug}/informacion/{kind}',[\App\Http\Controllers\DiscogsTextController::class,'show'])
     ->whereIn('kind',['artista','disco'])->name('albums.info');
 Route::post('/discos/{album:slug}/informacion/{kind}',[\App\Http\Controllers\DiscogsTextController::class,'requestText'])
-    ->whereIn('kind',['artista','disco'])->middleware('throttle:12,1')->name('albums.info.request');
+    ->whereIn('kind',['artista','disco'])->middleware('throttle:12,1,discogs-info:')->name('albums.info.request');
 Route::get('/login',[AdminController::class,'login'])->name('login')->middleware('guest:web');
 Route::post('/login',[AdminController::class,'authenticate'])->middleware('guest:web');
 Route::prefix('tiendas')->name('portal.')->group(function(){
