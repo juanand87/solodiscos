@@ -4,15 +4,15 @@ use App\Models\CoverScan;
 use App\Jobs\ScanCovers;
 use Illuminate\Support\Facades\{Cache,DB};
 class CoverScanDispatcher {
-    public function start(?string $artist,int $limit): ?CoverScan {
+    public function start(?string $artist,int $limit,array $artistNames=[]): ?CoverScan {
         $artist=$artist!==null?trim($artist):null;if($artist==='')$artist=null;
-        return Cache::lock('cover-scan-dispatch',10)->block(3,function()use($artist,$limit){
-            return DB::transaction(function()use($artist,$limit){
+        return Cache::lock('cover-scan-dispatch',10)->block(3,function()use($artist,$limit,$artistNames){
+            return DB::transaction(function()use($artist,$limit,$artistNames){
                 $active=CoverScan::whereIn('status',['queued','running']);
                 // A targeted follow-up may queue behind a full scan without replacing its saved plan.
-                if($artist!==null)$active->whereNotNull('artist')->whereRaw('LOWER(artist) = ?', [mb_strtolower($artist)]);
+                if($artist!==null&&!$artistNames)$active->whereNotNull('artist')->whereRaw('LOWER(artist) = ?', [mb_strtolower($artist)]);
                 if($active->exists())return null;
-                $scan=CoverScan::create(['artist'=>$artist?:null,'image_limit'=>max(1,min(500,$limit))]);
+                $scan=CoverScan::create(['artist'=>$artist?:null,'image_limit'=>max(1,min(500,$limit)),'artist_names'=>$artistNames?:null]);
                 ScanCovers::dispatch($scan->id,0)->afterCommit();return $scan;
             });
         });

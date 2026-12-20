@@ -14,7 +14,7 @@
 
  ['admin','Tiendas',['admin','stores.*']],['offers','Publicaciones',['offers','offers.edit','offers.update','admin.discogs.*']],
 
- ['admin.wholesalers','Tiendas mayoristas',['admin.wholesalers*']],['covers.index','Portadas',['covers.*']],['admin.featured.index','Destacados',['admin.featured.*']],['admin.integrations','Integraciones',['admin.integrations*']],['statistics.index','Estadísticas',['statistics.*']],
+ ['admin.wholesalers','Tiendas mayoristas',['admin.wholesalers*']],['admin.artists.index','Artistas',['admin.artists.*','covers.*']],['admin.featured.index','Destacados',['admin.featured.*']],['admin.integrations','Integraciones',['admin.integrations*']],['statistics.index','Estadísticas',['statistics.*']],
 
  ['admin.rankings','Rankings',['admin.rankings*']],['admin.corrections','Solicitudes de tiendas',['admin.corrections*']],
 
@@ -34,7 +34,16 @@
 
 @foreach($adminLinks as [$route,$label,$patterns])
 
-@if($route==='statistics.index')
+@if($route==='admin.artists.index')
+
+<details @if(request()->routeIs(...$patterns)) open @endif>
+    <summary>@include('admin-icon',['icon'=>'users']) Artistas</summary>
+    @foreach(['admin.artists.index'=>['Listar artistas','users'],'covers.index'=>['Portadas','image'],'admin.artists.biographies'=>['Biografías','report']] as $artistRoute=>[$name,$icon])
+        <a href="{{ route($artistRoute) }}" @if(request()->routeIs($artistRoute)) aria-current="page" @endif>@include('admin-icon',['icon'=>$icon]) {{ $name }}</a>
+    @endforeach
+</details>
+
+@elseif($route==='statistics.index')
 
 <details @if(request()->routeIs('statistics.*')) open @endif><summary>@include('admin-icon',['icon'=>'chart']) Estadísticas</summary>
 
@@ -45,7 +54,7 @@
 
 @else
 
-<a href="{{ route($route) }}" @if(request()->routeIs(...$patterns)) aria-current="page" @endif>@include('admin-icon',['icon'=>['admin'=>'store','admin.wholesalers'=>'store','offers'=>'disc','covers.index'=>'image','admin.featured.index'=>'disc','admin.integrations'=>'plug','admin.rankings'=>'chart','admin.corrections'=>'ticket','admin.back-in-stock'=>'disc','admin.feedback'=>'chat','admin.subscribers'=>'users','admin.smtp'=>'mail','admin.chatbot'=>'chat','admin.integration.sales'=>'bag'][$route]]) {{ $label }}</a>
+<a href="{{ route($route) }}" @if(request()->routeIs(...$patterns)) aria-current="page" @endif>@include('admin-icon',['icon'=>['admin'=>'store','admin.wholesalers'=>'store','offers'=>'disc','admin.featured.index'=>'disc','admin.integrations'=>'plug','admin.rankings'=>'chart','admin.corrections'=>'ticket','admin.back-in-stock'=>'disc','admin.feedback'=>'chat','admin.subscribers'=>'users','admin.smtp'=>'mail','admin.chatbot'=>'chat','admin.integration.sales'=>'bag'][$route]]) {{ $label }}</a>
 
 @endif
 

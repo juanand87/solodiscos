@@ -9,6 +9,11 @@ use App\Services\ScrapeDispatcher;
 Schedule::call(fn () => \Illuminate\Support\Facades\DB::table('discogs_texts')->where('expires_at','<=',now())
     ->where(fn ($query) => $query->whereNull('source_hash')->orWhere('expires_at','<=',now()->subDay()))
     ->delete())->hourly()->name('discogs-texts:prune');
+foreach (['covers','biographies'] as $artistTask) {
+    Schedule::command('artists:process',[$artistTask])->everyMinute()->runInBackground()->withoutOverlapping(5)
+        ->when(fn () => \Illuminate\Support\Facades\Schema::hasTable('artist_maintenance_runs')
+            && \Illuminate\Support\Facades\DB::table('artist_maintenance_runs')->where('kind',$artistTask)->where('enabled',true)->exists());
+}
 // The worker holds an OS lock, so scheduled and manual starts share the same queue safely.
 Schedule::command('queue:drain --seconds=50 --memory=512')
     ->everyMinute()

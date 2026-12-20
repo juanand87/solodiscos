@@ -2,17 +2,22 @@
 namespace App\Services;
 use App\Models\{Offer,CoverScan,CoverScanImage,CoverScanPair,CoverMatch};
 use Illuminate\Support\Facades\DB;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
 
 class CoverScanPlanner {
     public function __construct(private CoverCandidates $candidates){}
+    public static function catalogueOffers(): Builder {
+        return Offer::whereNull('excluded_reason')->whereNotNull('album_id')->whereIn('format',['cd','vinyl'])
+            ->whereHas('store',fn($q)=>$q->where('active',true));
+    }
     public function prepare(CoverScan $run): void {
         if($run->planned_at)return;
         $run->update(['message'=>'Preparando el recorrido completo por artista y formato; incluye agotados.','heartbeat_at'=>now()]);
         CoverMatch::retireStalePending();
-        $query=Offer::whereNull('excluded_reason')->whereNotNull('album_id')->whereIn('format',['cd','vinyl'])->whereNotNull('image')
-            ->whereHas('store',fn($q)=>$q->where('active',true))->with('album')->orderBy('id');
-        if($run->artist)$query->whereHas('album',fn($q)=>$q->where('artist','like','%'.$run->artist.'%'));
+        $query=self::catalogueOffers()->whereNotNull('image')->with('album')->orderBy('id');
+        if($run->artist_names)$query->whereHas('album',fn($q)=>$q->whereIn('artist',$run->artist_names));
+        elseif($run->artist)$query->whereHas('album',fn($q)=>$q->where('artist','like','%'.$run->artist.'%'));
         $groups=[];
         foreach($query->get(['id','album_id','store_id','format','image','title','excluded_reason','reviewed']) as $offer){
             if(preg_match('/^(?:varios|various|soundtrack|ost)\b/i',Str::ascii($offer->album->artist)) || preg_match('/placeholder|no[-_]?image|no[-_]?cover|default[-_]?cover/i',$offer->image))continue;

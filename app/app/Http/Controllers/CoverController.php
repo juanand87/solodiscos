@@ -1,20 +1,23 @@
 <?php
 namespace App\Http\Controllers;
 use App\Models\{CoverMatch,CoverScan,CoverFingerprint};
-use App\Services\{CoverReview,CoverScanDispatcher};
+use App\Services\{ArtistMaintenance,CoverReview,CoverScanDispatcher};
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Validation\ValidationException;
 
 class CoverController extends Controller {
-    public function index(Request $r) {
+    public function index(Request $r,ArtistMaintenance $maintenance) {
         $data=$r->validate(['status'=>['nullable',Rule::in(['pending','accepted','rejected','reverted','obsolete'])],'artist'=>'nullable|string|max:100','per_page'=>'nullable|integer|in:100,200,300,400,500']);
         CoverMatch::retireStalePending();
         $query=CoverMatch::with(['leftOffer:id,album_id,store_id,title,image,format,reviewed,url','rightOffer:id,album_id,store_id,title,image,format,reviewed,url','leftOffer.album:id,artist,title','leftOffer.store:id,name','rightOffer.album:id,artist,title','rightOffer.store:id,name','leftCover','rightCover'])->where('status',$data['status']??'pending');
         if(!empty($data['artist']))$query->whereHas('leftOffer.album',fn($q)=>$q->where('artist','like','%'.$data['artist'].'%'));
         return view('cover-review',['matches'=>$query->orderBy('distance')->latest('id')->paginate((int)($data['per_page']??100))->withQueryString(),
-            'scan'=>CoverScan::latest('id')->first(),'pending'=>CoverMatch::where('status','pending')->count()]);
+            'scan'=>CoverScan::latest('id')->first(),'pending'=>CoverMatch::where('status','pending')->count(),
+            'artistProgress'=>$maintenance->progress('covers'),
+            'recentArtistScans'=>$maintenance->items('covers')->where('status','!=','pending')
+                ->with('coverScan')->latest('updated_at')->latest('id')->limit(10)->get()]);
     }
     public function scan(Request $r,CoverScanDispatcher $dispatcher) {
         $data=$r->validate(['artist'=>'nullable|string|max:100','limit'=>'required|integer|min:1|max:500']);

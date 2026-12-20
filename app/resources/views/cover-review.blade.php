@@ -2,6 +2,26 @@
 @section('content')
 <link rel="stylesheet" href="{{ asset('cover-review.css') }}">
 <div class="heading"><div><span class="eyebrow">REVISIÓN VISUAL · SIN IA</span><h1>Compara las portadas.</h1><p>Propuestas entre el mismo artista y formato. Tú decides qué ofertas pertenecen al mismo álbum.</p></div><span class="tag">{{ $pending }} propuestas pendientes</span></div>
+@include('artist-maintenance.progress',['kind'=>'covers','progress'=>$artistProgress])
+@if($recentArtistScans->isNotEmpty())
+<details class="panel">
+    <summary>Últimos artistas del recorrido</summary>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>Artista</th><th>Estado</th><th>Detalle</th></tr></thead>
+            <tbody>
+            @foreach($recentArtistScans as $item)
+                <tr>
+                    <td><a href="{{ route('covers.index',['artist'=>$item->artist]) }}">{{ $item->artist }}</a></td>
+                    <td>{{ ['running'=>'En curso','ready'=>'Completado','missing'=>'Sin pares para comparar','failed'=>'Interrumpido'][$item->status] }}</td>
+                    <td>{{ $item->message ?? $item->coverScan?->message ?? '—' }}</td>
+                </tr>
+            @endforeach
+            </tbody>
+        </table>
+    </div>
+</details>
+@endif
 <section class="panel"><h2>Buscar posibles duplicados</h2><form class="cover-scan-form" method="post" action="{{ route('covers.scan') }}">@csrf
 <label>Artista (opcional)<input name="artist" maxlength="100" placeholder="Por ejemplo, Adele" value="{{ request('artist') }}"></label>
 <label>Imágenes nuevas por lote<select name="limit">@foreach([25,50,100,250,500] as $limit)<option value="{{ $limit }}" @selected($limit===25)>{{ $limit }}</option>@endforeach</select></label><button class="button">Comparar portadas</button></form>

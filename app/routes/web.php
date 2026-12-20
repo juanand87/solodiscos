@@ -152,6 +152,13 @@ Route::middleware('auth:web')->prefix('admin')->group(function() {
     Route::get('/destacados',[\App\Http\Controllers\FeaturedOfferController::class,'index'])->name('admin.featured.index');
     Route::post('/destacados',[\App\Http\Controllers\FeaturedOfferController::class,'store'])->name('admin.featured.store');
     Route::delete('/destacados/{offer}',[\App\Http\Controllers\FeaturedOfferController::class,'destroy'])->name('admin.featured.destroy');
+    $artistMaintenance = \App\Http\Controllers\ArtistMaintenanceController::class;
+    Route::get('/artistas',[$artistMaintenance,'index'])->name('admin.artists.index');
+    Route::get('/artistas/biografias',[$artistMaintenance,'biographies'])->name('admin.artists.biographies');
+    Route::get('/artistas/progreso/{kind}',[$artistMaintenance,'progress'])
+        ->whereIn('kind',['covers','biographies'])->name('admin.artists.progress');
+    Route::post('/artistas/recorrido/{kind}/{action}',[$artistMaintenance,'control'])
+        ->whereIn('kind',['covers','biographies'])->whereIn('action',['start','pause','retry'])->name('admin.artists.control');
     Route::get('/portadas',[CoverController::class,'index'])->name('covers.index');
     Route::post('/portadas/comparar',[CoverController::class,'scan'])->name('covers.scan');
     Route::post('/portadas/aprobar-pagina',[CoverController::class,'acceptPage'])->name('covers.accept-page');
