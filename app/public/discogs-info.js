@@ -55,9 +55,34 @@
         }
     }
 
-    panel.addEventListener('toggle', () => {
-        if (!panel.open || started) return;
+    function start() {
+        if (started) return;
         started = true;
+        document.removeEventListener('visibilitychange', prepareInBackground);
         panel.querySelectorAll('[data-discogs-url]').forEach(section => load(section));
+    }
+
+    function prepareInBackground() {
+        if (started || document.visibilityState !== 'visible') return;
+        const prepare = () => {
+            if (document.visibilityState === 'visible') start();
+        };
+        if (typeof window.requestIdleCallback === 'function') {
+            window.requestIdleCallback(prepare, {timeout: 1500});
+        } else {
+            window.setTimeout(prepare, 500);
+        }
+    }
+
+    function afterPageLoad() {
+        if (started) return;
+        document.addEventListener('visibilitychange', prepareInBackground);
+        prepareInBackground();
+    }
+
+    panel.addEventListener('toggle', () => {
+        if (panel.open) start();
     });
+    if (document.readyState === 'complete') afterPageLoad();
+    else window.addEventListener('load', afterPageLoad, {once: true});
 })();
