@@ -188,6 +188,52 @@ class CatalogNavigationTest extends TestCase {
         $this->assertNull($album->fresh()->identity_source_url);
     }
 
+    public function test_discogs_panel_uses_localized_master_links_with_titles(): void
+    {
+        \App\Models\ApiIntegration::discogs()->update(['enabled'=>true,'secret'=>'test']);
+        $album = $this->catalogue()->album;
+        $album->update(['artist'=>'Almendra','title'=>'Almendra','identity_source_url'=>'https://www.discogs.com/es/master/56252-Almendra-Almendra']);
+        $discogs = \Mockery::mock(\App\Services\DiscogsClient::class);
+        $discogs->shouldReceive('get')->once()->with('/masters/56252',[],false,true)->andReturn([
+            'tracklist'=>[['title'=>'Muchacha (Ojos De Papel)']],
+        ]);
+        $this->app->instance(\App\Services\DiscogsClient::class,$discogs);
+
+        $this->postJson(route('albums.info.request',[$album->slug,'disco']))->assertOk()->assertSee('Muchacha (Ojos De Papel)');
+    }
+
+    public function test_discogs_panel_uses_a_catalog_number_to_distinguish_self_titled_albums(): void
+    {
+        \App\Models\ApiIntegration::discogs()->update(['enabled'=>true,'secret'=>'test']);
+        $first = $this->catalogue(2);
+        $second = Offer::oldest('id')->firstOrFail();
+        foreach ([$first,$second] as $offer) {
+            $offer->album->update(['artist'=>'Almendra','title'=>'Almendra']);
+        }
+        $first->update(['description'=>'N° CATALOGO 88883794821 Sony Music']);
+        $discogs = \Mockery::mock(\App\Services\DiscogsClient::class);
+        $discogs->shouldReceive('get')->twice()->with('/database/search',[
+            'artist'=>'Almendra','release_title'=>'Almendra','type'=>'master','per_page'=>10,
+        ])->andReturn(['results'=>[
+            ['type'=>'master','id'=>56252,'title'=>'Almendra - Almendra'],
+            ['type'=>'master','id'=>1,'title'=>'Almendra - Almendra'],
+        ]]);
+        $discogs->shouldReceive('get')->once()->with('/database/search',[
+            'type'=>'release','catno'=>'88883794821','per_page'=>10,
+        ])->andReturn(['results'=>[
+            ['type'=>'release','master_id'=>1,'catno'=>'12345','title'=>'Almendra - Almendra'],
+            ['type'=>'release','master_id'=>56252,'catno'=>'88883-79482-1','title'=>'Almendra - Almendra'],
+        ]]);
+        $discogs->shouldReceive('get')->once()->with('/masters/56252',[],false,true)->andReturn([
+            'tracklist'=>[['title'=>'Muchacha (Ojos De Papel)']],
+        ]);
+        $this->app->instance(\App\Services\DiscogsClient::class,$discogs);
+
+        $this->postJson(route('albums.info.request',[$first->album->slug,'disco']))->assertOk()->assertSee('Muchacha (Ojos De Papel)');
+        $this->postJson(route('albums.info.request',[$second->album->slug,'disco']))->assertOk()
+            ->assertJsonPath('message','No encontramos una referencia identificada para esta información.');
+    }
+
     public function test_admin_pins_viniloteca_offer_alongside_automatic_featured_discs(): void
     {
         $other = $this->catalogue();

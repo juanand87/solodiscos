@@ -4,7 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Jobs\TranslateDiscogsText;
 use App\Models\{Album,ApiIntegration};
-use App\Services\{DiscogsClient,DiscogsMatcher,DiscogsWait,ReviewedAlbumRedirect};
+use App\Services\{DiscogsClient,DiscogsMatcher,DiscogsWait,ProductIdentifiers,ReviewedAlbumRedirect};
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{Cache,DB};
 
@@ -167,15 +167,46 @@ class DiscogsTextController extends Controller
         $options = ['type'=>'master','per_page'=>10];
         $data = $discogs->get('/database/search',['artist'=>$artist,'release_title'=>$title]+$options);
         $ids = $this->matchingIds($data,'master',fn ($name) => $matches($name,false));
-        if ($ids) return count($ids) === 1 ? 'masters/'.$ids[0] : null;
+        if (!$ids) $ids = $this->matchingIds($data,'master',fn ($name) => $matches($name,true));
+        if (!$ids) {
+            $data = $discogs->get('/database/search',['q'=>$artist.' '.$withoutArticle($expectedTitle)]+$options);
+            $ids = $this->matchingIds($data,'master',fn ($name) => $matches($name,true));
+        }
+        if (count($ids) === 1) return 'masters/'.$ids[0];
 
-        $ids = $this->matchingIds($data,'master',fn ($name) => $matches($name,true));
-        if ($ids) return count($ids) === 1 ? 'masters/'.$ids[0] : null;
+        return $this->findMasterByIdentifier($album,$discogs,$matches);
+    }
 
-        $data = $discogs->get('/database/search',['q'=>$artist.' '.$withoutArticle($expectedTitle)]+$options);
-        $ids = $this->matchingIds($data,'master',fn ($name) => $matches($name,true));
+    private function findMasterByIdentifier(Album $album, DiscogsClient $discogs, callable $matches): ?string
+    {
+        $identifiers = app(ProductIdentifiers::class);
+        $offers = $album->offers()->discoverable()->latest('checked_at')->orderBy('id')->limit(5)
+            ->get(['source_metadata','description']);
+        $candidates = $offers->flatMap(fn ($offer) => $identifiers->extract($offer->source_metadata ?? [],$offer->description ?? ''));
+        $candidate = $candidates->first(fn ($candidate) => filled($candidate['gtin']))
+            ?? $candidates->firstWhere('type','catalog_number')
+            ?? $candidates->firstWhere('type','description');
+        if (!$candidate) return null;
 
-        return count($ids) === 1 ? 'masters/'.$ids[0] : null;
+        $queryField = $candidate['gtin'] ? 'barcode' : 'catno';
+        $data = $discogs->get('/database/search',[
+            'type'=>'release',$queryField=>$candidate['value'],'per_page'=>10,
+        ]);
+        if (($data['pagination']['pages'] ?? 1) > 1) return null;
+
+        $catalogNumber = fn (string $value) => strtoupper(preg_replace('/[^a-z0-9]/i','',$value));
+        $ids = collect($data['results'] ?? [])->filter(function ($result) use ($matches,$candidate,$identifiers,$catalogNumber) {
+            if (($result['type'] ?? null) !== 'release' || !$matches((string)($result['title'] ?? ''),true)) return false;
+
+            if ($candidate['gtin']) {
+                return collect((array)($result['barcode'] ?? []))
+                    ->contains(fn ($barcode) => $identifiers->gtin((string)$barcode) === $candidate['gtin']);
+            }
+
+            return $catalogNumber($result['catno'] ?? '') === $catalogNumber($candidate['value']);
+        })->pluck('master_id')->map(fn ($id) => (int)$id)->unique()->values();
+
+        return $ids->count() === 1 && $ids->first() > 0 ? 'masters/'.$ids->first() : null;
     }
 
     private function matchingIds(array $data, string $type, callable $matches): array
@@ -207,12 +238,13 @@ class DiscogsTextController extends Controller
 
     private function lookupKey(Album $album, string $kind): string
     {
-        return 'discogs:info:'.hash('sha256',serialize([$kind,$album->artist,$kind === 'disco' ? $album->title : null]));
+        return 'discogs:info:'.hash('sha256',serialize([$kind,$album->artist,$kind === 'disco' ? [$album->id,$album->title] : null]));
     }
 
     private function knownResource(Album $album, string $kind): ?string
     {
-        if (preg_match('~^https://www\.discogs\.com/(artist|master|release)/([1-9][0-9]*)$~D',$album->identity_source_url ?? '',$match)) {
+        if (preg_match('~^https://(?:www\.)?discogs\.com/(?:[a-z]{2}(?:-[a-z]{2})?/)?(artist|master|release)/([1-9][0-9]*)(?:-[^/?#]+)?/?(?:[?#].*)?$~iD',$album->identity_source_url ?? '',$match)) {
+            $match[1] = strtolower($match[1]);
             if (($kind === 'artista') === ($match[1] === 'artist')) return $match[1].'s/'.$match[2];
         }
         if ($kind === 'artista') {
@@ -221,6 +253,10 @@ class DiscogsTextController extends Controller
                 ->join('catalog_artists','catalog_artists.id','=','catalog_album_artists.artist_id')
                 ->whereNotNull('catalog_artists.discogs_id')->distinct()->pluck('catalog_artists.discogs_id');
             if ($ids->count() === 1) return 'artists/'.$ids->first();
+        } else {
+            $ids = DB::table('catalog_albums')->where('public_album_id',$album->id)
+                ->whereNotNull('discogs_master_id')->limit(2)->pluck('discogs_master_id');
+            if ($ids->count() === 1) return 'masters/'.$ids->first();
         }
 
         return Cache::get($this->lookupKey($album,$kind));
