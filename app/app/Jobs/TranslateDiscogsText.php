@@ -43,7 +43,7 @@ class TranslateDiscogsText implements ShouldQueue
                 $sourceHash = hash('sha256',$profile);
                 $body = $existing->source_hash === $sourceHash && filled($existing->body)
                     ? $existing->body
-                    : $this->translate($profile,$status === 'processing' ? 25 : 65);
+                    : $this->translate($profile,$status === 'processing' ? 55 : 65);
             }
             $result = $body === null ? 'missing' : 'ready';
         } else {
