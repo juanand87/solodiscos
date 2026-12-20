@@ -52,7 +52,11 @@
 <input type="hidden" form="cover-bulk" name="targets[{{ $match->id }}]" value="left" id="bulk-target-{{ $match->id }}" @disabled($stale)>
 <form method="post" action="{{ route('covers.accept',$match) }}" class="cover-decision" data-match="{{ $match->id }}">@csrf
 <fieldset @disabled($stale)><legend>Nombre que se conservará al agrupar</legend><label class="check"><input type="radio" name="target" value="left" required checked> {{ $left?->album?->title }} (izquierda)</label><label class="check"><input type="radio" name="target" value="right" required> {{ $right?->album?->title }} (derecha)</label>
-<p class="muted">Se moverán las ofertas automáticas del álbum de origen en este formato. Las clasificaciones manuales anteriores se conservan; los títulos de cada tienda no cambian.</p><button class="button">Confirmar agrupación</button></fieldset></form>
+<p class="muted">Se moverán las ofertas automáticas del álbum de origen en este formato a la ficha elegida. Cada tienda conserva su título original.</p>
+@if($left?->reviewed || $right?->reviewed)
+    <label class="check"><input type="checkbox" name="confirm_protected" value="1"> Confirmo que las dos publicaciones corresponden al mismo álbum y autorizo mover la oferta protegida de esta comparación a la ficha elegida.</label>
+@endif
+<button class="button">Confirmar agrupación</button></fieldset></form>
 <form method="post" action="{{ route('covers.reject',$match) }}">@csrf<button class="button secondary">Descartar propuesta</button></form>
 @elseif($match->status==='accepted')<p class="notice">Agrupación aprobada · {{ count($match->changes??[]) }} ofertas.</p><form method="post" action="{{ route('covers.undo',$match) }}">@csrf<button class="button secondary">Deshacer agrupación</button></form>
 @else<p class="muted">{{ ['rejected'=>'Propuesta descartada','reverted'=>'Agrupación deshecha','obsolete'=>'Propuesta con datos cambiados'][$match->status]??$match->status }}</p>@endif

@@ -32,8 +32,8 @@ class CoverController extends Controller {
         return response()->file($cover->thumbnailPath(),['Content-Type'=>'image/jpeg','X-Content-Type-Options'=>'nosniff','Cache-Control'=>'private, max-age=86400']);
     }
     public function accept(Request $r,CoverMatch $match,CoverReview $review) {
-        $data=$r->validate(['target'=>['required',Rule::in(['left','right'])]]);
-        $count=$review->accept($match,$data['target'],$r->user()->id);
+        $data=$r->validate(['target'=>['required',Rule::in(['left','right'])],'confirm_protected'=>['sometimes','accepted']]);
+        $count=$review->accept($match,$data['target'],$r->user()->id,isset($data['confirm_protected']));
         CoverMatch::retireStalePending();
         return back()->with('status',"Agrupación aprobada: $count ofertas reclasificadas. Las correcciones manuales anteriores se conservaron.");
     }
