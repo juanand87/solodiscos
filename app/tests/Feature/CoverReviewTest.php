@@ -25,11 +25,24 @@ class CoverReviewTest extends TestCase {
     private function pair(): array {$a=$this->offer('25');$b=$this->offer();$this->scanner([$a->image,$b->image]);return [$a,$b,CoverMatch::firstOrFail()];}
     public function test_public_old_album_url_redirects_only_after_an_approved_merge_and_stops_after_undo():void {
         [$a,$b,$match]=$this->pair();$user=User::factory()->create();$old=$b->album;$url=\App\Services\AlbumUrl::route([$old,'cd']);$target=\App\Services\AlbumUrl::route([$a->album,'cd']);
+        $old->update(['identity_source_url'=>'https://www.discogs.com/master/123']);
+        \Illuminate\Support\Facades\DB::table('discogs_texts')->insert([
+            'resource'=>'masters/123','status'=>'album_details','body'=>'{"year":2015}','expires_at'=>now()->addHour(),
+        ]);
+        $oldInfo = route('albums.info',[$old->slug,'disco']);
+        $targetInfo = route('albums.info',[$a->album->slug,'disco']);
+        $this->get($oldInfo)->assertOk()->assertSee('2015');
+        $this->get($targetInfo)->assertOk()->assertDontSee('2015');
         $this->get($url)->assertOk();app(CoverReview::class)->accept($match,'left',$user->id);
         $this->get($url.'?return_to=%2F')->assertStatus(301)->assertRedirect($target.'?return_to=%2F');
         $this->get('/album/'.$old->id.'/cd')->assertStatus(301)->assertRedirect($target);
+        $this->get($oldInfo)->assertStatus(301)->assertRedirect($targetInfo);
+        $this->get($targetInfo)->assertOk()->assertSee('2015');
+        $this->postJson(route('albums.info.request',[$old->slug,'disco']))->assertOk()->assertSee('2015');
         $a->store->update(['active'=>false]);$this->get($url)->assertNotFound();$a->store->update(['active'=>true]);
         app(CoverReview::class)->undo($match,$user->id);$this->get($url)->assertOk();
+        $this->get($oldInfo)->assertOk()->assertSee('2015');
+        $this->get($targetInfo)->assertOk()->assertDontSee('2015');
     }
     public function test_scanner_only_suggests_same_artist_format_distinct_album_and_preserves_catalog(): void {
         $a=$this->offer('25');$b=$this->offer();$this->offer('30');$this->offer('25 CAN','vinyl');$this->offer('25','cd','Different Artist');

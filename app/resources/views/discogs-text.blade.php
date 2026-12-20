@@ -13,10 +13,8 @@
         <a class="button secondary" href="{{ route('albums.info',[$album->slug,$kind]) }}">Ver resultado</a>
     @elseif(in_array($entry?->status,['missing','no_details'],true))
         <p>Aún no hay información adicional para esta referencia.</p>
-    @elseif(!$resource)
-        <p>Esta ficha aún no tiene una referencia confirmada para esta información.</p>
     @else
-        <p>{{ $entry?->status === 'failed' ? 'La consulta falló temporalmente. Puedes reintentar en unos minutos.' : 'Puedes solicitar la información de esta ficha.' }}</p>
+        <p>{{ session('status') ?? ($entry?->status === 'failed' ? 'La consulta falló temporalmente. Puedes reintentar en unos minutos.' : 'Puedes solicitar la información de esta ficha.') }}</p>
         <form method="post" action="{{ route('albums.info.request',[$album->slug,$kind]) }}">
             @csrf
             <button class="button" type="submit">Consultar información</button>

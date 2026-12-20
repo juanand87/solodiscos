@@ -4,15 +4,16 @@ namespace App\Http\Controllers;
 
 use App\Jobs\TranslateDiscogsText;
 use App\Models\{Album,ApiIntegration};
-use App\Services\{DiscogsClient,DiscogsMatcher,DiscogsWait};
+use App\Services\{DiscogsClient,DiscogsMatcher,DiscogsWait,ReviewedAlbumRedirect};
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\{Cache,DB};
 
 class DiscogsTextController extends Controller
 {
     public function show(Album $album, string $kind)
     {
-        abort_unless($album->offers()->discoverable()->exists(),404);
+        $target = $this->publicAlbum($album);
+        if (!$target->is($album)) return redirect()->route('albums.info',[$target->slug,$kind],301);
         $resource = $this->resource($album,$kind);
         $entry = $resource ? DB::table('discogs_texts')->where('resource',$resource)->where('expires_at','>',now())->first() : null;
         $source = $this->source($entry,$resource);
@@ -23,18 +24,26 @@ class DiscogsTextController extends Controller
 
     public function requestText(Request $request, Album $album, string $kind, DiscogsClient $discogs)
     {
-        abort_unless($album->offers()->discoverable()->exists(),404);
+        $album = $this->publicAlbum($album);
         $resource = $this->resource($album,$kind);
         $enabled = ApiIntegration::discogs()->enabled && ($kind === 'disco' || filled(config('services.argos.python')));
         $retryAfter = null;
-        if ($enabled && !$resource && $kind === 'disco' && $request->expectsJson() && $this->resource($album,'artista')) {
+        if ($enabled && !$resource) {
             try {
-                $resource = $this->findMaster($album,$discogs,app(DiscogsMatcher::class));
+                $matcher = app(DiscogsMatcher::class);
+                $resource = $kind === 'artista'
+                    ? $this->findArtist($album,$discogs,$matcher)
+                    : $this->findMaster($album,$discogs,$matcher);
+                if ($resource) Cache::put($this->lookupKey($album,$kind),$resource,now()->addHours(6));
             } catch (DiscogsWait $wait) {
-                return response()->json(['message'=>'La consulta está en pausa.','retry_after'=>$wait->seconds],429);
+                if ($request->expectsJson()) return response()->json(['message'=>'La consulta está en pausa.','retry_after'=>$wait->seconds],429);
+                return redirect()->route('albums.info',[$album->slug,$kind])
+                    ->with('status',"La consulta está en pausa. Vuelve a intentar en $wait->seconds segundos.");
             } catch (\Throwable $error) {
                 report($error);
-                return response()->json(['message'=>'No se pudo buscar el disco en este momento.'],503);
+                $message = 'No se pudo completar la búsqueda en este momento.';
+                if ($request->expectsJson()) return response()->json(['message'=>$message],503);
+                return redirect()->route('albums.info',[$album->slug,$kind])->with('status',$message);
             }
         }
         if ($resource && $enabled) {
@@ -62,8 +71,10 @@ class DiscogsTextController extends Controller
                     session()->flash('status','No pudimos completar la consulta. Vuelve a intentar en 30 segundos.');
                 }
             }
-        } else {
+        } elseif (!$enabled) {
             session()->flash('status','La consulta no está disponible en este momento.');
+        } else {
+            session()->flash('status','No encontramos una referencia identificada para esta información.');
         }
 
         if ($request->expectsJson()) {
@@ -96,19 +107,64 @@ class DiscogsTextController extends Controller
         return 'https://www.discogs.com/'.str_replace(['artists/','masters/','releases/'],['artist/','master/','release/'],$resource);
     }
 
+    private function publicAlbum(Album $album): Album
+    {
+        if ($album->offers()->discoverable()->exists()) return $album;
+
+        return app(ReviewedAlbumRedirect::class)->target($album,null)[0] ?? abort(404);
+    }
+
+    private function findArtist(Album $album, DiscogsClient $discogs, DiscogsMatcher $matcher): ?string
+    {
+        $artist = $matcher->artistName($album->artist);
+        $expected = $matcher->text($artist);
+        if ($expected === '') return null;
+
+        $data = $discogs->get('/database/search',['q'=>$artist,'type'=>'artist','per_page'=>10]);
+        $ids = $this->matchingIds($data,'artist',fn ($title) => $matcher->text($matcher->artistName($title)) === $expected);
+
+        return count($ids) === 1 ? 'artists/'.$ids[0] : null;
+    }
+
     private function findMaster(Album $album, DiscogsClient $discogs, DiscogsMatcher $matcher): ?string
     {
         $title = trim(preg_replace('/\s*\(\s*\+\s*[^)]+\)\s*$/u','',$matcher->title($album->title)));
-        $expected = $matcher->text($album->artist.' '.$title);
-        if ($title === '' || blank($album->artist)) return null;
-        $results = $discogs->get('/database/search', ['artist'=>$album->artist,'release_title'=>$title,'type'=>'master','per_page'=>10]);
-        $ids = collect($results['results'] ?? [])->filter(
-            fn ($result) => ($result['type'] ?? '') === 'master'
-                && $matcher->text((string)($result['title'] ?? '')) === $expected
-                && (int)($result['id'] ?? 0) > 0
-        )->pluck('id')->unique();
+        $artist = $matcher->artistName($album->artist);
+        $expectedArtist = $matcher->text($artist);
+        $expectedTitle = $matcher->albumMatchText($title);
+        if ($expectedTitle === '' || $expectedArtist === '') return null;
 
-        return $ids->count() === 1 ? 'masters/'.(int)$ids->first() : null;
+        $withoutArticle = fn (string $value) => preg_replace('/^(?:el|la|los|las|the) /','',$value);
+        $matches = function (string $name, bool $allowArticle) use ($matcher,$expectedArtist,$expectedTitle,$withoutArticle): bool {
+            [$artist,$title] = array_pad(explode(' - ',$name,2),2,'');
+            if ($matcher->text($matcher->artistName($artist)) !== $expectedArtist) return false;
+
+            $title = $matcher->albumMatchText($title);
+            return $allowArticle ? $withoutArticle($title) === $withoutArticle($expectedTitle) : $title === $expectedTitle;
+        };
+
+        $options = ['type'=>'master','per_page'=>10];
+        $data = $discogs->get('/database/search',['artist'=>$artist,'release_title'=>$title]+$options);
+        $ids = $this->matchingIds($data,'master',fn ($name) => $matches($name,false));
+        if ($ids) return count($ids) === 1 ? 'masters/'.$ids[0] : null;
+
+        $ids = $this->matchingIds($data,'master',fn ($name) => $matches($name,true));
+        if ($ids) return count($ids) === 1 ? 'masters/'.$ids[0] : null;
+
+        $data = $discogs->get('/database/search',['q'=>$artist.' '.$withoutArticle($expectedTitle)]+$options);
+        $ids = $this->matchingIds($data,'master',fn ($name) => $matches($name,true));
+
+        return count($ids) === 1 ? 'masters/'.$ids[0] : null;
+    }
+
+    private function matchingIds(array $data, string $type, callable $matches): array
+    {
+        if (($data['pagination']['pages'] ?? 1) > 1) return [];
+
+        return collect($data['results'] ?? [])->filter(
+            fn ($result) => ($result['type'] ?? '') === $type && (int)($result['id'] ?? 0) > 0
+                && $matches((string)($result['title'] ?? ''))
+        )->pluck('id')->map(fn ($id) => (int)$id)->unique()->values()->all();
     }
 
     private function markFailed(string $resource, string $claim, int $seconds): void
@@ -118,6 +174,22 @@ class DiscogsTextController extends Controller
     }
 
     private function resource(Album $album, string $kind): ?string
+    {
+        $resource = $this->knownResource($album,$kind);
+        if ($resource) return $resource;
+
+        $inherited = collect(app(ReviewedAlbumRedirect::class)->sources($album))
+            ->map(fn (Album $source) => $this->knownResource($source,$kind))->filter()->unique();
+
+        return $inherited->count() === 1 ? $inherited->first() : null;
+    }
+
+    private function lookupKey(Album $album, string $kind): string
+    {
+        return 'discogs:info:'.hash('sha256',serialize([$kind,$album->artist,$kind === 'disco' ? $album->title : null]));
+    }
+
+    private function knownResource(Album $album, string $kind): ?string
     {
         if (preg_match('~^https://www\.discogs\.com/(artist|master|release)/([1-9][0-9]*)$~D',$album->identity_source_url ?? '',$match)) {
             if (($kind === 'artista') === ($match[1] === 'artist')) return $match[1].'s/'.$match[2];
@@ -130,6 +202,6 @@ class DiscogsTextController extends Controller
             if ($ids->count() === 1) return 'artists/'.$ids->first();
         }
 
-        return null;
+        return Cache::get($this->lookupKey($album,$kind));
     }
 }

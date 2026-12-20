@@ -2,6 +2,27 @@
 namespace App\Services;
 use App\Models\{Album,CoverMatch,Offer};
 class ReviewedAlbumRedirect {
+    /** @return \Illuminate\Database\Eloquent\Collection<int, Album> */
+    public function sources(Album $album): \Illuminate\Database\Eloquent\Collection
+    {
+        $matches = CoverMatch::where('status','accepted')
+            ->where(fn ($query) => $query->where('left_album_id',$album->id)->orWhere('right_album_id',$album->id))
+            ->get(['format','changes']);
+        $sourceIds = [];
+        foreach ($matches as $match) {
+            $changes = collect($match->changes ?? [])->where('target_album_id',$album->id);
+            if ($changes->isEmpty()) continue;
+
+            $movedOffers = $album->offers()->discoverable()->where('format',$match->format)
+                ->whereIn('id',$changes->pluck('offer_id'))->pluck('id');
+            foreach ($changes->whereIn('offer_id',$movedOffers) as $change) {
+                $sourceIds[] = $change['previous_album_id'];
+            }
+        }
+
+        return Album::whereKey(array_unique($sourceIds))->get();
+    }
+
     public function target(Album $album,?string $format):?array {
         $matches=CoverMatch::where('status','accepted')->where(fn($q)=>$q->where('left_album_id',$album->id)->orWhere('right_album_id',$album->id));
         if($format)$matches->where('format',$format);

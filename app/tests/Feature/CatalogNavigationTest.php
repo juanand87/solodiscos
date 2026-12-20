@@ -64,6 +64,42 @@ class CatalogNavigationTest extends TestCase {
             ->assertDontSee('data-whatsapp-group-launcher',false)
             ->assertDontSee('data-mobile-nav-toggle',false);
     }
+    public function test_los_prisioneros_details_can_be_found_without_a_saved_reference(): void
+    {
+        config(['services.argos.python'=>'/example/python']);
+        \App\Models\ApiIntegration::discogs()->update(['enabled'=>true,'secret'=>'test']);
+        $album = $this->catalogue()->album;
+        $album->update(['artist'=>'Los Prisioneros','title'=>'Cultura De La Basura']);
+        $discogs = \Mockery::mock(\App\Services\DiscogsClient::class);
+        $discogs->shouldReceive('get')->once()->with('/database/search',[
+            'artist'=>'Los Prisioneros','release_title'=>'Cultura De La Basura','type'=>'master','per_page'=>10,
+        ])->andReturn(['results'=>[]]);
+        $discogs->shouldReceive('get')->once()->with('/database/search',[
+            'q'=>'Los Prisioneros cultura de la basura','type'=>'master','per_page'=>10,
+        ])->andReturn(['results'=>[
+            ['type'=>'master','id'=>1,'title'=>'Otra Banda - La Cultura De La Basura'],
+            ['type'=>'master','id'=>264901,'title'=>'Los Prisioneros - La Cultura De La Basura'],
+        ]]);
+        $discogs->shouldReceive('get')->once()->with('/masters/264901',[],false,true)->andReturn([
+            'year'=>1987,'genres'=>['Rock'],'tracklist'=>[['position'=>'A1','title'=>'Somos Solo Ruido']],
+        ]);
+        $discogs->shouldReceive('get')->once()->with('/database/search',[
+            'q'=>'Los Prisioneros','type'=>'artist','per_page'=>10,
+        ])->andReturn(['results'=>[['type'=>'artist','id'=>2,'title'=>'Los Prisioneros']]]);
+        $this->app->instance(\App\Services\DiscogsClient::class,$discogs);
+        \Illuminate\Support\Facades\DB::table('discogs_texts')->insert([
+            'resource'=>'artists/2','status'=>'ready','body'=>'Banda chilena formada en San Miguel.',
+            'expires_at'=>now()->addHour(),
+        ]);
+
+        $recordUrl = route('albums.info.request',[$album->slug,'disco']);
+        $artistUrl = route('albums.info.request',[$album->slug,'artista']);
+        $this->postJson($recordUrl)->assertOk()->assertSee('Somos Solo Ruido')->assertSee('1987');
+        $this->postJson($artistUrl)->assertOk()->assertSee('Banda chilena formada en San Miguel.');
+        $this->postJson($recordUrl)->assertOk()->assertSee('Rock');
+        $this->get(route('albums.info',[$album->slug,'artista']))->assertOk()->assertSee('Banda chilena formada en San Miguel.');
+        $this->assertNull($album->fresh()->identity_source_url);
+    }
     public function test_admin_pins_viniloteca_offer_alongside_automatic_featured_discs(): void
     {
         $other = $this->catalogue();
