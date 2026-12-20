@@ -11,9 +11,9 @@
         @endforeach
         <small>Traducción automática cuando hay texto disponible. <a href="{{ $source }}">Data provided by Discogs</a>.</small>
         <p><small>SoloDiscos usa la API de Discogs y opera de forma independiente, sin patrocinio ni respaldo de Discogs. Discogs es una marca de Zink Media, LLC.</small></p>
-    @elseif($entry?->status === 'pending')
-        <p>Estamos preparando la información. Vuelve a consultar en unos segundos.</p>
-        <a class="button secondary" href="{{ route('albums.info',[$album->slug,$kind]) }}">Actualizar estado</a>
+    @elseif($entry?->status === 'processing')
+        <p>Ya hay una consulta en curso para esta referencia.</p>
+        <a class="button secondary" href="{{ route('albums.info',[$album->slug,$kind]) }}">Ver resultado</a>
     @elseif($entry?->status === 'missing')
         <p>Discogs aún no aporta información adicional para esta referencia.</p>
     @elseif(!$resource)

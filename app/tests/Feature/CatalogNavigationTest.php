@@ -6,7 +6,7 @@ use App\Models\{Album,Offer,Store};
 
 class CatalogNavigationTest extends TestCase {
     use RefreshDatabase;
-    public function test_discogs_text_is_queued_once_and_shared_while_fresh(): void
+    public function test_discogs_text_is_generated_immediately_and_reused_while_fresh(): void
     {
         \Illuminate\Support\Facades\Queue::fake();
         config(['services.argos.python'=>'/example/python']);
@@ -17,17 +17,21 @@ class CatalogNavigationTest extends TestCase {
         $page = route('albums.info',[$album->slug,'disco']);
         $this->get(\App\Services\AlbumUrl::route([$album,'cd']))->assertOk()
             ->assertSee('Más información del artista')->assertSee('Más información del disco');
-        $this->post($url)->assertRedirect($page);
-        $this->post($url)->assertRedirect($page);
-        \Illuminate\Support\Facades\Queue::assertPushed(\App\Jobs\TranslateDiscogsText::class,1);
-        $this->get($page)->assertOk()->assertSee('Estamos preparando');
         $row = \Illuminate\Support\Facades\DB::table('discogs_texts')->where('resource','masters/123');
+        $row->insert(['resource'=>'masters/123','status'=>'pending','expires_at'=>now()->addMinutes(30)]);
         $discogs = \Mockery::mock(\App\Services\DiscogsClient::class);
         $discogs->shouldReceive('get')->once()->with('/masters/123',[],false,true)->andReturn(['year'=>1985]);
-        (new \App\Jobs\TranslateDiscogsText('masters/123',$row->value('expires_at')))->handle($discogs);
+        $this->app->instance(\App\Services\DiscogsClient::class,$discogs);
+        $this->post($url)->assertRedirect($page);
+        $this->post($url)->assertRedirect($page);
+        \Illuminate\Support\Facades\Queue::assertNothingPushed();
         $this->get($page)->assertOk()->assertSee('Año de la referencia: 1985.')->assertSee('Data provided by Discogs');
         $row->update(['expires_at'=>now()->subMinute()]);
         $this->get($page)->assertOk()->assertDontSee('Año de la referencia: 1985.');
+        $discogs->shouldReceive('get')->once()->with('/masters/123',[],false,true)->andThrow(new \App\Services\DiscogsWait(20));
+        $this->post($url)->assertRedirect($page)->assertSessionHas('status','Discogs pidió una pausa. Vuelve a intentar en 20 segundos.');
+        $this->assertSame('failed',$row->value('status'));
+        \Illuminate\Support\Facades\Queue::assertNothingPushed();
     }
     public function test_public_catalogue_shows_whatsapp_group_invitation(): void {
         $offer=$this->catalogue();

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Jobs\TranslateDiscogsText;
 use App\Models\{Album,ApiIntegration};
+use App\Services\{DiscogsClient,DiscogsWait};
 use Illuminate\Support\Facades\DB;
 
 class DiscogsTextController extends Controller
@@ -21,25 +22,42 @@ class DiscogsTextController extends Controller
             ->header('X-Robots-Tag','noindex, follow')->header('Cache-Control','private, no-store');
     }
 
-    public function requestText(Album $album, string $kind)
+    public function requestText(Album $album, string $kind, DiscogsClient $discogs)
     {
         abort_unless($album->offers()->discoverable()->exists(),404);
         $resource = $this->resource($album,$kind);
         if ($resource && filled(config('services.argos.python')) && ApiIntegration::discogs()->enabled) {
-            $claim = now()->addMinutes(30)->toDateTimeString();
-            $values = ['status'=>'pending','body'=>null,'expires_at'=>$claim];
-            DB::transaction(function () use ($resource,$claim,$values) {
-                $inserted = DB::table('discogs_texts')->insertOrIgnore(['resource'=>$resource]+$values);
-                if (!$inserted) {
-                    $inserted = DB::table('discogs_texts')->where('resource',$resource)->where('expires_at','<=',now())->update($values);
-                }
-                if ($inserted) TranslateDiscogsText::dispatch($resource,$claim)->afterCommit();
+            $claim = now()->addSeconds(90)->toDateTimeString();
+            $values = ['status'=>'processing','body'=>null,'expires_at'=>$claim];
+            $claimed = DB::transaction(function () use ($resource,$values) {
+                if (DB::table('discogs_texts')->insertOrIgnore(['resource'=>$resource]+$values)) return true;
+                return DB::table('discogs_texts')->where('resource',$resource)
+                    ->where(fn ($query) => $query->where('expires_at','<=',now())->orWhere('status','pending'))
+                    ->update($values) > 0;
             });
+            if ($claimed) {
+                try {
+                    (new TranslateDiscogsText($resource,$claim))->translateAndSave($discogs,'processing');
+                } catch (DiscogsWait $wait) {
+                    $this->markFailed($resource,$claim,$wait->seconds);
+                    session()->flash('status',"Discogs pidió una pausa. Vuelve a intentar en $wait->seconds segundos.");
+                } catch (\Throwable $error) {
+                    report($error);
+                    $this->markFailed($resource,$claim,30);
+                    session()->flash('status','No pudimos completar la consulta. Vuelve a intentar en 30 segundos.');
+                }
+            }
         } else {
             session()->flash('status','La consulta a Discogs no está disponible en este momento.');
         }
 
         return redirect()->route('albums.info',[$album->slug,$kind]);
+    }
+
+    private function markFailed(string $resource, string $claim, int $seconds): void
+    {
+        DB::table('discogs_texts')->where('resource',$resource)->where('status','processing')
+            ->where('expires_at',$claim)->update(['status'=>'failed','expires_at'=>now()->addSeconds($seconds)]);
     }
 
     private function resource(Album $album, string $kind): ?string

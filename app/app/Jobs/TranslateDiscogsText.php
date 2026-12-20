@@ -19,15 +19,20 @@ class TranslateDiscogsText implements ShouldQueue
 
     public function handle(DiscogsClient $discogs): void
     {
-        if (!$this->pending()->where('expires_at','>',now())->exists()) return;
-
-        $fetchedAt = now();
         try {
-            $data = $discogs->get('/'.$this->resource, fresh: true);
+            $this->translateAndSave($discogs);
         } catch (DiscogsWait $wait) {
             $this->release($wait->seconds);
-            return;
         }
+    }
+
+    public function translateAndSave(DiscogsClient $discogs, string $status = 'pending'): void
+    {
+        $record = $this->pending($status)->where('expires_at','>',now());
+        if (!(clone $record)->exists()) return;
+
+        $fetchedAt = now();
+        $data = $discogs->get('/'.$this->resource, fresh: true);
 
         $body = '';
         if (str_starts_with($this->resource,'artists/')) {
@@ -40,22 +45,22 @@ class TranslateDiscogsText implements ShouldQueue
         }
         $notes = str_starts_with($this->resource,'artists/') ? $body : (string)($data['notes'] ?? '');
         $notes = trim(preg_replace('/\[[^\]\r\n]{1,150}\]/u', '', strip_tags($notes)));
-        $translated = $notes === '' ? '' : $this->translate(mb_substr($notes,0,3500));
+        $translated = $notes === '' ? '' : $this->translate(mb_substr($notes,0,3500), $status === 'processing' ? 25 : 65);
         $body = str_starts_with($this->resource,'artists/') ? $translated : trim($body."\n\n".$translated);
-        $this->pending()->update([
+        $record->update([
             'status'=>$body === '' ? 'missing' : 'ready',
             'body'=>$body === '' ? null : $body,
             'expires_at'=>$fetchedAt->addHours(6),
         ]);
     }
 
-    private function translate(string $text): string
+    private function translate(string $text, int $timeout): string
     {
         $process = new Process([
             config('services.argos.python'), '-c',
             'import sys; from argostranslate.translate import translate; print(translate(sys.stdin.read(), "en", "es"))',
         ], null, ['ARGOS_DEVICE_TYPE'=>'cpu','ARGOS_CHUNK_TYPE'=>'MINISBD','ARGOS_INTRA_THREADS'=>'1','PYTHONIOENCODING'=>'utf-8']);
-        $process->setInput($text)->setTimeout(65)->mustRun();
+        $process->setInput($text)->setTimeout($timeout)->mustRun();
 
         $translated = trim($process->getOutput());
         if ($translated === '') throw new \RuntimeException('Argos devolvió una traducción vacía.');
@@ -63,9 +68,9 @@ class TranslateDiscogsText implements ShouldQueue
         return $translated;
     }
 
-    private function pending()
+    private function pending(string $status = 'pending')
     {
-        return DB::table('discogs_texts')->where('resource',$this->resource)->where('status','pending')->where('expires_at',$this->claim);
+        return DB::table('discogs_texts')->where('resource',$this->resource)->where('status',$status)->where('expires_at',$this->claim);
     }
 
     public function failed(): void
