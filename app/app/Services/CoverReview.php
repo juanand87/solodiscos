@@ -8,8 +8,8 @@ class CoverReview {
     public function __construct(private CoverCandidates $candidates){}
     private function invalid(string $message): never {throw ValidationException::withMessages(['cover'=>$message]);}
     private function signature(Offer $offer): string {return hash('sha256',json_encode([$offer->album_id,$offer->format,$offer->condition,$offer->reviewed,$offer->updated_at?->format('Y-m-d H:i:s')]));}
-    public function accept(CoverMatch $match,string $target,int $user,bool $allowProtected=false): int {
-        return DB::transaction(function()use($match,$target,$user,$allowProtected){
+    public function accept(CoverMatch $match,string $target,int $user): int {
+        return DB::transaction(function()use($match,$target,$user){
             $match=CoverMatch::lockForUpdate()->findOrFail($match->id);
             if($match->status!=='pending')$this->invalid('La propuesta ya fue revisada.');
             $ids=[$match->left_offer_id,$match->right_offer_id];sort($ids);
@@ -22,19 +22,16 @@ class CoverReview {
                 || !$this->candidates->compatible($a,$b))$this->invalid('Los datos cambiaron. Descarta esta propuesta y vuelve a comparar.');
             if(!in_array($target,['left','right']))$this->invalid('Elige el nombre de álbum que se conservará.');
             $from=$target==='left'?$b:$a;$to=$target==='left'?$a:$b;
-            if($from->reviewed && !$allowProtected)$this->invalid('Confirma esta propuesta individualmente para mover la oferta protegida.');
             $offers=Offer::where('album_id',$from->album_id)->where('format',$match->format)->whereNull('excluded_reason')
-                ->where(function ($query) use ($from,$allowProtected) {
-                    $query->where('reviewed',false);
-                    if ($allowProtected) $query->orWhere('id',$from->id);
-                })->orderBy('id')->lockForUpdate()->get();
+                ->where(fn ($query) => $query->where('reviewed',false)->orWhere('id',$from->id))
+                ->orderBy('id')->lockForUpdate()->get();
             $changes=[];
             foreach($offers as $offer){
                 $previousReviewed=$offer->reviewed;
                 $old=$offer->album_id;$offer->update(['album_id'=>$to->album_id,'reviewed'=>true]);
                 $changes[]=['offer_id'=>$offer->id,'previous_album_id'=>$old,'previous_reviewed'=>$previousReviewed,'target_album_id'=>$to->album_id,'after_signature'=>$this->signature($offer)];
             }
-            if(!$changes)$this->invalid('No quedan ofertas automáticas para agrupar.');
+            if(!$changes)$this->invalid('No quedan ofertas para agrupar.');
             $match->update(['status'=>'accepted','reviewed_by'=>$user,'reviewed_at'=>now(),'changes'=>$changes]);
             return count($changes);
         });

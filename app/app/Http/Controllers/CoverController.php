@@ -33,7 +33,7 @@ class CoverController extends Controller {
     }
     public function accept(Request $r,CoverMatch $match,CoverReview $review) {
         $data=$r->validate(['target'=>['required',Rule::in(['left','right'])]]);
-        $count=$review->accept($match,$data['target'],$r->user()->id,allowProtected:true);
+        $count=$review->accept($match,$data['target'],$r->user()->id);
         CoverMatch::retireStalePending();
         return back()->with('status',"Agrupación aprobada: $count ofertas reclasificadas. Las correcciones manuales anteriores se conservaron.");
     }
@@ -54,7 +54,7 @@ class CoverController extends Controller {
         }
         CoverMatch::retireStalePending();
         return redirect()->route('covers.index',['status'=>'pending','artist'=>$page['artist']??null,'per_page'=>in_array($page['per_page']??100,[100,200,300,400,500],true)?($page['per_page']??100):100])->with('status',
-            "$approved propuestas aprobadas; $offers ofertas agrupadas. $skipped propuestas omitidas por cambios de datos, revisiones anteriores o clasificación manual protegida. Se muestran las siguientes pendientes.");
+            "$approved propuestas aprobadas. $offers ofertas agrupadas. $skipped propuestas omitidas por cambios de datos o revisiones anteriores. Se muestran las siguientes pendientes.");
     }
     public function reject(Request $r,CoverMatch $match,CoverReview $review) {
         $review->reject($match,$r->user()->id);return back()->with('status','Propuesta descartada. No cambió ninguna publicación.');

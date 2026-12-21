@@ -64,7 +64,7 @@ class CoverReviewTest extends TestCase {
         $this->assertSame($old,$manual->fresh()->album_id);$this->assertSame($old,$vinyl->fresh()->album_id);
         $this->actingAs($user)->post(route('covers.undo',$match))->assertRedirect()->assertSessionHasNoErrors();$b->refresh();$this->assertSame($old,$b->album_id);$this->assertFalse($b->reviewed);
     }
-    public function test_protected_offers_can_be_grouped_only_with_individual_confirmation_and_undo_keeps_the_protection(): void
+    public function test_individual_approval_moves_the_compared_protected_offer_and_undo_keeps_its_protection(): void
     {
         [$left,$right,$match]=$this->pair();
         $left->update(['reviewed'=>true]);
@@ -74,13 +74,6 @@ class CoverReviewTest extends TestCase {
         $this->actingAs(User::factory()->create());
         $this->get(route('covers.index'))->assertOk()->assertSee('Confirmar agrupación')->assertDontSee('name="confirm_protected"',false);
         $oldAlbum=$left->album_id;
-
-        $this->post(route('covers.accept-page'),[
-            'page_token'=>$this->pageToken([$match->id]),'targets'=>[$match->id=>'right'],
-            'confirm'=>1,'confirm_protected'=>1,
-        ])->assertSessionHasNoErrors();
-        $this->assertSame('pending',$match->fresh()->status);
-        $this->assertSame($oldAlbum,$left->fresh()->album_id);
 
         $this->post(route('covers.accept',$match),['target'=>'right'])
             ->assertRedirect()->assertSessionHasNoErrors();
@@ -135,14 +128,19 @@ class CoverReviewTest extends TestCase {
     private function pageToken(array $ids): string {
         return \Illuminate\Support\Facades\Crypt::encryptString(json_encode(['ids'=>$ids,'artist'=>'Adele']));
     }
-    public function test_page_approval_only_approves_submitted_visible_matches_and_can_be_undone(): void {
+    public function test_page_approval_includes_visible_protected_matches_and_can_be_undone(): void {
         [$a,$b,$match]=$this->pair();$unseen=$match->replicate();$unseen->signature=hash('sha256','another-page');$unseen->save();
+        $a->update(['reviewed'=>true]);
+        $b->update(['reviewed'=>true]);
+        $uncompared=$this->offer('25 CAN','cd','Adele',['reviewed'=>true]);
         $this->actingAs(User::factory()->create());
         $this->post(route('covers.accept-page'),['page_token'=>$this->pageToken([$match->id]),'targets'=>[$match->id=>'left'],'confirm'=>1])
             ->assertRedirect(route('covers.index',['status'=>'pending','artist'=>'Adele','per_page'=>100]))->assertSessionHasNoErrors();
         $this->assertSame('accepted',$match->fresh()->status);$this->assertSame('obsolete',$unseen->fresh()->status);
         $this->assertSame($a->album_id,$b->fresh()->album_id);
+        $this->assertSame($match->right_album_id,$uncompared->fresh()->album_id);
         $this->post(route('covers.undo',$match))->assertSessionHasNoErrors();$this->assertSame($match->right_album_id,$b->fresh()->album_id);
+        $this->assertTrue($b->fresh()->reviewed);
     }
     public function test_page_approval_rejects_hidden_matches_tampered_token_and_missing_confirmation(): void {
         [$a,$b,$match]=$this->pair();$this->actingAs(User::factory()->create());

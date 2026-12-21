@@ -34,7 +34,7 @@
 @if(count($pageIds))
 <form id="cover-bulk" method="post" action="{{ route('covers.accept-page') }}" class="panel">@csrf
 <input type="hidden" name="page_token" value="{{ Illuminate\Support\Facades\Crypt::encryptString(json_encode(['ids'=>$pageIds,'artist'=>request('artist'),'per_page'=>$matches->perPage()])) }}">
-<p>Revisa las comparaciones de esta página. Se conserva el primer álbum (izquierda) por defecto; puedes elegir el de la derecha en cada propuesta. Las propuestas desactualizadas o protegidas se omiten.</p>
+<p>Al aprobar esta página, también se pueden mover las ofertas protegidas de las propuestas mostradas. Se conserva la ficha de la izquierda por defecto. Puedes elegir la de la derecha en cada propuesta. Las propuestas desactualizadas se omiten.</p>
 <button class="button" name="confirm" value="1">Aprobar todas las de esta página ({{ count($pageIds) }})</button></form>
 @endif
 @forelse($matches as $match)
