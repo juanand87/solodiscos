@@ -21,17 +21,61 @@ class CoverGameTest extends TestCase
                 'url'=>'https://music.example/'.$i,'image'=>'https://music.example/'.$i.'.jpg']);
         }
 
-        $response = $this->get('/juegos')->assertOk()->assertSee('Adivina la portada')
-            ->assertSee('data-game-records',false)->assertSee('Juegos');
-        $records = $response->viewData('records');
-        $this->assertCount(3,$records);
-        $this->assertSame(3,$records->pluck('url')->unique()->count());
-        $this->assertFalse($records->contains('title','Album 4'));
+        $this->get('/juegos')->assertOk()->assertSee('Adivina la portada')
+            ->assertSee('Juegos')->assertDontSee('https://music.example/1.jpg');
+        $this->postJson(route('games.start'))->assertOk()->assertJsonPath('total',3);
+        $rounds = collect(session('cover_game.rounds'));
+        $this->assertCount(3,$rounds);
+        $this->assertSame(3,$rounds->pluck('record.url')->unique()->count());
+        $this->assertFalse($rounds->contains('record.title','Album 4'));
     }
 
     public function test_game_has_an_empty_state_when_the_catalogue_has_no_covers(): void
     {
-        $this->get('/juegos')->assertOk()->assertSee('Estamos preparando más portadas')
-            ->assertDontSee('data-game-records',false);
+        $this->get('/juegos')->assertOk()->assertSee('Adivina la portada');
+        $this->postJson(route('games.start'))->assertUnprocessable();
+    }
+
+    public function test_server_validates_deadline_and_only_accepts_one_answer(): void
+    {
+        $round = ['record'=>['title'=>'Album','artist'=>'Artist','image'=>'https://music.example/cover.jpg','url'=>'/album/album/cd'],
+            'choices'=>[],'correct'=>1];
+        $game = ['rounds'=>[$round],'index'=>0,'score'=>0,'answered'=>false,'finished'=>false,'token'=>'test','deadline'=>microtime(true)+5];
+        $this->withSession(['cover_game'=>$game])->postJson(route('games.answer'),['token'=>'test','choice'=>1])
+            ->assertOk()->assertJsonPath('score',1);
+        $this->postJson(route('games.answer'),['token'=>'test','choice'=>1])->assertConflict();
+        $game['deadline'] = microtime(true)-1;
+        $this->withSession(['cover_game'=>$game])->postJson(route('games.answer'),['token'=>'test','choice'=>1])
+            ->assertOk()->assertJsonPath('score',0);
+    }
+
+    public function test_question_sends_only_a_masked_image_and_no_correct_answer(): void
+    {
+        $original = imagecreatetruecolor(60,60);
+        ob_start();
+        imagepng($original);
+        $bytes = ob_get_clean();
+        imagedestroy($original);
+        $client = \Mockery::mock(\App\Services\StoreClient::class);
+        $client->shouldReceive('imageBytes')->once()->with('https://music.example/cover.jpg')->andReturn($bytes);
+        $this->app->instance(\App\Services\StoreClient::class,$client);
+        $record = ['title'=>'Album','artist'=>'Artist','image'=>'https://music.example/cover.jpg','url'=>'/album/album/cd'];
+        $round = ['record'=>$record,'choices'=>[$record,$record,$record],'correct'=>0];
+        $this->withSession(['cover_game'=>['rounds'=>[$round],'index'=>0,'score'=>0,'answered'=>false,'finished'=>false]])
+            ->postJson(route('games.question'))->assertOk()->assertJsonMissingPath('correct')
+            ->assertJsonMissingPath('record')->assertDontSee('https://music.example/cover.jpg');
+    }
+
+    public function test_customer_can_register_and_save_only_a_completed_server_score(): void
+    {
+        $this->post(route('games.account'),['mode'=>'register','name'=>'Melómano','email'=>'player@example.com',
+            'password'=>'Secret123!','password_confirmation'=>'Secret123!'])->assertRedirect(route('games.covers'));
+        $this->assertAuthenticated('customer');
+        $this->assertGuest('web');
+        $this->post(route('games.save'),['score'=>10])->assertForbidden();
+        $this->withSession(['cover_game'=>['finished'=>true,'score'=>7,'rounds'=>array_fill(0,10,[])]])
+            ->post(route('games.save'),['score'=>10])->assertRedirect(route('games.covers'));
+        $this->assertDatabaseHas('cover_game_scores',['score'=>7]);
+        $this->get('/juegos')->assertOk()->assertSee('Melómano')->assertDontSee('player@example.com');
     }
 }

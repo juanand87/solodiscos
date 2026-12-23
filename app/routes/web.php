@@ -5,6 +5,15 @@ use App\Http\Controllers\{AdminController,CatalogController,CoverController};
 Route::post('/visita/confirmar', [\App\Services\WebTraffic::class, 'confirm'])->name('traffic.confirm');
 Route::get('/',[CatalogController::class,'index'])->name('catalog');
 Route::get('/juegos',[\App\Http\Controllers\CoverGameController::class,'index'])->name('games.covers');
+Route::prefix('juegos')->controller(\App\Http\Controllers\CoverGameController::class)->group(function () {
+    Route::post('/iniciar','start')->middleware('throttle:10,1,game-start:')->block(90,90)->name('games.start');
+    Route::post('/pregunta','question')->middleware('throttle:30,1,game-question:')->block(90,90)->name('games.question');
+    Route::post('/tiempo','begin')->middleware('throttle:30,1,game-time:')->block(90,90)->name('games.begin');
+    Route::post('/respuesta','answer')->middleware('throttle:30,1,game-answer:')->block(90,90)->name('games.answer');
+    Route::post('/cuenta','account')->middleware('throttle:5,1,game-account:')->name('games.account');
+    Route::post('/ranking','save')->middleware('throttle:10,1,game-save:')->name('games.save');
+    Route::post('/salir','logout')->name('games.logout');
+});
 Route::get('/novedades',[\App\Http\Controllers\NoveltiesController::class,'index'])->name('novelties');
 Route::post('/discos/{album}/aviso/{format}',[\App\Http\Controllers\AvailabilityAlertController::class,'subscribe'])->whereNumber('album')->where('format','cd|vinyl')->middleware('throttle:availability-subscribe')->name('availability.subscribe');
 Route::match(['get','post'],'/avisos/confirmar/{alert}',[\App\Http\Controllers\AvailabilityAlertController::class,'manage'])->whereNumber('alert')->middleware(['signed','throttle:availability-manage'])->name('availability.confirm');

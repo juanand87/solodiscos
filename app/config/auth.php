@@ -38,6 +38,7 @@ return [
     */
 
     'guards' => [
+        'customer' => ['driver'=>'session','provider'=>'customer_accounts'],
         'store' => ['driver'=>'session','provider'=>'store_accounts'],
         'web' => [
             'driver' => 'session',
@@ -63,6 +64,7 @@ return [
     */
 
     'providers' => [
+        'customer_accounts' => ['driver'=>'eloquent','model'=>\App\Models\CustomerAccount::class],
         'store_accounts' => ['driver'=>'eloquent','model'=>\App\Models\StoreAccount::class],
         'users' => [
             'driver' => 'eloquent',

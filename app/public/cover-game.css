@@ -10,8 +10,16 @@
 .game-top progress{flex:1;height:9px;accent-color:#8bb52c;min-width:0}
 .game-play{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:36px}
 .game-art{aspect-ratio:1;overflow:hidden;border-radius:14px;background:#e8ece4;display:grid;place-items:center}
-.game-art img{display:block;width:100%;height:100%;object-fit:contain;filter:blur(15px);transform:scale(1.08);transition:filter .35s,transform .35s}
+.game-art img{display:block;width:100%;height:100%;object-fit:contain;filter:blur(9px);transform:scale(1.08);pointer-events:none;user-select:none;-webkit-user-drag:none}
 .game-art.is-revealed img{filter:none;transform:none}
+.game-clock{background:#edf3df;color:#42631b;border-radius:8px;padding:7px 10px;min-width:52px;text-align:center}
+.game-clock.is-urgent{background:#fbe6e3;color:#952e25}
+.game-ranking{margin-top:24px}
+.game-account-forms{display:grid;grid-template-columns:1fr 1fr;gap:18px;text-align:left;margin:18px auto;max-width:650px}
+.game-account-forms form{padding:16px;border:1px solid #dce3d8;border-radius:10px}
+.game-account-forms label{margin-bottom:10px}
+.game-finish form button{margin:10px 0}
+@media(max-width:600px){.game-account-forms{grid-template-columns:1fr}}
 .game-controls h2{margin:0 0 18px;font-size:25px}
 .game-options{display:grid;gap:12px}
 .game-options button{font:inherit;text-align:left;display:flex;align-items:center;gap:12px;padding:14px;border:1px solid #d9e1d4;border-radius:10px;background:#f7f9f5;color:#18382a;cursor:pointer}
