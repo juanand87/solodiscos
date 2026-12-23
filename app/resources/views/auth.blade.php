@@ -4,4 +4,4 @@
 <label>Correo electrónico<input name="email" type="email" required value="{{ old('email') }}" autocomplete="username"></label>
 <label>Contraseña<input name="password" type="password" required @if($setup) minlength="12" @endif autocomplete="{{ $setup?'new-password':'current-password' }}"></label>
 @if($setup)<label>Repite la contraseña<input name="password_confirmation" type="password" required minlength="12" autocomplete="new-password"></label><p class="muted">Usa al menos 12 caracteres. Esta es la cuenta del panel, independiente de MySQL.</p>@endif
-<button class="button">{{ $setup?'Crear administrador':'Ingresar' }}</button></form></section>@endsection
+<button class="button">{{ $setup?'Crear administrador':'Ingresar' }}</button></form>@unless($setup)<p><a href="{{ route('admin.password.request') }}">¿Olvidaste tu contraseña?</a></p>@endunless</section>@endsection

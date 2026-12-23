@@ -97,6 +97,7 @@ return [
     */
 
     'passwords' => [
+        'customer_accounts' => ['provider'=>'customer_accounts','table'=>'customer_password_reset_tokens','expire'=>60,'throttle'=>60],
         'store_accounts' => ['provider'=>'store_accounts','table'=>'store_password_reset_tokens','expire'=>60,'throttle'=>60],
         'users' => [
             'provider' => 'users',

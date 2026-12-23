@@ -50,6 +50,7 @@
                             <label>Correo<input type="email" name="email" required autocomplete="email"></label>
                             <label>Contraseña<input type="password" name="password" required autocomplete="current-password"></label>
                             <button>Entrar</button>
+                            <p><a href="{{ route('customer.password.request') }}">¿Olvidaste tu contraseña?</a></p>
                         </form>
                         <form method="post" action="{{ route('games.account') }}">
                             @csrf<input type="hidden" name="mode" value="register">

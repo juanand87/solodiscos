@@ -60,6 +60,14 @@ Route::post('/discos/{album:slug}/informacion/{kind}',[\App\Http\Controllers\Dis
     ->whereIn('kind',['artista','disco'])->middleware('throttle:12,1,discogs-info:')->name('albums.info.request');
 Route::get('/login',[AdminController::class,'login'])->name('login')->middleware('guest:web');
 Route::post('/login',[AdminController::class,'authenticate'])->middleware('guest:web');
+foreach (['customer'=>'juegos','admin'=>'admin'] as $account=>$prefix) {
+    Route::prefix($prefix)->name($account.'.password.')->controller(\App\Http\Controllers\AccountPasswordController::class)->group(function () use ($account) {
+        Route::get('/recuperar','form')->defaults('account',$account)->name('request');
+        Route::post('/recuperar','send')->defaults('account',$account)->middleware('throttle:3,1,'.$account.'-password-email:')->name('email');
+        Route::get('/recuperar/{token}','form')->defaults('account',$account)->name('reset');
+        Route::post('/restablecer','reset')->defaults('account',$account)->middleware('throttle:5,1,'.$account.'-password-reset:')->name('update');
+    });
+}
 Route::prefix('tiendas')->name('portal.')->group(function(){
     $auth=\App\Http\Controllers\StorePortalAuthController::class;
     $portal=\App\Http\Controllers\StorePortalController::class;
