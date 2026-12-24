@@ -2,19 +2,20 @@
 @section('title','Adivina la portada · SoloDiscos')
 @section('content')
 <link rel="stylesheet" href="{{ asset('cover-game.css') }}?v=3">
-<script src="{{ asset('cover-game.js') }}?v=3" defer></script>
+<script src="{{ asset('cover-game.js') }}?v=4" defer></script>
 <section class="cover-game" data-cover-game data-csrf="{{ csrf_token() }}"
     data-start="{{ route('games.start') }}" data-question="{{ route('games.question') }}"
     data-begin="{{ route('games.begin') }}" data-answer="{{ route('games.answer') }}"
-    data-finished="{{ $finished ?? '' }}" data-finished-total="{{ $finishedTotal }}" data-finished-correct="{{ $finishedCorrect }}">
+    data-finished="{{ $finished ?? '' }}" data-finished-total="{{ $finishedTotal }}" data-finished-correct="{{ $finishedCorrect }}"
+    data-month="{{ $month }}" data-browse-ranking="{{ request()->filled('ranking') ? '1' : '0' }}">
     @include('games.navigation')
     <header class="game-heading">
         <div>
             <span class="eyebrow">Juegos musicales</span>
             <h1>Adivina la portada</h1>
-            <p>Tienes siete segundos para reconocer la portada. Cada acierto vale 100 puntos, más hasta 100 por rapidez.</p>
+            <p>Tienes siete segundos por portada. Cada acierto suma de 100 a 200 puntos. Cada error resta 50, con un mínimo de 0.</p>
         </div>
-        <div class="game-best"><small>Tu récord</small><strong data-game-best>0</strong></div>
+        <div class="game-best"><small>Tu récord del mes</small><strong data-game-best>0</strong></div>
     </header>
         <div class="game-board">
             <div class="game-top">
@@ -41,9 +42,9 @@
                 <h2>¡Ronda completada!</h2>
                 <p data-game-result></p>
                 @if($player)
-                    <form method="post" action="{{ route('games.save') }}">@csrf<button>Guardar en el ranking</button></form>
+                    <p>Tus puntos se guardan automáticamente en el ranking mensual.</p>
                 @else
-                    <p>Inicia sesión o crea una cuenta para guardar tu puntuación.</p>
+                    <p>Inicia sesión o crea una cuenta para sumar esta partida al ranking mensual.</p>
                     <div class="game-account-forms">
                         <form method="post" action="{{ route('games.account') }}">
                             @csrf<input type="hidden" name="mode" value="login">
@@ -68,16 +69,10 @@
             </div>
         </div>
         <noscript><p>Activa JavaScript para jugar.</p></noscript>
-    <section class="panel game-ranking">
-        <h2>Ranking de portadas</h2>
+    <section class="panel game-ranking" id="game-ranking">
+        <h2>Ranking mensual de portadas</h2>
         @if($player)<form action="{{ route('games.logout') }}" method="post">@csrf <span>{{ $player->name }}</span> <button class="link">Cerrar sesión</button></form>@endif
-        <table><thead><tr><th>Posición</th><th>Jugador</th><th>Puntos</th></tr></thead><tbody>
-        @forelse($ranking as $row)
-            <tr><td>{{ $loop->iteration }}</td><td>{{ $row->name }}</td><td>{{ $row->points }}</td></tr>
-        @empty
-            <tr><td colspan="3">Sé el primero en guardar tu puntaje.</td></tr>
-        @endforelse
-        </tbody></table>
+        @include('games.ranking-table')
     </section>
 </section>
 @endsection

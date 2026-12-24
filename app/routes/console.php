@@ -5,6 +5,11 @@ use Illuminate\Support\Facades\Schedule;
 
 use App\Models\Store;
 use App\Services\ScrapeDispatcher;
+use App\Services\MonthlyGameRanking;
+
+Schedule::call(fn () => app(MonthlyGameRanking::class)->closePastMonths())->hourly()
+    ->name('games:close-monthly-rankings')->withoutOverlapping()
+    ->when(fn () => \Illuminate\Support\Facades\Schema::hasTable('game_monthly_scores'));
 
 Schedule::call(fn () => \Illuminate\Support\Facades\DB::table('discogs_texts')->where('expires_at','<=',now())
     ->where(fn ($query) => $query->whereNull('source_hash')->orWhere('expires_at','<=',now()->subDay()))

@@ -66,16 +66,21 @@ class CoverGameTest extends TestCase
             ->assertJsonMissingPath('record')->assertDontSee('https://music.example/cover.jpg');
     }
 
-    public function test_customer_can_register_and_save_only_a_completed_server_score(): void
+    public function test_registering_saves_guest_points_and_authenticated_answers_save_automatically(): void
     {
+        $month = \App\Services\MonthlyGameRanking::month();
+        $this->withSession(['cover_game'=>['guest_events'=>['guest-event'=>['delta'=>160,'month'=>$month]]]]);
         $this->post(route('games.account'),['mode'=>'register','name'=>'Melómano','email'=>'player@example.com',
             'password'=>'Secret123!','password_confirmation'=>'Secret123!'])->assertRedirect(route('games.covers'));
         $this->assertAuthenticated('customer');
         $this->assertGuest('web');
-        $this->post(route('games.save'),['score'=>10])->assertForbidden();
-        $this->withSession(['cover_game'=>['finished'=>true,'score'=>7,'points'=>1120,'rounds'=>array_fill(0,10,[])]])
-            ->post(route('games.save'),['score'=>10])->assertRedirect(route('games.covers'));
-        $this->assertDatabaseHas('cover_game_scores',['score'=>7,'points'=>1120]);
+        $this->assertDatabaseHas('game_monthly_scores',['game'=>'covers','month'=>$month,'points'=>160]);
+        $round = ['record'=>['title'=>'Album','artist'=>'Artist','image'=>'https://music.example/cover.jpg','url'=>'/album/album/cd'],
+            'choices'=>[],'correct'=>1];
+        $game = ['rounds'=>[$round],'index'=>0,'score'=>0,'points'=>25,'answered'=>false,'finished'=>false,'token'=>'wrong','deadline'=>microtime(true)+5];
+        $this->withSession(['cover_game'=>$game])->postJson(route('games.answer'),['token'=>'wrong','choice'=>2])
+            ->assertOk()->assertJsonPath('earned',-50)->assertJsonPath('score',0);
+        $this->assertDatabaseHas('game_monthly_scores',['game'=>'covers','month'=>$month,'points'=>110]);
         $this->get('/juegos')->assertOk()->assertSee('Melómano')->assertDontSee('player@example.com');
     }
 }

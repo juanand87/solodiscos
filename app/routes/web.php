@@ -15,9 +15,8 @@ Route::prefix('juegos')->controller(\App\Http\Controllers\CoverGameController::c
     Route::post('/pregunta','question')->middleware('throttle:30,1,game-question:')->block(90,90)->name('games.question');
     Route::post('/tiempo','begin')->middleware('throttle:30,1,game-time:')->block(90,90)->name('games.begin');
     Route::post('/respuesta','answer')->middleware('throttle:30,1,game-answer:')->block(90,90)->name('games.answer');
-    Route::post('/cuenta','account')->middleware('throttle:5,1,game-account:')->name('games.account');
-    Route::post('/ranking','save')->middleware('throttle:10,1,game-save:')->name('games.save');
-    Route::post('/salir','logout')->name('games.logout');
+    Route::post('/cuenta','account')->middleware('throttle:5,1,game-account:')->block(90,90)->name('games.account');
+    Route::post('/salir','logout')->block(90,90)->name('games.logout');
 });
 Route::get('/novedades',[\App\Http\Controllers\NoveltiesController::class,'index'])->name('novelties');
 Route::post('/discos/{album}/aviso/{format}',[\App\Http\Controllers\AvailabilityAlertController::class,'subscribe'])->whereNumber('album')->where('format','cd|vinyl')->middleware('throttle:availability-subscribe')->name('availability.subscribe');
@@ -164,6 +163,7 @@ Route::middleware('auth:web')->prefix('admin')->group(function() {
     Route::put('/solicitudes-tiendas/{correction}', [\App\Http\Controllers\PortalAdminController::class,'review'])->name('admin.corrections.review');
     Route::get('/',[AdminController::class,'index'])->name('admin');
     Route::get('/rankings',[\App\Http\Controllers\RankingController::class,'index'])->name('admin.rankings');
+    Route::get('/juegos/rankings',\App\Http\Controllers\GameRankingAdminController::class)->name('admin.games.rankings');
     Route::get('/rankings/estadisticas',[\App\Http\Controllers\RankingController::class,'index'])->name('admin.rankings.statistics');
     Route::get('/rankings/{store}/comparados/{condition}',[\App\Http\Controllers\RankingController::class,'sample'])->where('condition','new|used|all')->name('admin.rankings.sample');
     Route::get('/estadisticas',[\App\Http\Controllers\StatisticsController::class,'index'])->name('statistics.index');

@@ -3,23 +3,22 @@
 namespace App\Http\Controllers;
 
 use App\Models\{CustomerAccount,CoverFingerprint,Offer};
-use App\Services\{AlbumUrl,GameScoring,StoreClient};
+use App\Services\{AlbumUrl,GameScoring,MonthlyGameRanking,StoreClient};
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\{Auth,Cache,DB,Hash};
+use Illuminate\Support\Facades\{Auth,Cache,Hash};
 use Illuminate\Support\Str;
 
 class CoverGameController extends Controller
 {
-    public function index()
+    public function index(MonthlyGameRanking $rankings)
     {
         $player = Auth::guard('customer')->user();
-        $ranking = DB::table('cover_game_scores')->join('customer_accounts','customer_accounts.id','=','cover_game_scores.customer_account_id')
-            ->whereNotNull('points')->orderByDesc('points')->orderBy('cover_game_scores.updated_at')->limit(20)
-            ->get(['customer_accounts.name','cover_game_scores.points']);
+        $month = MonthlyGameRanking::month();
+        $ranking = $rankings->standings('covers',$month)->paginate(10,['*'],'ranking')->fragment('game-ranking');
         $finished = session('cover_game.finished') ? session('cover_game.points') : null;
         $finishedCorrect = session('cover_game.score',0);
         $finishedTotal = count(session('cover_game.rounds',[]));
-        return view('games.covers',compact('player','ranking','finished','finishedTotal','finishedCorrect'));
+        return view('games.covers',compact('player','ranking','month','finished','finishedTotal','finishedCorrect'));
     }
 
     private function records()
@@ -94,17 +93,26 @@ class CoverGameController extends Controller
         return response()->json(['seconds'=>max(0,$game['deadline']-microtime(true))]);
     }
 
-    public function answer(Request $request)
+    public function answer(Request $request, MonthlyGameRanking $rankings)
     {
         $data = $request->validate(['token'=>'required|string','choice'=>'nullable|integer|between:0,2']);
         $game = $this->activeQuestion($request);
         abort_unless(isset($game['deadline']),409);
         $round = $game['rounds'][$game['index']];
         $choice = $data['choice'] ?? null;
-        $earned = $choice !== null && (int)$choice === $round['correct']
-            ? GameScoring::points($game['deadline'],GameScoring::COVER_SECONDS,microtime(true)) : 0;
-        if ($earned) $game['score']++;
-        $game['points'] = ($game['points']??0)+$earned;
+        $receivedAt = microtime(true);
+        $earned = 0;
+        if ($choice !== null && $receivedAt <= $game['deadline']+GameScoring::NETWORK_GRACE) {
+            $earned = (int)$choice === $round['correct']
+                ? GameScoring::points($game['deadline'],GameScoring::COVER_SECONDS,$receivedAt) : GameScoring::WRONG_ANSWER;
+        }
+        if ($earned > 0) $game['score']++;
+        $game['points'] = max(0,($game['points']??0)+$earned);
+        if ($player = Auth::guard('customer')->user()) {
+            $rankings->update($player,'covers',$earned,$game['token']);
+        } else {
+            $game['guest_events'][$game['token']] = ['delta'=>$earned,'month'=>MonthlyGameRanking::month()];
+        }
         $game['answered'] = true;
         $request->session()->put('cover_game',$game);
         return response()->json(['correct'=>$earned>0,'correctIndex'=>$round['correct'],'record'=>$round['record'],'score'=>$game['points'],'earned'=>$earned]);
@@ -140,7 +148,7 @@ class CoverGameController extends Controller
         });
     }
 
-    public function account(Request $request)
+    public function account(Request $request, MonthlyGameRanking $rankings)
     {
         $data = $request->validate(['email'=>'required|email|max:255','password'=>'required|string|max:128','mode'=>'required|in:login,register']);
         $email = strtolower($data['email']);
@@ -154,30 +162,18 @@ class CoverGameController extends Controller
             return back()->withErrors(['email'=>'Correo o contraseña incorrectos.']);
         }
         $request->session()->regenerate();
+        $events = $request->session()->get('cover_game.guest_events',[]);
+        foreach ($events as $event=>$data) {
+            if ($data['month'] === MonthlyGameRanking::month()) $rankings->update($guard->user(),'covers',$data['delta'],$event);
+        }
+        $request->session()->forget('cover_game.guest_events');
         return redirect()->route($request->input('return_to') === 'trivia' ? 'games.trivia' : 'games.covers');
-    }
-
-    public function save(Request $request)
-    {
-        $player = Auth::guard('customer')->user();
-        abort_unless($player && $request->session()->get('cover_game.finished'),403);
-        $score = (int)$request->session()->get('cover_game.score');
-        $points = $request->session()->get('cover_game.points');
-        abort_if($points === null,422,'Juega una nueva partida para guardar los puntos.');
-        abort_unless(count($request->session()->get('cover_game.rounds',[])) === 10,422,'El ranking requiere una partida de diez preguntas.');
-        DB::transaction(function () use ($player,$score,$points) {
-            CustomerAccount::whereKey($player->id)->lockForUpdate()->firstOrFail();
-            $row = DB::table('cover_game_scores')->where('customer_account_id',$player->id);
-            $previous = $row->first();
-            if (!$previous) $row->insert(['customer_account_id'=>$player->id,'score'=>$score,'points'=>$points,'created_at'=>now(),'updated_at'=>now()]);
-            elseif ($previous->points === null || $points > $previous->points) $row->update(['score'=>$score,'points'=>$points,'updated_at'=>now()]);
-        });
-        return redirect()->route('games.covers')->with('status','Tu puntaje quedó registrado en el ranking.');
     }
 
     public function logout(Request $request)
     {
         Auth::guard('customer')->logout();
+        $request->session()->forget('cover_game');
         $request->session()->regenerate();
         return redirect()->route('games.covers');
     }

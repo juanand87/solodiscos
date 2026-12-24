@@ -55,8 +55,8 @@
                     const result = await post('answer',{id:round.id,choice});
                     buttons[result.correctIndex].classList.add('is-correct');
                     if (choice !== null && choice !== result.correctIndex) buttons[choice].classList.add('is-wrong');
-                    feedback.textContent = result.earned ? '¡Correcto! +' + result.earned + ' puntos.'
-                        : (choice === null ? '¡Se acabó el tiempo! ' : '') + 'La respuesta era ' + round.options[result.correctIndex] + '.';
+                    feedback.textContent = result.earned > 0 ? '¡Correcto! +' + result.earned + ' puntos.'
+                        : (result.earned < 0 ? '−50 puntos. ' : '¡Se acabó el tiempo! ') + 'La respuesta era ' + round.options[result.correctIndex] + '.';
                     find('score').textContent = result.score;
                     next.textContent = round.index === 3 ? 'Ver resultado' : 'Siguiente pregunta →';
                 } catch (error) {

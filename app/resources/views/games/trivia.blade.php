@@ -2,12 +2,12 @@
 @section('title','Trivia musical · SoloDiscos')
 @section('content')
 <link rel="stylesheet" href="{{ asset('cover-game.css') }}?v=3">
-<script src="{{ asset('trivia-game.js') }}?v=1" defer></script>
+<script src="{{ asset('trivia-game.js') }}?v=2" defer></script>
 <section class="cover-game">
     @include('games.navigation')
     <header class="game-heading"><div>
         <h1>Trivia musical</h1>
-        <p>Tres preguntas al día, diez segundos por pregunta. Cada acierto vale 100 puntos, más hasta 100 por rapidez.</p>
+        <p>Tres preguntas al día, diez segundos por pregunta. Cada acierto suma de 100 a 200 puntos. Cada error resta 50, con un mínimo de 0.</p>
     </div></header>
     @if($player)
         <section class="game-board trivia-board" data-trivia data-csrf="{{ csrf_token() }}"
@@ -45,15 +45,9 @@
             </div>
         </section>
     @endif
-    <section class="panel game-ranking">
-        <h2>Ranking de trivia</h2>
-        <table><thead><tr><th>Posición</th><th>Jugador</th><th>Puntos acumulados</th></tr></thead><tbody>
-        @forelse($ranking as $row)
-            <tr><td>{{ $loop->iteration }}</td><td>{{ $row->name }}</td><td>{{ $row->points }}</td></tr>
-        @empty
-            <tr><td colspan="3">Todavía no hay puntajes.</td></tr>
-        @endforelse
-        </tbody></table>
+    <section class="panel game-ranking" id="game-ranking">
+        <h2>Ranking mensual de trivia</h2>
+        @include('games.ranking-table')
     </section>
 </section>
 @endsection

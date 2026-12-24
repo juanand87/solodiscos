@@ -7,6 +7,7 @@ class GameScoring
     public const COVER_SECONDS = 7;
     public const TRIVIA_SECONDS = 10;
     public const NETWORK_GRACE = 0.75;
+    public const WRONG_ANSWER = -50;
 
     public static function points(float $deadline, int $seconds, float $receivedAt): int
     {

@@ -6,7 +6,8 @@
     const next = find('next'), album = find('album'), feedback = find('feedback'), clock = find('clock');
     let score = 0, total = 10, token, timer, answered = true, nextAction;
     let best = 0;
-    try { best = Math.max(0, Number(localStorage.getItem('solodiscos-cover-points')) || 0); } catch {}
+    const bestKey = 'solodiscos-cover-points-' + game.dataset.month;
+    try { best = Math.max(0, Number(localStorage.getItem(bestKey)) || 0); } catch {}
     find('best').textContent = best;
     art.addEventListener('contextmenu', event => event.preventDefault());
     art.addEventListener('dragstart', event => event.preventDefault());
@@ -27,7 +28,7 @@
         if (score > best) {
             best = score;
             find('best').textContent = best;
-            try { localStorage.setItem('solodiscos-cover-points', String(best)); } catch {}
+            try { localStorage.setItem(bestKey, String(best)); } catch {}
         }
     }
 
@@ -77,7 +78,8 @@
             image.alt = result.record.artist + ' — ' + result.record.title;
             art.classList.add('is-revealed');
             image.src = result.record.image;
-            feedback.textContent = result.correct ? '¡Correcto! +' + result.earned + ' puntos.' : (choice === null ? '¡Se acabó el tiempo! ' : '') + 'Era ' + result.record.title + ' de ' + result.record.artist + '.';
+            feedback.textContent = result.correct ? '¡Correcto! +' + result.earned + ' puntos.'
+                : (result.earned < 0 ? '−50 puntos. ' : '¡Se acabó el tiempo! ') + 'Era ' + result.record.title + ' de ' + result.record.artist + '.';
             updateScore(result.score);
             find('progress').value = Number(find('progress').value) + 1;
             album.href = result.record.url;
@@ -166,5 +168,6 @@
         total = Number(game.dataset.finishedTotal);
         finish(Number(game.dataset.finished),Number(game.dataset.finishedCorrect));
     }
+    else if (game.dataset.browseRanking === '1') continueWith('Jugar',start);
     else start();
 })();

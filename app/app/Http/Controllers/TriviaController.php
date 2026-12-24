@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\CustomerAccount;
-use App\Services\GameScoring;
+use App\Services\{GameScoring,MonthlyGameRanking};
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{Auth,DB};
 
@@ -12,13 +12,10 @@ class TriviaController extends Controller
     private const DAILY_LIMIT = 3;
     private const TIMEZONE = 'America/Santiago';
 
-    public function index()
+    public function index(MonthlyGameRanking $rankings)
     {
         $player = Auth::guard('customer')->user();
-        $ranking = DB::table('trivia_answers')->join('customer_accounts','customer_accounts.id','=','trivia_answers.customer_account_id')
-            ->whereNotNull('points')->groupBy('customer_accounts.id','customer_accounts.name')
-            ->selectRaw('customer_accounts.name, SUM(points) AS points')
-            ->orderByDesc('points')->orderBy('customer_accounts.id')->limit(20)->get();
+        $ranking = $rankings->standings('trivia',MonthlyGameRanking::month())->paginate(10,['*'],'ranking')->fragment('game-ranking');
 
         return view('games.trivia',compact('player','ranking'));
     }
@@ -61,28 +58,35 @@ class TriviaController extends Controller
         });
     }
 
-    public function answer(Request $request)
+    public function answer(Request $request, MonthlyGameRanking $rankings)
     {
         $player = Auth::guard('customer')->user();
         abort_unless($player,401);
         $data = $request->validate(['id'=>'required|integer','choice'=>'nullable|integer|between:0,2']);
         $receivedAt = microtime(true);
 
-        return DB::transaction(function () use ($player,$data,$receivedAt) {
+        return DB::transaction(function () use ($player,$data,$receivedAt,$rankings) {
+            CustomerAccount::whereKey($player->id)->lockForUpdate()->firstOrFail();
             $answers = DB::table('trivia_answers')->where('customer_account_id',$player->id);
             $attempt = (clone $answers)->where('id',$data['id'])->lockForUpdate()->first();
             abort_unless($attempt,404);
             $question = DB::table('trivia_questions')->find($attempt->trivia_question_id);
             $choice = $data['choice'] ?? null;
-            $points = $attempt->points;
-            if ($points === null) {
-                $points = $choice !== null && (int)$choice === (int)$question->correct_index
-                    ? GameScoring::points((float)$attempt->deadline,GameScoring::TRIVIA_SECONDS,$receivedAt) : 0;
-                (clone $answers)->where('id',$attempt->id)->update(['points'=>$points,'choice'=>$choice]);
+            $day = (clone $answers)->where('played_on',$attempt->played_on);
+            $score = (int)$day->sum('points');
+            $earned = (int)$attempt->points;
+            if ($attempt->points === null) {
+                if ($choice !== null && $receivedAt <= (float)$attempt->deadline+GameScoring::NETWORK_GRACE) {
+                    $earned = (int)$choice === (int)$question->correct_index
+                        ? GameScoring::points((float)$attempt->deadline,GameScoring::TRIVIA_SECONDS,$receivedAt) : GameScoring::WRONG_ANSWER;
+                }
+                $updated = max(0,$score+$earned);
+                (clone $answers)->where('id',$attempt->id)->update(['points'=>$updated-$score,'choice'=>$choice]);
+                $rankings->update($player,'trivia',$earned);
+                $score = $updated;
             }
 
-            return response()->json(['earned'=>(int)$points,'correctIndex'=>(int)$question->correct_index,
-                'score'=>(int)$answers->where('played_on',$attempt->played_on)->sum('points')]);
+            return response()->json(['earned'=>$earned,'correctIndex'=>(int)$question->correct_index,'score'=>$score]);
         });
     }
 }

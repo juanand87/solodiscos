@@ -35,6 +35,7 @@ class MusicTriviaTest extends TestCase
             $score += $earned;
             $this->postJson(route('games.trivia.answer'),['id'=>$id,'choice'=>2])->assertJsonPath('score',$score);
         }
+        $this->assertDatabaseHas('game_monthly_scores',['game'=>'trivia','customer_account_id'=>$player->id,'points'=>$score]);
         $this->postJson(route('games.trivia.question'))->assertJsonPath('finished',true)->assertJsonPath('score',$score);
         $this->assertDatabaseCount('trivia_answers',3);
         $this->travel(1)->day();
