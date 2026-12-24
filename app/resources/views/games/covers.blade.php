@@ -2,7 +2,8 @@
 @section('title','Adivina la portada · SoloDiscos')
 @section('content')
 <link rel="stylesheet" href="{{ asset('cover-game.css') }}?v=3">
-<script src="{{ asset('cover-game.js') }}?v=4" defer></script>
+<script src="{{ asset('game-request.js') }}?v=1" defer></script>
+<script src="{{ asset('cover-game.js') }}?v=5" defer></script>
 <section class="cover-game" data-cover-game data-csrf="{{ csrf_token() }}"
     data-start="{{ route('games.start') }}" data-question="{{ route('games.question') }}"
     data-begin="{{ route('games.begin') }}" data-answer="{{ route('games.answer') }}"

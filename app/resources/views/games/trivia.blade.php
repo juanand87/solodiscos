@@ -2,7 +2,8 @@
 @section('title','Trivia musical · SoloDiscos')
 @section('content')
 <link rel="stylesheet" href="{{ asset('cover-game.css') }}?v=3">
-<script src="{{ asset('trivia-game.js') }}?v=2" defer></script>
+<script src="{{ asset('game-request.js') }}?v=1" defer></script>
+<script src="{{ asset('trivia-game.js') }}?v=3" defer></script>
 <section class="cover-game">
     @include('games.navigation')
     <header class="game-heading"><div>

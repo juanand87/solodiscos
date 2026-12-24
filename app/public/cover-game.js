@@ -12,15 +12,7 @@
     art.addEventListener('contextmenu', event => event.preventDefault());
     art.addEventListener('dragstart', event => event.preventDefault());
 
-    async function post(action, data = {}) {
-        const response = await fetch(game.dataset[action], {
-            method:'POST', headers:{'Accept':'application/json','Content-Type':'application/json','X-CSRF-TOKEN':game.dataset.csrf},
-            body:JSON.stringify(data),
-        });
-        const result = await response.json();
-        if (!response.ok) throw new Error(result.message || 'No pudimos continuar.');
-        return result;
-    }
+    const post = (action, data) => window.postGameRequest(game.dataset[action],game.dataset.csrf,data);
 
     function updateScore(value) {
         score = value;
