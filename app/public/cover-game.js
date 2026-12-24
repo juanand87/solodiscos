@@ -6,7 +6,7 @@
     const next = find('next'), album = find('album'), feedback = find('feedback'), clock = find('clock');
     let score = 0, total = 10, token, timer, answered = true, nextAction;
     let best = 0;
-    try { best = Math.max(0, Number(localStorage.getItem('solodiscos-cover-best')) || 0); } catch {}
+    try { best = Math.max(0, Number(localStorage.getItem('solodiscos-cover-points')) || 0); } catch {}
     find('best').textContent = best;
     art.addEventListener('contextmenu', event => event.preventDefault());
     art.addEventListener('dragstart', event => event.preventDefault());
@@ -27,16 +27,16 @@
         if (score > best) {
             best = score;
             find('best').textContent = best;
-            try { localStorage.setItem('solodiscos-cover-best', String(best)); } catch {}
+            try { localStorage.setItem('solodiscos-cover-points', String(best)); } catch {}
         }
     }
 
-    function finish(value) {
+    function finish(value, correct) {
         clearInterval(timer);
         updateScore(value);
         find('play').hidden = true;
         find('finish').hidden = false;
-        find('result').textContent = score + ' de ' + total + ' portadas acertadas.';
+        find('result').textContent = score + ' puntos · ' + correct + ' de ' + total + ' portadas acertadas.';
     }
 
     function continueWith(label, action = show) {
@@ -57,7 +57,7 @@
         album.hidden = true;
         options.replaceChildren();
         feedback.textContent = 'Cargando portada…';
-        clock.textContent = '5 s';
+        clock.textContent = '7 s';
         clock.classList.remove('is-urgent');
     }
 
@@ -77,7 +77,7 @@
             image.alt = result.record.artist + ' — ' + result.record.title;
             art.classList.add('is-revealed');
             image.src = result.record.image;
-            feedback.textContent = result.correct ? '¡Correcto!' : (choice === null ? '¡Se acabó el tiempo! ' : '') + 'Era ' + result.record.title + ' de ' + result.record.artist + '.';
+            feedback.textContent = result.correct ? '¡Correcto! +' + result.earned + ' puntos.' : (choice === null ? '¡Se acabó el tiempo! ' : '') + 'Era ' + result.record.title + ' de ' + result.record.artist + '.';
             updateScore(result.score);
             find('progress').value = Number(find('progress').value) + 1;
             album.href = result.record.url;
@@ -94,7 +94,7 @@
         resetQuestion();
         try {
             const round = await post('question');
-            if (round.finished) { finish(round.score); return; }
+            if (round.finished) { finish(round.score,round.correct); return; }
             total = round.total;
             find('round').textContent = 'Pregunta ' + round.index + ' de ' + total;
             find('progress').max = total;
@@ -164,7 +164,7 @@
     find('replay').addEventListener('click', start);
     if (game.dataset.finished !== '') {
         total = Number(game.dataset.finishedTotal);
-        finish(Number(game.dataset.finished));
+        finish(Number(game.dataset.finished),Number(game.dataset.finishedCorrect));
     }
     else start();
 })();

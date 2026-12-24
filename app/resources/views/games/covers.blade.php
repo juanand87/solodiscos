@@ -1,17 +1,18 @@
 @extends('layout')
 @section('title','Adivina la portada · SoloDiscos')
 @section('content')
-<link rel="stylesheet" href="{{ asset('cover-game.css') }}?v=2">
-<script src="{{ asset('cover-game.js') }}?v=2" defer></script>
+<link rel="stylesheet" href="{{ asset('cover-game.css') }}?v=3">
+<script src="{{ asset('cover-game.js') }}?v=3" defer></script>
 <section class="cover-game" data-cover-game data-csrf="{{ csrf_token() }}"
     data-start="{{ route('games.start') }}" data-question="{{ route('games.question') }}"
     data-begin="{{ route('games.begin') }}" data-answer="{{ route('games.answer') }}"
-    data-finished="{{ $finished ?? '' }}" data-finished-total="{{ $finishedTotal }}">
+    data-finished="{{ $finished ?? '' }}" data-finished-total="{{ $finishedTotal }}" data-finished-correct="{{ $finishedCorrect }}">
+    @include('games.navigation')
     <header class="game-heading">
         <div>
             <span class="eyebrow">Juegos musicales</span>
             <h1>Adivina la portada</h1>
-            <p>Reconoce el disco detrás de la imagen borrosa. Tienes cinco segundos para elegir entre tres alternativas.</p>
+            <p>Tienes siete segundos para reconocer la portada. Cada acierto vale 100 puntos, más hasta 100 por rapidez.</p>
         </div>
         <div class="game-best"><small>Tu récord</small><strong data-game-best>0</strong></div>
     </header>
@@ -20,7 +21,7 @@
                 <span data-game-round>Pregunta 1</span>
                 <progress data-game-progress aria-label="Preguntas completadas" max="10" value="0"></progress>
                 <strong><span data-game-score>0</span> puntos</strong>
-                <strong class="game-clock" data-game-clock aria-label="Tiempo restante">5 s</strong>
+                <strong class="game-clock" data-game-clock aria-label="Tiempo restante">7 s</strong>
             </div>
             <div class="game-play" data-game-play>
                 <div class="game-art" data-game-art>
@@ -72,7 +73,7 @@
         @if($player)<form action="{{ route('games.logout') }}" method="post">@csrf <span>{{ $player->name }}</span> <button class="link">Cerrar sesión</button></form>@endif
         <table><thead><tr><th>Posición</th><th>Jugador</th><th>Puntos</th></tr></thead><tbody>
         @forelse($ranking as $row)
-            <tr><td>{{ $loop->iteration }}</td><td>{{ $row->name }}</td><td>{{ $row->score }}</td></tr>
+            <tr><td>{{ $loop->iteration }}</td><td>{{ $row->name }}</td><td>{{ $row->points }}</td></tr>
         @empty
             <tr><td colspan="3">Sé el primero en guardar tu puntaje.</td></tr>
         @endforelse

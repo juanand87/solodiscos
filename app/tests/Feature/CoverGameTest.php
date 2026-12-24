@@ -42,7 +42,7 @@ class CoverGameTest extends TestCase
             'choices'=>[],'correct'=>1];
         $game = ['rounds'=>[$round],'index'=>0,'score'=>0,'answered'=>false,'finished'=>false,'token'=>'test','deadline'=>microtime(true)+5];
         $this->withSession(['cover_game'=>$game])->postJson(route('games.answer'),['token'=>'test','choice'=>1])
-            ->assertOk()->assertJsonPath('score',1);
+            ->assertOk()->assertJsonPath('correct',true)->assertJsonPath('score',fn ($score) => $score > 100 && $score <= 200);
         $this->postJson(route('games.answer'),['token'=>'test','choice'=>1])->assertConflict();
         $game['deadline'] = microtime(true)-1;
         $this->withSession(['cover_game'=>$game])->postJson(route('games.answer'),['token'=>'test','choice'=>1])
@@ -73,9 +73,9 @@ class CoverGameTest extends TestCase
         $this->assertAuthenticated('customer');
         $this->assertGuest('web');
         $this->post(route('games.save'),['score'=>10])->assertForbidden();
-        $this->withSession(['cover_game'=>['finished'=>true,'score'=>7,'rounds'=>array_fill(0,10,[])]])
+        $this->withSession(['cover_game'=>['finished'=>true,'score'=>7,'points'=>1120,'rounds'=>array_fill(0,10,[])]])
             ->post(route('games.save'),['score'=>10])->assertRedirect(route('games.covers'));
-        $this->assertDatabaseHas('cover_game_scores',['score'=>7]);
+        $this->assertDatabaseHas('cover_game_scores',['score'=>7,'points'=>1120]);
         $this->get('/juegos')->assertOk()->assertSee('Melómano')->assertDontSee('player@example.com');
     }
 }

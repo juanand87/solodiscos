@@ -5,6 +5,11 @@ use App\Http\Controllers\{AdminController,CatalogController,CoverController};
 Route::post('/visita/confirmar', [\App\Services\WebTraffic::class, 'confirm'])->name('traffic.confirm');
 Route::get('/',[CatalogController::class,'index'])->name('catalog');
 Route::get('/juegos',[\App\Http\Controllers\CoverGameController::class,'index'])->name('games.covers');
+Route::get('/juegos/trivia',[\App\Http\Controllers\TriviaController::class,'index'])->name('games.trivia');
+Route::post('/juegos/trivia/pregunta',[\App\Http\Controllers\TriviaController::class,'question'])
+    ->middleware('throttle:20,1,trivia-question:')->name('games.trivia.question');
+Route::post('/juegos/trivia/respuesta',[\App\Http\Controllers\TriviaController::class,'answer'])
+    ->middleware('throttle:20,1,trivia-answer:')->name('games.trivia.answer');
 Route::prefix('juegos')->controller(\App\Http\Controllers\CoverGameController::class)->group(function () {
     Route::post('/iniciar','start')->middleware('throttle:10,1,game-start:')->block(90,90)->name('games.start');
     Route::post('/pregunta','question')->middleware('throttle:30,1,game-question:')->block(90,90)->name('games.question');
