@@ -1,9 +1,9 @@
 @extends('layout')
 @section('title','Adivina la portada · SoloDiscos')
 @section('content')
-<link rel="stylesheet" href="{{ asset('cover-game.css') }}?v=3">
+<link rel="stylesheet" href="{{ asset('cover-game.css') }}?v=4">
 <script src="{{ asset('game-request.js') }}?v=1" defer></script>
-<script src="{{ asset('cover-game.js') }}?v=5" defer></script>
+<script src="{{ asset('cover-game.js') }}?v=7" defer></script>
 <section class="cover-game" data-cover-game data-csrf="{{ csrf_token() }}"
     data-start="{{ route('games.start') }}" data-question="{{ route('games.question') }}"
     data-begin="{{ route('games.begin') }}" data-answer="{{ route('games.answer') }}"
@@ -20,6 +20,7 @@
     </header>
         <div class="game-board">
             <div class="game-top">
+                <a class="game-exit" href="{{ route('games.covers',['ranking'=>1]) }}#game-ranking" aria-label="Salir de la partida y ver el ranking">Salir</a>
                 <span data-game-round>Pregunta 1</span>
                 <progress data-game-progress aria-label="Preguntas completadas" max="10" value="0"></progress>
                 <strong><span data-game-score>0</span> puntos</strong>
@@ -34,7 +35,7 @@
                     <div class="game-options" data-game-options></div>
                     <p data-game-feedback role="status" aria-live="polite"></p>
                     <div class="game-actions">
-                        <a data-game-album hidden>Ver disco y comparar precios ↗</a>
+                        <a data-game-album hidden>Ver disco<span class="game-link-detail"> y comparar precios</span> ↗</a>
                         <button type="button" data-game-next hidden>Siguiente portada →</button>
                     </div>
                 </div>

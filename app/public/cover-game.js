@@ -26,6 +26,7 @@
 
     function finish(value, correct) {
         clearInterval(timer);
+        document.documentElement.classList.remove('playing-covers');
         updateScore(value);
         find('play').hidden = true;
         find('finish').hidden = false;
@@ -77,7 +78,7 @@
             album.href = result.record.url;
             album.hidden = false;
             continueWith(Number(find('progress').value) === total ? 'Ver resultado →' : 'Siguiente portada →');
-            next.focus();
+            next.focus({preventScroll:true});
         } catch (error) {
             feedback.textContent = error.message;
             continueWith('Continuar →');
@@ -141,6 +142,7 @@
     }
 
     async function start() {
+        document.documentElement.classList.add('playing-covers');
         resetQuestion();
         updateScore(0);
         find('finish').hidden = true;

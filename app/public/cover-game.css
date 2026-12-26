@@ -40,4 +40,41 @@
 .trivia-board{max-width:720px;margin:0 auto}
 .trivia-board .game-top{justify-content:space-between;flex-wrap:wrap}
 .cover-game [hidden]{display:none!important}
+.game-exit{display:none}
 @media(max-width:720px){.game-board{padding:16px}.game-play{grid-template-columns:1fr;gap:20px}.game-art{max-width:340px;width:100%;margin:auto}.game-top{gap:10px;font-size:12px}.cover-game .game-heading{align-items:flex-start}.game-best{padding:8px 12px;min-width:78px}.game-best strong{font-size:24px}}
+
+/* Only the active cover round fills the phone. Results and rankings scroll normally. */
+@media (max-width:720px), (max-height:540px) and (orientation:landscape) {
+    html.playing-covers,html.playing-covers body{overflow:hidden;overscroll-behavior:none}
+    .playing-covers [data-cover-game] .game-board{
+        position:fixed;inset:0;z-index:10000;box-sizing:border-box;
+        height:100vh;height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr);
+        padding:max(6px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));
+        border:0;border-radius:0;margin:0;gap:clamp(5px,1.3dvh,14px);
+    }
+    .playing-covers .game-top{font-size:13px;line-height:1.2;gap:8px;margin:0;white-space:nowrap}
+    .playing-covers .game-top progress{width:0;flex:1}
+    .playing-covers .game-clock{min-width:38px;padding:7px 5px}
+    .playing-covers .game-exit{display:inline-flex;align-items:center;min-height:40px;padding:0 5px;text-decoration:underline}
+    .playing-covers .game-play{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;gap:clamp(6px,1.5dvh,16px);min-height:0}
+    .playing-covers .game-art{width:auto;height:100%;max-width:100%;max-height:100%;min-height:0;min-width:0;justify-self:center;margin:0;align-self:center}
+    .playing-covers .game-art img{min-width:0;min-height:0}
+    .playing-covers .game-controls{min-width:0}
+    .playing-covers .game-controls h2{font-size:19px;line-height:1.2;margin:0 0 8px}
+    .playing-covers .game-options{gap:6px}
+    .playing-covers .game-options button{min-width:0;min-height:46px;gap:10px;padding:6px 10px;font-size:14px;line-height:1.2}
+    .playing-covers .game-option-text{min-width:0;flex:1}
+    .playing-covers .game-option-text strong,.playing-covers .game-option-text small{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+    .playing-covers .game-option-text small{font-size:12px;line-height:1.2}
+    .playing-covers [data-game-feedback]{font-size:13px;line-height:1.25;margin:6px 0;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+    .playing-covers .game-actions{flex-wrap:nowrap;gap:6px}
+    .playing-covers .game-actions a{font-size:13px}
+    .playing-covers .game-link-detail{display:none}
+    .playing-covers .game-actions button{font-size:14px;min-height:44px;padding:8px 12px}
+}
+@media (max-height:540px) and (orientation:landscape) {
+    .playing-covers .game-play{grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);grid-template-rows:minmax(0,1fr);gap:14px}
+    .playing-covers .game-controls h2{display:none}
+    .playing-covers .game-options button{min-height:42px;padding:4px 8px}
+    .playing-covers .game-art{width:100%;height:auto;max-height:100%}
+}
