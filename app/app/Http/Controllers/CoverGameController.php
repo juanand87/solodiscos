@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\{CustomerAccount,CoverFingerprint,Offer};
-use App\Services\{AlbumUrl,GameScoring,MonthlyGameRanking,StoreClient};
+use App\Services\{AlbumUrl,GameCoverFilter,GameScoring,MonthlyGameRanking,StoreClient};
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{Auth,Cache,Hash};
 use Illuminate\Support\Str;
@@ -18,7 +18,7 @@ class CoverGameController extends Controller
         $finished = session('cover_game.finished') ? session('cover_game.points') : null;
         $finishedCorrect = session('cover_game.score',0);
         $finishedTotal = count(session('cover_game.rounds',[]));
-        return view('games.covers',compact('player','ranking','month','finished','finishedTotal','finishedCorrect'));
+        return view('games.covers',compact('player','ranking','finished','finishedTotal','finishedCorrect'));
     }
 
     private function records()
@@ -34,15 +34,18 @@ class CoverGameController extends Controller
             ->filter(fn ($offer) => $offer->album && filter_var($offer->image,FILTER_VALIDATE_URL)
                 && in_array(parse_url($offer->image,PHP_URL_SCHEME),['https','http'],true)
                 && !preg_match('/placeholder|no[-_]?image|no[-_]?cover|default[-_]?cover/i',$offer->image))
-            ->unique('image')->unique(fn ($offer) => mb_strtolower($offer->album->artist.'|'.$offer->album->title))
-            ->shuffle()->values()->map(fn ($offer) => [
+            ->unique('image')->unique(fn ($offer) => mb_strtolower($offer->album->artist.'|'.$offer->album->title));
+        $known = Cache::many($records->map(fn ($offer) => $this->imageKey($offer->image))->all());
+
+        return $records->reject(fn ($offer) => ($known[$this->imageKey($offer->image)] ?? null) === false)
+            ->shuffle()->sortByDesc(fn ($offer) => filled($known[$this->imageKey($offer->image)] ?? null))
+            ->values()->map(fn ($offer) => [
                 'artist'=>$offer->album->artist,
                 'title'=>$offer->album->title,
                 'image'=>$offer->image,
                 'url'=>AlbumUrl::route([$offer->album,$offer->format]),
             ]);
 
-        return $records;
     }
 
     public function start(Request $request)
@@ -53,7 +56,8 @@ class CoverGameController extends Controller
             $choices = $records->reject(fn ($other) => $other === $record)->shuffle()->take(2)->push($record)->shuffle()->values();
             return ['record'=>$record,'choices'=>$choices->all(),'correct'=>$choices->search($record)];
         })->all();
-        $request->session()->put('cover_game',['rounds'=>$rounds,'index'=>0,'score'=>0,'points'=>0,'answered'=>false,'finished'=>false]);
+        $request->session()->put('cover_game',['rounds'=>$rounds,'reserves'=>$records->slice(10,15)->values()->all(),
+            'index'=>0,'score'=>0,'points'=>0,'answered'=>false,'finished'=>false]);
         return response()->json(['total'=>count($rounds)]);
     }
 
@@ -73,6 +77,14 @@ class CoverGameController extends Controller
         }
         $round = $game['rounds'][$game['index']];
         $masked = $this->masked($round['record']['image'],$client);
+        // Bound the number of remote downloads in a single request on shared hosting.
+        for ($attempt=0; !$masked && $attempt<2 && !empty($game['reserves']); $attempt++) {
+            $replacement = array_pop($game['reserves']);
+            if (in_array($replacement,$round['choices'],true)) continue;
+            $round['record'] = $round['choices'][$round['correct']] = $replacement;
+            $game['rounds'][$game['index']] = $round;
+            $masked = $this->masked($replacement['image'],$client);
+        }
         if (!$masked) {
             $game['answered'] = true;
             $request->session()->put('cover_game',$game);
@@ -126,14 +138,25 @@ class CoverGameController extends Controller
         return $game;
     }
 
+    private function imageKey(string $url): string
+    {
+        return 'games:masked:v2:'.hash('sha256',$url);
+    }
+
     private function masked(string $url, StoreClient $client): ?string
     {
-        return Cache::remember('games:masked:v1:'.hash('sha256',$url), now()->addDay(), function () use ($url,$client) {
+        $masked = Cache::remember($this->imageKey($url), now()->addDay(), function () use ($url,$client) {
             try {
                 $cover = CoverFingerprint::where('url_hash',hash('sha256',$url))->where('status','ready')->first();
-                $bytes = $cover && is_file($cover->thumbnailPath()) ? file_get_contents($cover->thumbnailPath()) : $client->imageBytes($url);
+                $thumbnail = $cover && $cover->width && $cover->height && is_file($cover->thumbnailPath());
+                $bytes = $thumbnail ? file_get_contents($cover->thumbnailPath()) : $client->imageBytes($url);
                 $original = @imagecreatefromstring($bytes);
                 if (!$original) return null;
+                if (!app(GameCoverFilter::class)->accepts($original,$thumbnail ? $cover->width : imagesx($original),
+                    $thumbnail ? $cover->height : imagesy($original))) {
+                    imagedestroy($original);
+                    return false;
+                }
                 $small = imagecreatetruecolor(18,18);
                 imagecopyresampled($small,$original,0,0,0,0,18,18,imagesx($original),imagesy($original));
                 imagedestroy($original);
@@ -146,6 +169,7 @@ class CoverGameController extends Controller
                 return null;
             }
         });
+        return $masked ?: null;
     }
 
     public function account(Request $request, MonthlyGameRanking $rankings)

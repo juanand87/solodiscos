@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\{Album,Offer,Store};
+use App\Services\GameCoverFilter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -22,7 +23,9 @@ class CoverGameTest extends TestCase
         }
 
         $this->get('/juegos')->assertOk()->assertSee('Adivina la portada')
-            ->assertSee('Juegos')->assertDontSee('https://music.example/1.jpg');
+            ->assertSee('Tienes 10 segundos')->assertSee('data-seconds="10"',false)
+            ->assertSee('Juegos')->assertSee('Tu puntaje')->assertDontSee('Tu récord del mes')
+            ->assertDontSee('https://music.example/1.jpg');
         $this->postJson(route('games.start'))->assertOk()->assertJsonPath('total',3);
         $rounds = collect(session('cover_game.rounds'));
         $this->assertCount(3,$rounds);
@@ -52,6 +55,7 @@ class CoverGameTest extends TestCase
     public function test_question_sends_only_a_masked_image_and_no_correct_answer(): void
     {
         $original = imagecreatetruecolor(60,60);
+        imagefilledrectangle($original,0,0,29,59,0x2299ee);
         ob_start();
         imagepng($original);
         $bytes = ob_get_clean();
@@ -64,6 +68,49 @@ class CoverGameTest extends TestCase
         $this->withSession(['cover_game'=>['rounds'=>[$round],'index'=>0,'score'=>0,'answered'=>false,'finished'=>false]])
             ->postJson(route('games.question'))->assertOk()->assertJsonMissingPath('correct')
             ->assertJsonMissingPath('record')->assertDontSee('https://music.example/cover.jpg');
+        $token = session('cover_game.token');
+        $this->postJson(route('games.begin'),['token'=>$token])->assertOk()
+            ->assertJsonPath('seconds',fn ($seconds) => $seconds > 9 && $seconds <= 10);
+    }
+
+    public function test_game_filters_product_photos_and_checks_original_dimensions_even_for_square_thumbnails(): void
+    {
+        $filter = new GameCoverFilter;
+        $image = imagecreatetruecolor(100,100);
+        imagefill($image,0,0,0xffffff);
+        imagefilledellipse($image,68,50,58,58,0x171717);
+        imagefilledrectangle($image,4,18,68,82,0xe24111);
+        $this->assertFalse($filter->accepts($image,100,100));
+        imagefilledrectangle($image,0,0,28,99,0x123456);
+        imagefilledrectangle($image,29,0,68,99,0xea6312);
+        $this->assertFalse($filter->accepts($image,100,100));
+        imagefilledrectangle($image,0,0,46,99,0x123456);
+        imagefilledrectangle($image,47,0,99,99,0xea6312);
+        $this->assertTrue($filter->accepts($image,100,100));
+        $this->assertFalse($filter->accepts($image,600,400));
+        imagedestroy($image);
+    }
+
+    public function test_a_wide_product_photo_is_replaced_before_the_clock_starts(): void
+    {
+        $client = \Mockery::mock(\App\Services\StoreClient::class);
+        foreach (['product'=>140,'front'=>100] as $name=>$width) {
+            $image = imagecreatetruecolor($width,100);
+            imagefilledrectangle($image,0,0,49,99,0x2299ee);
+            ob_start();
+            imagepng($image);
+            $client->shouldReceive('imageBytes')->once()->with("https://music.example/$name.jpg")->andReturn(ob_get_clean());
+            imagedestroy($image);
+        }
+        $this->app->instance(\App\Services\StoreClient::class,$client);
+        $product = ['title'=>'Product','artist'=>'Band','image'=>'https://music.example/product.jpg','url'=>'/album/product/cd'];
+        $front = ['title'=>'Front','artist'=>'Band','image'=>'https://music.example/front.jpg','url'=>'/album/front/cd'];
+        $round = ['record'=>$product,'choices'=>[$product,$product,$product],'correct'=>1];
+        $game = ['rounds'=>[$round],'reserves'=>[$front],'index'=>0,'points'=>0,'score'=>0,'answered'=>false,'finished'=>false];
+        $this->withSession(['cover_game'=>$game])->postJson(route('games.question'))->assertOk()
+            ->assertJsonPath('choices.1.title','Front')->assertJsonPath('index',1)->assertJsonMissingPath('unavailable');
+        $this->assertNull(session('cover_game.deadline'));
+        $this->assertSame($front,session('cover_game.rounds.0.record'));
     }
 
     public function test_registering_saves_guest_points_and_authenticated_answers_save_automatically(): void

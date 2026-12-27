@@ -1,22 +1,23 @@
 @extends('layout')
 @section('title','Adivina la portada · SoloDiscos')
 @section('content')
-<link rel="stylesheet" href="{{ asset('cover-game.css') }}?v=4">
+<link rel="stylesheet" href="{{ asset('cover-game.css') }}?v=5">
 <script src="{{ asset('game-request.js') }}?v=1" defer></script>
-<script src="{{ asset('cover-game.js') }}?v=7" defer></script>
+<script src="{{ asset('cover-game.js') }}?v=8" defer></script>
+@php($coverSeconds = \App\Services\GameScoring::COVER_SECONDS)
 <section class="cover-game" data-cover-game data-csrf="{{ csrf_token() }}"
     data-start="{{ route('games.start') }}" data-question="{{ route('games.question') }}"
     data-begin="{{ route('games.begin') }}" data-answer="{{ route('games.answer') }}"
     data-finished="{{ $finished ?? '' }}" data-finished-total="{{ $finishedTotal }}" data-finished-correct="{{ $finishedCorrect }}"
-    data-month="{{ $month }}" data-browse-ranking="{{ request()->filled('ranking') ? '1' : '0' }}">
+    data-browse-ranking="{{ request()->filled('ranking') ? '1' : '0' }}">
     @include('games.navigation')
     <header class="game-heading">
         <div>
             <span class="eyebrow">Juegos musicales</span>
             <h1>Adivina la portada</h1>
-            <p>Tienes siete segundos por portada. Cada acierto suma de 100 a 200 puntos. Cada error resta 50, con un mínimo de 0.</p>
+            <p>Tienes {{ $coverSeconds }} segundos por portada. Cada acierto suma de 100 a 200 puntos. Cada error resta 50, con un mínimo de 0.</p>
         </div>
-        <div class="game-best"><small>Tu récord del mes</small><strong data-game-best>0</strong></div>
+        <div class="game-best"><small>Tu puntaje</small><strong data-game-score>0</strong></div>
     </header>
         <div class="game-board">
             <div class="game-top">
@@ -24,7 +25,7 @@
                 <span data-game-round>Pregunta 1</span>
                 <progress data-game-progress aria-label="Preguntas completadas" max="10" value="0"></progress>
                 <strong><span data-game-score>0</span> puntos</strong>
-                <strong class="game-clock" data-game-clock aria-label="Tiempo restante">7 s</strong>
+                <strong class="game-clock" data-game-clock data-seconds="{{ $coverSeconds }}" role="timer" aria-label="Tiempo restante">{{ $coverSeconds }} s</strong>
             </div>
             <div class="game-play" data-game-play>
                 <div class="game-art" data-game-art>

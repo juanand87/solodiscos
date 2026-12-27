@@ -5,10 +5,8 @@
     const image = find('image'), art = find('art'), options = find('options');
     const next = find('next'), album = find('album'), feedback = find('feedback'), clock = find('clock');
     let score = 0, total = 10, token, timer, answered = true, nextAction;
-    let best = 0;
-    const bestKey = 'solodiscos-cover-points-' + game.dataset.month;
-    try { best = Math.max(0, Number(localStorage.getItem(bestKey)) || 0); } catch {}
-    find('best').textContent = best;
+    const scoreDisplays = game.querySelectorAll('[data-game-score]');
+    const duration = Number(clock.dataset.seconds);
     art.addEventListener('contextmenu', event => event.preventDefault());
     art.addEventListener('dragstart', event => event.preventDefault());
 
@@ -16,12 +14,7 @@
 
     function updateScore(value) {
         score = value;
-        find('score').textContent = score;
-        if (score > best) {
-            best = score;
-            find('best').textContent = best;
-            try { localStorage.setItem(bestKey, String(best)); } catch {}
-        }
+        scoreDisplays.forEach(display => { display.textContent = score; });
     }
 
     function finish(value, correct) {
@@ -39,6 +32,13 @@
         next.hidden = false;
     }
 
+    function renderClock(seconds) {
+        const label = Math.ceil(seconds) + ' s';
+        if (clock.textContent !== label) clock.textContent = label;
+        clock.style.setProperty('--remaining', Math.min(100,seconds / duration * 100) + '%');
+        clock.classList.toggle('is-urgent',seconds <= 3);
+    }
+
     function resetQuestion() {
         clearInterval(timer);
         answered = true;
@@ -51,8 +51,7 @@
         album.hidden = true;
         options.replaceChildren();
         feedback.textContent = 'Cargando portada…';
-        clock.textContent = '7 s';
-        clock.classList.remove('is-urgent');
+        renderClock(duration);
     }
 
     async function submit(choice) {
@@ -96,7 +95,7 @@
             find('progress').value = round.index - 1;
             updateScore(round.score);
             if (round.unavailable) {
-                feedback.textContent = 'Esta portada no está disponible.';
+                feedback.textContent = 'No hay una portada completa disponible. Puedes saltar sin perder puntos.';
                 continueWith('Saltar portada →');
                 return;
             }
@@ -129,8 +128,7 @@
             const deadline = performance.now() + timing.seconds * 1000;
             const tick = () => {
                 const remaining = Math.max(0,deadline-performance.now());
-                clock.textContent = Math.ceil(remaining/1000) + ' s';
-                clock.classList.toggle('is-urgent',remaining <= 2000);
+                renderClock(remaining/1000);
                 if (remaining <= 0) submit(null);
             };
             timer = setInterval(tick,100);

@@ -14,6 +14,17 @@
 .game-art.is-revealed img{filter:none;transform:none}
 .game-clock{background:#edf3df;color:#42631b;border-radius:8px;padding:7px 10px;min-width:52px;text-align:center}
 .game-clock.is-urgent{background:#fbe6e3;color:#952e25}
+.cover-game[data-cover-game] .game-clock{
+    --ring:#a8db38;--face:#173c2a;
+    display:grid;place-items:center;position:relative;isolation:isolate;
+    width:64px;height:64px;flex:none;padding:0;border-radius:50%;color:#fff;
+    font-size:21px;line-height:1;font-variant-numeric:tabular-nums;
+    background:conic-gradient(var(--ring) var(--remaining,100%),#dbe2d8 0);
+}
+.cover-game[data-cover-game] .game-clock::before{
+    content:"";position:absolute;inset:5px;background:var(--face);border-radius:50%;z-index:-1;
+}
+.cover-game[data-cover-game] .game-clock.is-urgent{--ring:#fa906d;--face:#a42b18}
 .game-ranking{margin-top:24px}
 .game-account-forms{display:grid;grid-template-columns:1fr 1fr;gap:18px;text-align:left;margin:18px auto;max-width:650px}
 .game-account-forms form{padding:16px;border:1px solid #dce3d8;border-radius:10px}
@@ -54,7 +65,8 @@
     }
     .playing-covers .game-top{font-size:13px;line-height:1.2;gap:8px;margin:0;white-space:nowrap}
     .playing-covers .game-top progress{width:0;flex:1}
-    .playing-covers .game-clock{min-width:38px;padding:7px 5px}
+    .playing-covers [data-cover-game] .game-clock{width:48px;height:48px;min-width:48px;font-size:16px}
+    .playing-covers [data-cover-game] .game-clock::before{inset:4px}
     .playing-covers .game-exit{display:inline-flex;align-items:center;min-height:40px;padding:0 5px;text-decoration:underline}
     .playing-covers .game-play{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;gap:clamp(6px,1.5dvh,16px);min-height:0}
     .playing-covers .game-art{width:auto;height:100%;max-width:100%;max-height:100%;min-height:0;min-width:0;justify-self:center;margin:0;align-self:center}
