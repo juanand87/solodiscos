@@ -68,8 +68,53 @@ class ArtistMaintenanceTest extends TestCase
         $this->getJson(route('admin.artists.progress','covers'))->assertJsonPath('enabled',false)->assertJsonPath('completed',2);
     }
 
+    public function test_cover_and_discogs_minutes_alternate_while_the_store_worker_stays_available(): void
+    {
+        $events = collect(app(\Illuminate\Console\Scheduling\Schedule::class)->events());
+        $event = fn ($name) => $events->first(fn ($task) => str_contains((string)$task->command,$name));
+        $covers = $event('artists:process');
+        $this->assertStringContainsString('covers',$covers->command);
+        $this->assertCount(1,$events->filter(fn ($task) => str_contains((string)$task->command,'artists:process')));
+        $discogs = $event('discogs:work');
+        ApiIntegration::discogs()->update(['enabled'=>true,'secret'=>'test']);
+        $this->assertFalse($discogs->filtersPass($this->app));
+        \App\Models\DiscogsRun::create(['mode'=>'artist','status'=>'running','started_at'=>now()]);
+        $this->assertTrue($discogs->filtersPass($this->app));
+        foreach ([0,1,2,3,58,59] as $minute) {
+            $this->travelTo(now()->setTime(12,$minute));
+            $this->assertTrue($event('queue:drain')->isDue($this->app));
+            $this->assertSame($minute % 2 === 1,$covers->isDue($this->app));
+            $this->assertSame($minute % 2 === 1,$event('covers:continue')->isDue($this->app));
+            $this->assertSame($minute % 2 === 0,$discogs->isDue($this->app));
+        }
+    }
+
+    public function test_paused_biography_sweep_preserves_progress_and_allows_album_visits(): void
+    {
+        $artist = $this->album('Almendra','Almendra');
+        $artist->update(['identity_source_url'=>'https://www.discogs.com/artist/1006852']);
+        config(['services.argos.python'=>'/example/python']);
+        ApiIntegration::discogs()->update(['enabled'=>true,'secret'=>'test']);
+        $maintenance = app(\App\Services\ArtistMaintenance::class);
+        $maintenance->control('biographies','start');
+        $this->artisan('artists:process biographies')->assertSuccessful();
+        $this->assertDatabaseCount('artist_maintenance_items',0);
+        $this->actingAs(User::factory()->create());
+        $this->get(route('admin.artists.biographies'))->assertOk()->assertSee('Recorrido automático en pausa')
+            ->assertDontSee('Iniciar recorrido')->assertDontSee('Reanudar recorrido');
+        $this->getJson(route('admin.artists.progress','biographies'))->assertJsonPath('enabled',false);
+        $this->post(route('admin.artists.control',['biographies','start']))->assertSessionHas('status','Recorrido automático en pausa.');
+
+        $discogs = \Mockery::mock(DiscogsClient::class);
+        $discogs->shouldReceive('get')->once()->with('/artists/1006852',[],false,true)->andReturn(['profile'=>'Argentine rock band.']);
+        $this->app->instance(DiscogsClient::class,$discogs);
+        Process::fake(['*'=>Process::result(output:'Banda argentina de rock.')]);
+        $this->postJson(route('albums.info.request',[$artist->slug,'artista']))->assertOk()->assertSee('Banda argentina de rock.');
+    }
+
     public function test_biography_cron_prepares_a_shared_profile_and_publishes_it_for_the_other_discs(): void
     {
+        config(['services.argos.scheduled_biographies'=>true]);
         $first = $this->album('Almendra','Almendra');
         $first->update(['identity_source_url'=>'https://www.discogs.com/artist/1006852']);
         $second = $this->album('Almendra','El Valle Interior');
@@ -98,6 +143,43 @@ class ArtistMaintenanceTest extends TestCase
         $this->get(route('admin.artists.biographies'))->assertOk()->assertSee('Preparada')->assertSee('1 de 1 artistas procesados');
         $this->postJson(route('albums.info.request',[$second->slug,'artista']))->assertOk()->assertSee('Banda argentina de rock.');
         Process::assertRanTimes(fn ($process) => $process->input === 'Argentine rock band.',1);
+    }
+
+    public function test_cron_and_album_pages_share_one_translation_slot_across_artists(): void
+    {
+        config(['services.argos.scheduled_biographies'=>true]);
+        config(['services.argos.python'=>'/example/python']);
+        ApiIntegration::discogs()->update(['enabled'=>true,'secret'=>'test']);
+        $first = $this->album('Almendra','Almendra');
+        $first->update(['identity_source_url'=>'https://www.discogs.com/artist/1006852']);
+        $second = $this->album('Metallica','Ride the Lightning');
+        $second->update(['identity_source_url'=>'https://www.discogs.com/artist/18839']);
+        $url = route('albums.info.request',[$second->slug,'artista']);
+
+        $discogs = \Mockery::mock(DiscogsClient::class);
+        $discogs->shouldReceive('get')->once()->with('/artists/1006852',[],false,true)
+            ->andReturnUsing(function () use ($url) {
+                $this->postJson($url)->assertStatus(409)->assertJsonPath('retry_after',2);
+                Process::assertNothingRan();
+                return ['profile'=>'Argentine rock band.'];
+            });
+        $discogs->shouldReceive('get')->once()->with('/artists/18839',[],false,true)
+            ->andReturn(['profile'=>'American metal band.']);
+        $this->app->instance(DiscogsClient::class,$discogs);
+        Process::fake(['*'=>Process::result(output:'Biografía en español.')]);
+
+        app(\App\Services\ArtistMaintenance::class)->control('biographies','start');
+        $this->artisan('artists:process biographies')->assertSuccessful();
+        $this->assertDatabaseHas('artist_maintenance_items',['artist'=>'Almendra','status'=>'ready']);
+        $this->travel(6)->seconds();
+        $response = $this->postJson($url)->assertOk();
+        $this->assertStringContainsString('Biografía en español.',$response->json('html'));
+        Process::assertRanTimes(function ($process) {
+            foreach (['ARGOS_INTRA_THREADS','ARGOS_INTER_THREADS','OMP_NUM_THREADS','OPENBLAS_NUM_THREADS','MKL_NUM_THREADS'] as $key) {
+                $this->assertSame('1',$process->environment[$key]);
+            }
+            return true;
+        },2);
     }
 
     private function album(string $artist, string $title): Album

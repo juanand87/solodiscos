@@ -12,7 +12,8 @@ class ScanCovers implements ShouldQueue {
     public function handle(CoverScanner $scanner): void {
         $run=CoverScan::findOrFail($this->runId);if(!in_array($run->status,['queued','running']))return;
         $more=$scanner->run($run,$this->expectedBatch);
-        if($more===null){$this->release(15);return;}
+        // Make this batch eligible for the next minute's worker, before Discogs runs again.
+        if($more===null){$this->release(max(15,60-now()->second));return;}
         if($more)self::dispatch($run->id,(int)$run->fresh()->batch_cursor)->delay(now()->addSeconds(3));
     }
     public function failed(?\Throwable $e): void {CoverScan::whereKey($this->runId)->update(['status'=>'failed','message'=>'Comparación interrumpida. Puedes volver a ejecutar; se conserva la caché.','finished_at'=>now()]);}

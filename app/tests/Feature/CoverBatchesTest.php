@@ -19,6 +19,28 @@ class CoverBatchesTest extends TestCase {
         foreach(glob($this->thumbs.'/*.jpg')?:[] as $file)unlink($file);
         if(is_dir($this->thumbs))rmdir($this->thumbs);parent::tearDown();
     }
+    public function test_discogs_and_cover_batches_defer_to_each_other_without_losing_work(): void {
+        $this->travelTo(now()->setTime(12,0,3));
+        $scan=CoverScan::create(['image_limit'=>1]);
+        $scanner=app(CoverScanner::class);
+        $lock=\Illuminate\Support\Facades\Cache::lock(CoverScanner::WORK_LOCK,900);
+        $this->assertTrue($lock->get());
+        $service=\Mockery::mock(\App\Services\DiscogsEnrichment::class);
+        $service->shouldReceive('tick')->once()->with(45)->andReturnUsing(function () use ($scanner,$scan) {
+            $job=(new ScanCovers($scan->id,0))->withFakeQueueInteractions();
+            $job->handle($scanner);
+            $job->assertReleased(57);
+            $this->assertSame('queued',$scan->fresh()->status);
+            return 0;
+        });
+        $this->app->instance(\App\Services\DiscogsEnrichment::class,$service);
+        $this->artisan('discogs:work')->expectsOutputToContain('portadas activa')->assertSuccessful();
+        $lock->release();
+        $this->artisan('discogs:work')->assertSuccessful();
+        $this->assertTrue($lock->get());
+        $lock->release();
+    }
+
     private function offer(string $title,array $extra=[]): Offer {
         $store=Store::firstOrCreate(['url'=>'https://store.example'],['name'=>'Tienda','platform'=>'woocommerce','currency'=>'CLP']);
         $album=Album::firstOrCreate(['match_key'=>app(ProductNormalizer::class)->key('Adele',$title)],['artist'=>'Adele','title'=>$title]);

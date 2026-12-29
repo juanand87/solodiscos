@@ -4,10 +4,11 @@ use App\Models\{CoverScan,CoverScanImage,CoverScanPair,CoverMatch};
 use Illuminate\Support\Facades\Cache;
 
 class CoverScanner {
+    public const WORK_LOCK = 'cover-scan-running';
     public function __construct(private CoverImages $images,private CoverCandidates $candidates,private CoverScanPlanner $planner){}
     // true: continue; false: finished/stale; null: worker lock is busy.
     public function run(CoverScan $run,?int $expectedBatch=null): ?bool {
-        $lock=Cache::lock('cover-scan-running',900);if(!$lock->get())return null;
+        $lock=Cache::lock(self::WORK_LOCK,900);if(!$lock->get())return null;
         try {
             $run->refresh();
             if(!in_array($run->status,['queued','running']) || ($expectedBatch!==null && (int)$run->batch_cursor!==$expectedBatch))return false;

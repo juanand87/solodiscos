@@ -5,7 +5,7 @@ namespace App\Jobs;
 use App\Services\{DiscogsClient,DiscogsWait};
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
-use Illuminate\Support\Facades\{DB,Process};
+use Illuminate\Support\Facades\{Cache,DB,Process};
 
 class TranslateDiscogsText implements ShouldQueue
 {
@@ -27,6 +27,30 @@ class TranslateDiscogsText implements ShouldQueue
 
     public function translateAndSave(DiscogsClient $discogs, string $status = 'pending'): void
     {
+        $artist = str_starts_with($this->resource,'artists/');
+        // Cron and public requests share one slot, even for different artists.
+        // Allow for the Discogs request (20s) and the translator (up to 65s).
+        $lock = $artist ? Cache::lock('argos:biography',120) : null;
+        if ($lock && !$lock->get()) {
+            if ($status === 'pending') {
+                $this->release(5);
+            } else {
+                // Let the browser or cron retry without holding a PHP worker.
+                $this->pending($status)->where('expires_at','>',now()->addSeconds(5))
+                    ->update(['expires_at'=>now()->addSeconds(5)]);
+            }
+            return;
+        }
+
+        try {
+            $this->fetchAndSave($discogs,$status,$artist);
+        } finally {
+            $lock?->release();
+        }
+    }
+
+    private function fetchAndSave(DiscogsClient $discogs, string $status, bool $artist): void
+    {
         $record = $this->pending($status)->where('expires_at','>',now());
         $existing = (clone $record)->first(['body','source_hash']);
         if (!$existing) return;
@@ -34,7 +58,6 @@ class TranslateDiscogsText implements ShouldQueue
         $fetchedAt = now();
         $data = $discogs->get('/'.$this->resource, fresh: true);
 
-        $artist = str_starts_with($this->resource,'artists/');
         $sourceHash = null;
         if ($artist) {
             $profile = mb_substr(trim(preg_replace('/\[[^\]\r\n]{1,150}\]/u', '', strip_tags((string)($data['profile'] ?? '')))),0,3500);
@@ -87,11 +110,21 @@ class TranslateDiscogsText implements ShouldQueue
 
     private function translate(string $text, int $timeout): string
     {
-        $process = Process::env(['ARGOS_DEVICE_TYPE'=>'cpu','ARGOS_CHUNK_TYPE'=>'MINISBD','ARGOS_INTRA_THREADS'=>'1','PYTHONIOENCODING'=>'utf-8'])
-            ->input($text)->timeout($timeout);
+        $process = Process::env([
+            'ARGOS_DEVICE_TYPE'=>'cpu',
+            'ARGOS_CHUNK_TYPE'=>'MINISBD',
+            'ARGOS_INTRA_THREADS'=>'1',
+            'ARGOS_INTER_THREADS'=>'1',
+            'OMP_NUM_THREADS'=>'1',
+            'OMP_THREAD_LIMIT'=>'1',
+            'OPENBLAS_NUM_THREADS'=>'1',
+            'MKL_NUM_THREADS'=>'1',
+            'BLIS_NUM_THREADS'=>'1',
+            'NUMEXPR_NUM_THREADS'=>'1',
+            'PYTHONIOENCODING'=>'utf-8',
+        ])->input($text)->timeout($timeout);
         $translated = trim($process->run([
-            config('services.argos.python'), '-c',
-            'import sys; from argostranslate.translate import translate; print(translate(sys.stdin.read(), "en", "es"))',
+            config('services.argos.python'), base_path('scripts/translate_argos.py'),
         ])->throw()->output());
         if ($translated === '') throw new \RuntimeException('Argos devolvió una traducción vacía.');
 

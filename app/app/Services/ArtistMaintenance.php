@@ -42,7 +42,7 @@ class ArtistMaintenance
         $counts = $this->items($kind)->selectRaw('status, COUNT(*) AS total')->groupBy('status')->pluck('total','status');
 
         return [
-            'enabled'=>(bool) $run?->enabled,
+            'enabled'=>$this->canRun($kind) && $run?->enabled,
             'finished_at'=>$run?->finished_at,
             'total'=>(int) $counts->sum(),
             'pending'=>(int) $counts->get('pending',0),
@@ -52,6 +52,11 @@ class ArtistMaintenance
             'failed'=>(int) $counts->get('failed',0),
             'current'=>$this->items($kind)->where('status','running')->oldest('id')->value('artist'),
         ];
+    }
+
+    public function canRun(string $kind): bool
+    {
+        return $kind === 'covers' || config('services.argos.scheduled_biographies',false);
     }
 
     public function control(string $kind, string $action): void
@@ -74,6 +79,7 @@ class ArtistMaintenance
 
     public function tick(string $kind): void
     {
+        if (!$this->canRun($kind)) return;
         $run = $this->run($kind);
         if (!$run?->enabled) return;
         if (!$run->seeded_at) {

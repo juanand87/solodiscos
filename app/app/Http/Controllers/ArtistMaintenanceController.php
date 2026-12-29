@@ -36,6 +36,9 @@ class ArtistMaintenanceController extends Controller
 
     public function control(string $kind, string $action, ArtistMaintenance $maintenance)
     {
+        if (!$maintenance->canRun($kind) && $action !== 'pause') {
+            return redirect()->route('admin.artists.biographies')->with('status','Recorrido automático en pausa.');
+        }
         $maintenance->control($kind,$action);
 
         return redirect()->route($kind === 'covers' ? 'covers.index' : 'admin.artists.biographies')

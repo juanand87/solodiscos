@@ -1,7 +1,10 @@
 <?php
 
 return [
-    'argos' => ['python' => env('ARGOS_PYTHON')],
+    'argos' => [
+        'python' => env('ARGOS_PYTHON'),
+        'scheduled_biographies' => env('ARGOS_SCHEDULED_BIOGRAPHIES',false),
+    ],
 
     /*
     |--------------------------------------------------------------------------

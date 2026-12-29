@@ -11,6 +11,9 @@
     </p>
     <progress aria-label="Artistas procesados" value="{{ $processed }}" max="{{ max(1,$progress['total']) }}"></progress>
     <p data-results>{{ $progress['completed'] }} completados · {{ $progress['missing'] }} sin datos suficientes · {{ $progress['failed'] }} con error</p>
+    @if($kind === 'biographies' && !config('services.argos.scheduled_biographies'))
+        <p>Recorrido automático en pausa. Al visitar una ficha, la biografía y la lista de canciones se consultan en segundo plano si hace falta actualizar los datos.</p>
+    @else
     <div class="search">
         <form method="post" action="{{ route('admin.artists.control',[$kind,$progress['enabled'] ? 'pause' : 'start']) }}">
             @csrf
@@ -23,6 +26,7 @@
             </form>
         @endif
     </div>
+    @endif
 </section>
 <script>
 (() => {

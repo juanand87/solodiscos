@@ -14,8 +14,14 @@ Schedule::call(fn () => app(MonthlyGameRanking::class)->closePastMonths())->hour
 Schedule::call(fn () => \Illuminate\Support\Facades\DB::table('discogs_texts')->where('expires_at','<=',now())
     ->where(fn ($query) => $query->whereNull('source_hash')->orWhere('expires_at','<=',now()->subDay()))
     ->delete())->hourly()->name('discogs-texts:prune');
-foreach (['covers','biographies'] as $artistTask) {
-    Schedule::command('artists:process',[$artistTask])->everyMinute()->runInBackground()->withoutOverlapping(5)
+// Alternate cover maintenance and catalogue identification on shared hosting.
+$coverMinutes = '1-59/2 * * * *';
+$artistTasks = ['covers'=>$coverMinutes];
+if (config('services.argos.scheduled_biographies')) {
+    $artistTasks['biographies'] = '* * * * *';
+}
+foreach ($artistTasks as $artistTask => $expression) {
+    Schedule::command('artists:process',[$artistTask])->cron($expression)->runInBackground()->withoutOverlapping(5)
         ->when(fn () => \Illuminate\Support\Facades\Schema::hasTable('artist_maintenance_runs')
             && \Illuminate\Support\Facades\DB::table('artist_maintenance_runs')->where('kind',$artistTask)->where('enabled',true)->exists());
 }
@@ -24,7 +30,11 @@ Schedule::command('queue:drain --seconds=50 --memory=512')
     ->everyMinute()
     ->runInBackground()
     ->appendOutputTo(storage_path('logs/catalogue-worker.log'));
-Schedule::command('discogs:work --seconds=45')->everyMinute()->withoutOverlapping(5)->when(fn()=>\Illuminate\Support\Facades\Schema::hasTable('api_integrations')&&\App\Models\ApiIntegration::where('provider','discogs')->where('enabled',true)->exists());
+Schedule::command('discogs:work --seconds=45')->everyTwoMinutes()->withoutOverlapping(5)
+    ->when(fn () => \Illuminate\Support\Facades\Schema::hasTable('api_integrations')
+        && \App\Models\ApiIntegration::where('provider','discogs')->where('enabled',true)->exists()
+        && \Illuminate\Support\Facades\Schema::hasTable('discogs_runs')
+        && \App\Models\DiscogsRun::where('status','running')->exists());
 Artisan::command('clicks:prune',function(){
     do{$ids=\Illuminate\Support\Facades\DB::table('outbound_clicks')->where('clicked_at','<',now()->subDays(30))->limit(1000)->pluck('id');
         if($ids->isNotEmpty())\Illuminate\Support\Facades\DB::table('outbound_clicks')->whereIn('id',$ids)->delete();
@@ -85,7 +95,7 @@ Artisan::command('covers:scan {--artist=} {--limit=100} {--queue}',function() {
 Artisan::command('covers:continue',function(){
     $this->info('Recorridos reanudados: '.app(\App\Services\CoverScanDispatcher::class)->recover());
 })->purpose('Recupera lotes de portadas interrumpidos sin repetir pares ya procesados');
-Schedule::command('covers:continue')->everyMinute()->withoutOverlapping();
+Schedule::command('covers:continue')->cron($coverMinutes)->withoutOverlapping();
 
 Artisan::command('catalog:review-altoque {--apply : Guarda la reclasificación} {--examples=1000}',function() {
     $review=app(\App\Services\AlToqueReview::class);$normalizer=app(\App\Services\ProductNormalizer::class);
