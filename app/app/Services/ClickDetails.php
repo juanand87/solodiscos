@@ -23,6 +23,7 @@ class ClickDetails {
         OutboundClick::create(['store_id'=>$offer->store_id,'offer_id'=>$offer->id,'product_title'=>mb_substr($offer->title,0,255),'format'=>$offer->format,'clicked_at'=>now(),
             'ip'=>$ip,'masked_ip'=>self::mask($ip),'source'=>$source['source']??'Directo / no informado','landing_path'=>$source['landing_path']??null,
             'page_path'=>$page,'campaign'=>$source['campaign']??null,'medium'=>$source['medium']??null,
-            'device'=>preg_match('/ipad|tablet/',$ua)?'Tablet':(preg_match('/mobile|iphone|android/',$ua)?'Móvil':'Escritorio'),'browser'=>$browser,'os'=>$os]+$location);
+            'device'=>preg_match('/ipad|tablet/',$ua)?'Tablet':(preg_match('/mobile|iphone|android/',$ua)?'Móvil':'Escritorio'),'browser'=>$browser,'os'=>$os]
+            +ClickEvidence::measure($r,$offer->id,!$source && !$page)+$location);
     }
 }

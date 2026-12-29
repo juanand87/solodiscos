@@ -17,6 +17,9 @@ class StatisticsController extends Controller {
         $section = $r->query('section', $r->hasAny(['page','type']) ? 'catalogo' : 'resumen');
         abort_unless(in_array($section,['resumen','audiencia','catalogo','tiendas','mercado','informes'],true),404);
         $data = ['section'=>$section,'filters'=>$filters,'types'=>OfferEvents::TYPES,'stores'=>Store::orderBy('name')->get(['id','name','active'])];
+        if (in_array($section,['resumen','tiendas'],true)) {
+            $data['breakdown'] = \App\Models\OutboundClick::breakdown($filters);
+        }
         if ($section === 'resumen') {
             $data['traffic'] = ['confirmed'=>app(\App\Services\WebTraffic::class)->confirmedVisits($filters)];
             $data['metrics'] = app(\App\Services\EngagementReports::class)->overview($filters);

@@ -1,6 +1,7 @@
 @extends('layout')
 @section('title',$album->artist.' — '.$album->title.' · '.($format==='cd'?'CD':'Vinilo').' | SoloDiscos')
 @section('content')
+<script defer src="{{ asset('store-click.js') }}?v=1"></script>
 <link rel="stylesheet" href="{{ asset('album-desktop.css') }}?v=6">
 <link rel="stylesheet" href="{{ asset('album-availability.css') }}?v=1">
 <a class="catalog-back-button" data-catalog-return href="{{ $backUrl }}"><span aria-hidden="true">←</span> Volver al catálogo</a>
@@ -51,7 +52,7 @@
 <div class="offer-labels">@if($bestPrice)<span class="offer-best-label"><span aria-hidden="true">★</span> Mejor precio</span>@endif
 <span class="tag condition-tag">{{ ['new'=>'Nuevo','used'=>'Usado','unknown'=>'Condición sin especificar'][$offer->condition] ?? 'Condición sin especificar' }}</span></div><p class="offer-title">{{ $offer->title }}</p>
 <details><summary>Descripción de la tienda</summary><p class="offer-original-title" hidden><strong>Título en la tienda:</strong> {{ $offer->title }}</p><p class="description">{{ $offer->description ?: 'Sin descripción.' }}</p></details></div>
-<div class="offer-buy"><strong class="price"><span class="offer-currency">{{ $offer->currency }}</span> {{ number_format($offer->price,$offer->currency==='CLP'?0:2,',','.') }}</strong><div class="offer-price-details">@include('initial-discount-badge')@include('price-badge')</div><small>+ envío</small><a class="button secondary" href="{{ route('offers.visit',$offer->id) }}" target="_blank" rel="noopener noreferrer">Ver tienda <svg class="offer-external" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M14 4h6v6m0-6L10 14M10 5H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-5"/></svg></a></div></article>@endforeach
+<div class="offer-buy"><strong class="price"><span class="offer-currency">{{ $offer->currency }}</span> {{ number_format($offer->price,$offer->currency==='CLP'?0:2,',','.') }}</strong><div class="offer-price-details">@include('initial-discount-badge')@include('price-badge')</div><small>+ envío</small><a class="button secondary" data-click-proof="{{ \App\Services\ClickEvidence::proof(request(),$offer->id) }}" href="{{ route('offers.visit',$offer->id) }}" target="_blank" rel="noopener noreferrer">Ver tienda <svg class="offer-external" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M14 4h6v6m0-6L10 14M10 5H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-5"/></svg></a></div></article>@endforeach
 @if($album->offers->isNotEmpty())
     @include('storefront.in-feed')
 @endif

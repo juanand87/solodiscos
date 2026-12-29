@@ -6,6 +6,76 @@ use Illuminate\Support\Facades\{DB,Schema};
 use App\Models\{Album,Offer,Store,StoreAccount,User,OutboundClick};
 class ClickDetailsTest extends TestCase {
     use RefreshDatabase;
+    private function openProduct(Offer $offer): string
+    {
+        $this->withHeader('User-Agent','Mozilla/5.0 Chrome/130.0');
+        $response=$this->get(route('album',[$offer->album->slug,'cd']))->assertOk()->assertSee('store-click.js');
+        $this->withCookie(config('session.cookie'),$response->getCookie(config('session.cookie'))->getValue());
+        $this->assertSame(1,preg_match('/data-click-proof="([^"]+)"/',$response->getContent(),$parts));
+        return $parts[1];
+    }
+
+    public function test_visible_time_and_quality_travel_with_the_existing_redirect(): void
+    {
+        $this->freezeTime();
+        $offer=$this->offer();
+        $proof=$this->openProduct($offer);
+        $this->travel(8)->seconds();
+        $url=route('offers.visit',[$offer,'proof'=>$proof,'visible_ms'=>'3000','gesture'=>'1']);
+        $this->get($url)->assertRedirect($offer->url);
+        $this->get($url)->assertRedirect($offer->url);
+        $this->assertDatabaseCount('outbound_clicks',1);
+        $this->assertDatabaseHas('outbound_clicks',['offer_id'=>$offer->id,'quality'=>'likely','visible_ms'=>3000]);
+        $this->assertSame(1,(int)DB::table('engagement_days')->where('kind','click')->sum('total'));
+
+        $this->actingAs(User::factory()->create(),'web');
+        $this->get(route('statistics.index',['section'=>'resumen']))->assertOk()->assertSee('Probablemente humanos')->assertSee('3,00 s');
+        $this->get(route('statistics.clicks',['quality'=>'likely']))->assertOk()->assertSee('3,00 s')->assertSee($offer->title);
+        $this->get(route('statistics.clicks',['quality'=>'suspicious']))->assertOk()->assertDontSee($offer->title);
+    }
+
+    public function test_fast_clicks_are_unverified_and_automation_or_impossible_time_is_suspicious(): void
+    {
+        $this->freezeTime();
+        foreach ([['2999','1','unverified',2999],['0','1','unverified',0],['3100','0','suspicious',3100],
+            ['90000','1','suspicious',null],['3200',null,'unverified',3200],['-4','1','unverified',null]] as $i=>[$ms,$gesture,$quality,$expected]) {
+            $offer=$this->offer('case'.$i.'.example');
+            $proof=$this->openProduct($offer);
+            $this->travel(4)->seconds();
+            $this->get(route('offers.visit',[$offer,'proof'=>$proof,'visible_ms'=>$ms,'gesture'=>$gesture]))->assertRedirect($offer->url);
+            $this->assertDatabaseHas('outbound_clicks',['offer_id'=>$offer->id,'quality'=>$quality,'visible_ms'=>$expected]);
+        }
+    }
+
+    public function test_proof_is_bound_to_the_offer_and_session_and_cannot_be_reused_after_a_day(): void
+    {
+        $first=$this->offer();
+        $other=$this->offer('second.example');
+        $proof=$this->openProduct($first);
+        $this->travel(5)->seconds();
+        $params=['proof'=>$proof,'visible_ms'=>'3500','gesture'=>'1'];
+        $this->get(route('offers.visit',[$other]+$params))->assertRedirect($other->url);
+        $this->withCookie(config('session.cookie'),str_repeat('b',40))->get(route('offers.visit',[$first]+$params))->assertRedirect();
+        $proof=$this->openProduct($first);
+        $this->travel(25)->hours();
+        $this->get(route('offers.visit',[$first,'proof'=>$proof]+$params))->assertRedirect();
+        $this->assertDatabaseCount('outbound_clicks',3);
+        $this->assertSame(3,OutboundClick::where('quality','unverified')->whereNull('visible_ms')->count());
+    }
+
+    public function test_only_repeated_unmeasured_direct_exits_raise_a_burst_flag(): void
+    {
+        $offer=$this->offer();
+        $this->withHeader('User-Agent','Mozilla/5.0');
+        foreach (['unverified','unverified','suspicious','unverified'] as $i=>$expected) {
+            $this->withCookie(config('session.cookie'),str_repeat((string)($i+1),40));
+            $this->get(route('offers.visit',$offer))->assertRedirect($offer->url);
+            $this->assertSame($expected,OutboundClick::latest('id')->firstOrFail()->quality);
+            $this->travel($i === 2 ? 31 : 4)->seconds();
+        }
+        $this->assertDatabaseCount('outbound_clicks',4);
+    }
+
     private function offer(string $host='shop.example'): Offer {
         $store=Store::create(['name'=>$host,'url'=>'https://'.$host,'platform'=>'shopify','currency'=>'CLP','active'=>true]);
         $album=Album::create(['artist'=>'Artist','title'=>'Album '.$host,'match_key'=>$host]);
@@ -32,6 +102,13 @@ class ClickDetailsTest extends TestCase {
         $account=new StoreAccount(['name'=>'Manager','email'=>'manager@shop.example','password'=>'ExamplePassword123']);$account->store_id=$own->store_id;$account->email_verified_at=now();$account->save();
         $response=$this->actingAs($account,'store')->get(route('portal.statistics.clicks',['store_id'=>$other->store_id]))->assertOk()->assertSee('203.0.113.*')->assertDontSee('203.0.113.42')->assertSee($own->title)->assertDontSee($other->title);
         $this->assertArrayNotHasKey('ip',$response->viewData('clicks')->first()->getAttributes());
+        OutboundClick::where('offer_id',$own->id)->update(['visible_ms'=>4567,'quality'=>'likely']);
+        OutboundClick::where('offer_id',$other->id)->update(['visible_ms'=>98765,'quality'=>'suspicious']);
+        $this->get(route('portal.statistics.clicks',['quality'=>'likely','store_id'=>$other->store_id]))
+            ->assertOk()->assertSee('4,56 s')->assertDontSee('98,76 s')->assertDontSee('203.0.113.42')
+            ->assertViewHas('breakdown',fn($b)=>$b['likely']['total']===1 && $b['suspicious']['total']===0);
+        $this->get(route('portal.statistics.clicks',['quality'=>'suspicious','store_id'=>$other->store_id]))
+            ->assertOk()->assertViewHas('clicks',fn($page)=>$page->total()===0);
         $this->get(route('portal.statistics.clicks',['offer_id'=>$other->id]))->assertViewHas('clicks',fn($p)=>$p->total()===0);
     }
     public function test_prune_preserves_aggregates_and_filters_expired_details_even_before_scheduler_runs(): void {

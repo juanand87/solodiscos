@@ -1,6 +1,7 @@
 @extends('layout')
 @section('title','Descuentos · SoloDiscos')
 @section('content')
+<script defer src="{{ asset('store-click.js') }}?v=1"></script>
 <link rel="stylesheet" href="{{ asset('discounts.css') }}?v=3">
 <div class="heading"><div><span class="eyebrow">BAJADAS DE PRECIO REGISTRADAS</span><h1>Descuentos</h1><p>Discos que hoy cuestan menos que en su primer precio válido registrado en SoloDiscos.</p></div></div>
 <form class="panel discount-filters" method="get"><label>Buscar<input name="q" data-artist-autocomplete="{{ route('search.artists') }}" maxlength="150" value="{{ $filters['q']??'' }}" placeholder="Artista o álbum"></label><label>Tienda<select name="store_id"><option value="">Todas las tiendas</option>@foreach($stores as $store)<option value="{{ $store->id }}" @selected(($filters['store_id']??'')==$store->id)>{{ $store->name }}</option>@endforeach</select></label><label>Formato<select name="format"><option value="">CD y vinilo</option><option value="cd" @selected(($filters['format']??'')==='cd')>CD</option><option value="vinyl" @selected(($filters['format']??'')==='vinyl')>Vinilo</option></select></label><label>Condición<select name="condition"><option value="">Todas</option>@foreach(['new'=>'Nuevo','used'=>'Usado','unknown'=>'Sin especificar'] as $key=>$label)<option value="{{ $key }}" @selected(($filters['condition']??'')===$key)>{{ $label }}</option>@endforeach</select></label><label>Ordenar<select name="sort"><option value="percent" @selected(($filters['sort']??'percent')==='percent')>Mayor descuento</option><option value="percent_asc" @selected(($filters['sort']??'')==='percent_asc')>Menor descuento</option><option value="price" @selected(($filters['sort']??'')==='price')>Menor precio</option><option value="recent" @selected(($filters['sort']??'')==='recent')>Última comprobación</option></select></label><button class="button">Filtrar</button></form>
@@ -20,7 +21,7 @@
     </div>
     <div class="discount-card-footer">
         <span class="discount-reduction" title="Bajada respecto al primer precio registrado"><span class="discount-trend" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><path d="m4 7 8 9 5-5 11 14m-9 0h9v-9" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>−{{ number_format($product->drop_percent,1,',','.') }}%</span>
-        <a class="button discount-offer-button" href="{{ route('offers.visit',$product->id) }}" target="_blank" rel="noopener noreferrer">Ver oferta en tienda <span aria-hidden="true">↗</span></a>
+        <a class="button discount-offer-button" data-click-proof="{{ \App\Services\ClickEvidence::proof(request(),$product->id) }}" href="{{ route('offers.visit',$product->id) }}" target="_blank" rel="noopener noreferrer">Ver oferta en tienda <span aria-hidden="true">↗</span></a>
     </div>
     <details class="discount-history"><summary>Ver gráfico e historial de precios</summary>
         <p>Ha bajado ${{ number_format($product->initial_price-$product->price,0,',','.') }} desde el primer precio registrado el {{ Carbon\Carbon::parse($product->initial_at)->format('d/m/Y H:i') }}.</p>

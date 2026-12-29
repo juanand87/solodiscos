@@ -47,7 +47,8 @@ class StorePortalController extends Controller {
         $r->merge(['from'=>$r->input('from')?:now()->subDays(29)->toDateString(),'to'=>$r->input('to')?:now()->toDateString()]);
         $filters=$r->validate(['from'=>'required|date_format:Y-m-d','to'=>'required|date_format:Y-m-d|after_or_equal:from','format'=>['nullable',Rule::in(['cd','vinyl'])]]);
         $store=$this->store();$filters['store_id']=$store->id;
-        return view('portal.statistics',compact('store','filters')+['metrics'=>app(\App\Services\EngagementReports::class)->report($filters)]);
+        $breakdown=\App\Models\OutboundClick::breakdown($filters);
+        return view('portal.statistics',compact('store','filters','breakdown')+['metrics'=>app(\App\Services\EngagementReports::class)->report($filters)]);
     }
     public function corrections(){
         if($this->store()->isLimited())return view('portal.requests-locked',['store'=>$this->store()]);

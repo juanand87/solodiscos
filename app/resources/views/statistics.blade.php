@@ -30,6 +30,7 @@
 <div>@include('admin-icon')<strong>{{ is_numeric($value)?number_format($value,0,',','.'):$value }}</strong><span>{{ $label }}</span></div>
 @endforeach
 </div>
+@include('click-breakdown')
 <section class="panel"><h2>Discos con más clics</h2><ol>@forelse(collect($metrics['topClicks'])->take(5) as $disc)<li>{{ $disc->title }} · {{ $disc->total }} clics</li>@empty<li>Sin clics registrados en el período.</li>@endforelse</ol></section>
 @endif
 @if($section==='catalogo')
@@ -47,6 +48,7 @@
 @endif
 @if($section==='tiendas')
 @include('engagement-dashboard')
+@include('click-breakdown')
 <p><a class="button" href="{{ route('statistics.clicks',array_intersect_key($filters,array_flip(['from','to','store_id','format']))) }}">Ver detalle de clics hacia las tiendas</a></p>
 @endif
 @if($section==='catalogo')
