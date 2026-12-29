@@ -12,11 +12,12 @@ class ClickDetailsController extends Controller {
         if($portal)$filters['store_id']=Auth::guard('store')->user()->store_id;
         $filters += $r->validate(['quality'=>['nullable',Rule::in(array_keys(OutboundClick::QUALITY_LABELS))]]);
         $query=OutboundClick::forReport($filters);
-        $breakdown=OutboundClick::breakdown($filters);
+        $hasVisibleTime=OutboundClick::hasVisibleTimeColumns();
+        $breakdown=OutboundClick::breakdown($filters,$hasVisibleTime);
         $quality=$filters['quality']??null;
-        if ($quality) $query->where('quality',$quality);
+        if ($quality && $hasVisibleTime) $query->where('quality',$quality);
         if($portal)$query->select(['id','store_id','offer_id','product_title','format','clicked_at','masked_ip','source','landing_path','page_path','campaign','medium','device','browser','os','city','region','country']);
-        if ($portal) $query->addSelect('visible_ms','quality');
+        if ($portal && $hasVisibleTime) $query->addSelect('visible_ms','quality');
         // Reuse the breakdown for pagination instead of another COUNT over the same period.
         $total=$quality ? $breakdown[$quality]['total'] : array_sum(array_column($breakdown,'total'));
         $clicks=$query->orderByDesc('clicked_at')->orderByDesc('id')->paginate(30,total:$total)->appends($filters);

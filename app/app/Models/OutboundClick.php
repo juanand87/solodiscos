@@ -1,6 +1,7 @@
 <?php
 namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Schema;
 class OutboundClick extends Model {
     public const QUALITY_LABELS = [
         'likely'=>'Probablemente humanos',
@@ -18,10 +19,19 @@ class OutboundClick extends Model {
         return $query;
     }
 
-    public static function breakdown(array $filters): array
+    public static function hasVisibleTimeColumns(): bool
     {
-        $rows = self::forReport($filters)->toBase()->select('quality')
-            ->selectRaw('COUNT(*) as total, AVG(visible_ms) as average_ms')->groupBy('quality')->get()->keyBy('quality');
+        return Schema::hasColumns('outbound_clicks', ['quality','visible_ms']);
+    }
+
+    public static function breakdown(array $filters, ?bool $hasVisibleTime = null): array
+    {
+        $query = self::forReport($filters)->toBase();
+        $hasVisibleTime ??= self::hasVisibleTimeColumns();
+        $rows = $hasVisibleTime
+            ? $query->select('quality')->selectRaw('COUNT(*) as total, AVG(visible_ms) as average_ms')
+                ->groupBy('quality')->get()->keyBy('quality')
+            : collect(['unverified'=>(object)['total'=>$query->count()]]);
         $result = [];
         foreach (self::QUALITY_LABELS as $key=>$label) {
             $row = $rows->get($key);

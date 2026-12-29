@@ -6,6 +6,26 @@ use Illuminate\Support\Facades\{DB,Schema};
 use App\Models\{Album,Offer,Store,StoreAccount,User,OutboundClick};
 class ClickDetailsTest extends TestCase {
     use RefreshDatabase;
+
+    public function test_store_statistics_and_click_details_work_before_visible_time_migration(): void
+    {
+        $this->travelTo(now()->setDate(2026,12,29)->startOfDay());
+        $migration = require database_path('migrations/2026_12_30_120000_add_visible_time_to_outbound_clicks.php');
+        $migration->down();
+        $offer = $this->offer();
+        OutboundClick::create(['store_id'=>$offer->store_id,'offer_id'=>$offer->id,
+            'product_title'=>'Clic histórico','format'=>'cd','clicked_at'=>now(),
+            'source'=>'Directo','device'=>'Escritorio','browser'=>'Firefox','os'=>'Linux']);
+        $this->actingAs(User::factory()->create());
+        $period = ['from'=>'2026-11-30','to'=>'2026-12-29'];
+        $this->get(route('statistics.index',$period+['section'=>'tiendas']))->assertOk()
+            ->assertViewHas('breakdown',fn($groups)=>$groups['unverified']['total']===1 && $groups['unverified']['average']===null);
+        $this->get(route('statistics.clicks',$period+['quality'=>'unverified']))->assertOk()
+            ->assertViewHas('clicks',fn($page)=>$page->total()===1);
+        $this->get(route('statistics.clicks',$period+['quality'=>'likely']))->assertOk()
+            ->assertViewHas('clicks',fn($page)=>$page->total()===0);
+    }
+
     private function openProduct(Offer $offer): string
     {
         $this->withHeader('User-Agent','Mozilla/5.0 Chrome/130.0');
