@@ -142,7 +142,7 @@ class IntegrationController extends Controller {
             if((!$offer->reviewed||$artistOnly)&&$offer->album_id===$match->resolved_album_id)$offer->update(['album_id'=>$match->original_album_id]);
             DB::table('offers')->where('id',$offer->id)->update(['catalog_identity_id'=>null]);
             DB::table('discogs_identifications')->where('id',$match->id)->update(['status'=>'reverted','reason'=>'Asociación revertida por administración. No se volverá a procesar automáticamente.','updated_at'=>now()]);
-            Cache::forget('seo:discovery:artists:v2');
+            Cache::forget('seo:discovery:artists:v3');
         });
         return back()->with('status','Asociación revertida. Se conservan los datos de origen y el historial.');
     }

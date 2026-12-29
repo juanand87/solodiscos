@@ -29,11 +29,12 @@ class CatalogIdentity {
                     $localTitle=$title;
                 }
                 $public=Album::firstOrCreate(['match_key'=>hash('sha256',json_encode(['discogs-artist-only',$artistIds,$localTitle],JSON_UNESCAPED_UNICODE))],['artist'=>mb_substr($artist,0,255),'title'=>mb_substr($localTitle,0,255)]);
+                if ($public->merged_into_album_id) $public=Album::findOrFail($public->merged_into_album_id);
                 $credit='https://www.discogs.com/artist/'.(int)$release['artists'][0]['id'];
                 if(!$public->identity_source_url)$public->update(['identity_source_url'=>$credit]);
                 // Explicit artist normalization changes only the artist's grouping.
                 // Album title, store format/condition and prices remain untouched.
-                $offer->update(['album_id'=>$public->id]);Cache::forget('seo:discovery:artists:v2');
+                $offer->update(['album_id'=>$public->id]);Cache::forget('seo:discovery:artists:v3');
                 return ['catalog_album_id'=>null,'catalog_edition_id'=>null,'resolved_album_id'=>$public->id];
             }
             $workKey=!empty($release['master_id'])?'discogs-master:'.(int)$release['master_id']:'local:'.hash('sha256',json_encode([$artistIds,$matcher->text($title)]));
@@ -53,9 +54,10 @@ class CatalogIdentity {
                 'genres'=>json_encode($release['genres']??[]),'styles'=>json_encode($release['styles']??[]),'source_url'=>'https://www.discogs.com/release/'.(int)$release['id'],'retrieved_at'=>now(),'updated_at'=>now(),'created_at'=>now()]);
             $editionId=DB::table('catalog_editions')->where('discogs_release_id',$release['id'])->value('id');
             // Manual classification has priority; enrich without overwriting it.
-            if(!$offer->reviewed)$offer->update(['album_id'=>$work->public_album_id]);
-            Cache::forget('seo:discovery:artists:v2');
-            return ['catalog_album_id'=>$work->id,'catalog_edition_id'=>$decision['edition_confirmed']?$editionId:null,'resolved_album_id'=>$offer->reviewed?$offer->album_id:$work->public_album_id];
+            $albumId=Album::whereKey($work->public_album_id)->value('merged_into_album_id')??$work->public_album_id;
+            if(!$offer->reviewed)$offer->update(['album_id'=>$albumId]);
+            Cache::forget('seo:discovery:artists:v3');
+            return ['catalog_album_id'=>$work->id,'catalog_edition_id'=>$decision['edition_confirmed']?$editionId:null,'resolved_album_id'=>$offer->reviewed?$offer->album_id:$albumId];
         });
     }
     public function preserveOnImport(Offer $offer,array &$values):void {

@@ -8,21 +8,45 @@ use Illuminate\Support\Str;
 
 class CatalogDiscovery {
     private ?array $artistIndex=null;
-    public function artistKey(string $name): string {return substr(app(ProductNormalizer::class)->key($name,'__artist__'),0,16);}
-    public function artistPath(string $name): string {return '/artistas/'.$this->artistKey($name).'/'.(Str::slug($name)?:'artista');}
+    private function rawArtistKey(string $name): string {return substr(app(ProductNormalizer::class)->key($name,'__artist__'),0,16);}
+    public function artistKey(string $name): string {return $this->rawArtistKey(CatalogNames::artist($name));}
+    public function artistByKey(string $key): ?array
+    {
+        $artists = $this->artists();
+        if (isset($artists[$key])) return $artists[$key];
+        foreach ($artists as $artist) {
+            if (in_array($key,$artist['legacy_keys'],true)) return $artist;
+        }
+        return null;
+    }
+    public function artistPath(string $name): string {return '/artistas/'.$this->artistKey($name).'/'.(Str::slug(CatalogNames::artist($name))?:'artista');}
     public function storePath(Store|\stdClass $store): string {return '/tiendas-de-discos/'.$store->id.'/'.(Str::slug($store->name)?:'tienda');}
     public function artists(): array {
         if($this->artistIndex!==null)return $this->artistIndex;
-        $packed=Cache::remember('seo:discovery:artists:v2',300,function(){
+        $packed=Cache::remember('seo:discovery:artists:v3',300,function(){
             $published=Offer::available()->select('album_id','format')->groupBy('album_id','format');
             $rows=DB::query()->fromSub($published->toBase(),'published')->join('albums','albums.id','=','published.album_id')
                 ->select('albums.artist')->selectRaw('COUNT(*) AS publications')->groupBy('albums.artist')->orderBy('albums.artist')->get();
             $artists=[];
             foreach($rows as $row){
-                $name=trim($row->artist);if($name==='')continue;$key=$this->artistKey($name);
-                if(!isset($artists[$key]))$artists[$key]=['name'=>$name,'key'=>$key,'path'=>$this->artistPath($name),'aliases'=>[],'count'=>0];
+                $name=CatalogNames::artist($row->artist);if($name==='')continue;$key=$this->artistKey($name);
+                if(!isset($artists[$key]))$artists[$key]=['name'=>$name,'key'=>$key,'path'=>$this->artistPath($name),'aliases'=>[],'count'=>0,'legacy_keys'=>[],'search_names'=>[]];
                 $artists[$key]['aliases'][]=$row->artist;$artists[$key]['count']+=(int)$row->publications;
+                $artists[$key]['legacy_keys'][]=$this->rawArtistKey($row->artist);
             }
+            foreach ($artists as &$artist) {
+                $artist['search_names']=array_unique([$artist['name'],...$artist['aliases'],...(CatalogNames::ARTIST_ALIASES[$artist['name']]??[])]);
+                foreach ($artist['search_names'] as $alias) $artist['legacy_keys'][]=$this->rawArtistKey($alias);
+                $artist['legacy_keys']=array_values(array_unique($artist['legacy_keys']));
+            }
+            unset($artist);
+            foreach (Album::whereNotNull('merged_into_album_id')->whereNotNull('artist')->distinct()->pluck('artist') as $oldName) {
+                $key=$this->artistKey($oldName);
+                if (!isset($artists[$key])) continue;
+                $artists[$key]['legacy_keys'][]=$this->rawArtistKey($oldName);
+                $artists[$key]['search_names'][]=$oldName;
+            }
+            uasort($artists,fn ($a,$b)=>strnatcasecmp(Str::ascii($a['name']),Str::ascii($b['name'])));
             // Keep the shared database-cache value below small hosting packet limits.
             return base64_encode(gzencode(json_encode($artists,JSON_UNESCAPED_UNICODE|JSON_INVALID_UTF8_SUBSTITUTE|JSON_THROW_ON_ERROR),6));
         });

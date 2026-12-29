@@ -28,6 +28,7 @@ class ProductNormalizer {
         $album = count($parts)===2 ? trim($parts[1]) : $title;
         if (!empty($source['artist']) && !empty($source['album'])) { $artist=$source['artist'];$album=$source['album']; }
         if ($source['identity_pending']??false) $artist=null;
+        if ($artist) $artist = CatalogNames::artist($artist);
         $album = $this->albumTitle($album);
         return array_merge($classification,['artist'=>$artist,'album'=>$album ?: $title,'condition_evidence'=>$used&&$new?'conflicting':($used?'used':($new?'new':null)),
             'condition'=>$used && $new ? 'unknown' : ($used ? 'used' : ($new ? 'new' : $default))]);
@@ -38,14 +39,14 @@ class ProductNormalizer {
         return preg_replace('/\b(?:new\s+(?:wave|age|order|york|romantic|jack\s+swing)|nuev[ao]\s+(?:ola|cancion(?:\s+chilena)?|trova|troba|era|tango|york)|canto\s+nuevo|the\s+used)\b/',' ',$text);
     }
     public function albumTitle(string $title): string {
-        $title=html_entity_decode($title,ENT_QUOTES|ENT_HTML5,'UTF-8');
+        $title=CatalogNames::album($title);
         $title=preg_replace('/\s+(?:[1-9]\d*\s*)?CD\s+(?:jewel\s*case|digi(?:pack|pak))\s*$/iu','',$title);
         $title=preg_replace('/\s*\|\s*(?:VINILOS?|VINYL|CDS?|LP)\s*$/iu','',$title);
         $title=preg_replace('/\s*\((?:limited edition|special edition|segunda mano|2da mano|incluye postal)(?:\b[^)]*)\)\s*/iu',' ',$title);
         $title=preg_replace('/\s*[\[(](?:cds?|vinilos?|vinyl|[1-9]\d*\s*cds?|[1-9]?\s*lp|edici[oó]n|edition|remaster(?:ed|izado)?|180\s*(?:g|gr)|digipack|gatefold|color(?:ed)?|usad[oa]|nuev[oa]|used|new|sealed)(?:\b[^\])]*?)[\])]\s*/iu',' ',$title);
         $title=preg_replace('/\s*\((?:picture disc|(?:white|red|blue|black|clear|green|yellow|pink|purple|orange|silver|gold|trans)[^)]*\b(?:vinyl|marble|splatter|swirls?))\)\s*/iu',' ',$title);
         $title=preg_replace('/\s+(?:[-–—]\s*)?(?:[1-9]?\s*cds?|vinilos?|vinyl|[1-9]?\s*lp|180\s*(?:g|gr))$/iu','',$title);
-        return trim(preg_replace('/\s+/u',' ',$title));
+        return CatalogNames::album($title);
     }
     private function identityText(string $value): string {
         $value=preg_replace('/\p{Cf}/u','',html_entity_decode($value,ENT_QUOTES|ENT_HTML5,'UTF-8'));

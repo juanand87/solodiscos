@@ -1,14 +1,16 @@
 @extends('layout')
-@section('title',$album->artist.' — '.$album->title.' · '.($format==='cd'?'CD':'Vinilo').' | SoloDiscos')
+@php($displayArtist=\App\Services\CatalogNames::artist((string)$album->artist))
+@php($displayTitle=\App\Services\CatalogNames::album($album->title))
+@section('title',$displayArtist.' — '.$displayTitle.' · '.($format==='cd'?'CD':'Vinilo').' | SoloDiscos')
 @section('content')
 <script defer src="{{ asset('store-click.js') }}?v=1"></script>
 <link rel="stylesheet" href="{{ asset('album-desktop.css') }}?v=6">
 <link rel="stylesheet" href="{{ asset('album-availability.css') }}?v=1">
 <a class="catalog-back-button" data-catalog-return href="{{ $backUrl }}"><span aria-hidden="true">←</span> Volver al catálogo</a>
-<nav class="discovery-breadcrumb" aria-label="Ruta de navegación"><a href="{{ route('catalog') }}">Inicio</a><span aria-hidden="true">›</span><a href="{{ url($artistPath) }}">{{ $album->artist }}</a><span aria-hidden="true">›</span><span>{{ $album->title }} · {{ $format==='cd'?'CD':'Vinilo' }}</span></nav>
+<nav class="discovery-breadcrumb" aria-label="Ruta de navegación"><a href="{{ route('catalog') }}">Inicio</a><span aria-hidden="true">›</span><a href="{{ url($artistPath) }}">{{ $displayArtist }}</a><span aria-hidden="true">›</span><span>{{ $displayTitle }} · {{ $format==='cd'?'CD':'Vinilo' }}</span></nav>
 <section class="publication-heading panel" data-disc-format="{{ $format }}">
-@if($cover)<img class="publication-cover" src="{{ $cover }}" alt="{{ $album->artist }} — {{ $album->title }} · {{ $format==='cd'?'CD':'Vinilo' }}" width="230" height="230" fetchpriority="high" referrerpolicy="no-referrer">@endif
-<div><span class="eyebrow">{{ $album->artist }}</span><h1>{{ $album->title }}</h1><div class="format-tabs">@foreach($formats as $otherFormat)<a class="tag {{ $format===$otherFormat?'selected-format':'' }}" href="{{ \App\Services\AlbumUrl::route([$album,$otherFormat]+request()->only('condition','currency','comparison','return_to')) }}">{{ $otherFormat==='cd'?'CD':'Vinilo' }}</a>@endforeach</div>
+@if($cover)<img class="publication-cover" src="{{ $cover }}" alt="{{ $displayArtist }} — {{ $displayTitle }} · {{ $format==='cd'?'CD':'Vinilo' }}" width="230" height="230" fetchpriority="high" referrerpolicy="no-referrer">@endif
+<div><span class="eyebrow">{{ $displayArtist }}</span><h1>{{ $displayTitle }}</h1><div class="format-tabs">@foreach($formats as $otherFormat)<a class="tag {{ $format===$otherFormat?'selected-format':'' }}" href="{{ \App\Services\AlbumUrl::route([$album,$otherFormat]+request()->only('condition','currency','comparison','return_to')) }}">{{ $otherFormat==='cd'?'CD':'Vinilo' }}</a>@endforeach</div>
 @if($album->identity_source_url)<small class="identity-credit">Data provided by Discogs. <a href="{{ $album->identity_source_url }}" target="_blank" rel="noopener">Fuente de identificación ↗</a></small>@endif
 <p>{{ $album->offers->unique('store_id')->count() }} {{ $album->offers->unique('store_id')->count()===1?'tienda':'tiendas' }} para comparar @if(request('condition')) · {{ ['new'=>'Nuevos','used'=>'Usados','unknown'=>'Condición sin especificar'][request('condition')] }} @endif</p>
 @foreach($album->offers->groupBy('currency') as $currency=>$items)<strong class="price">Desde {{ $currency }} {{ number_format($items->min('price'),$currency==='CLP'?0:2,',','.') }}</strong>@endforeach
@@ -62,7 +64,7 @@
 @endif
 @include('purchase-notice')
 
-<nav class="album-discovery-links" aria-label="Explorar más discos"><a href="{{ url($artistPath) }}">Más discos de {{ $album->artist }} →</a></nav>
+<nav class="album-discovery-links" aria-label="Explorar más discos"><a href="{{ url($artistPath) }}">Más discos de {{ $displayArtist }} →</a></nav>
 <a class="catalog-back-button catalog-back-bottom" data-catalog-return href="{{ $backUrl }}"><span aria-hidden="true">←</span> Volver al catálogo</a>
-@if($relatedAlbums->isNotEmpty())<section class="related-albums"><h2>Más de {{ $album->artist }} en {{ $format==='cd'?'CD':'vinilo' }}</h2><div class="album-grid">@foreach($relatedAlbums as $publication)@include('storefront.album-card')@endforeach</div><p><a href="{{ url($artistPath) }}">Ver todos sus discos →</a></p></section>@endif
+@if($relatedAlbums->isNotEmpty())<section class="related-albums"><h2>Más de {{ $displayArtist }} en {{ $format==='cd'?'CD':'vinilo' }}</h2><div class="album-grid">@foreach($relatedAlbums as $publication)@include('storefront.album-card')@endforeach</div><p><a href="{{ url($artistPath) }}">Ver todos sus discos →</a></p></section>@endif
 @endsection

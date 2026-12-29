@@ -37,7 +37,7 @@ class DiscCategory
         $title = $normalizer->albumTitle($title) ?: $offer->title;
         $album = Album::firstOrCreate(['match_key' => $normalizer->key($category, $title)], ['artist' => $category, 'title' => $title]);
         $offer->update(['album_id' => $album->id]);
-        Cache::forget('seo:discovery:artists:v2');
+        Cache::forget('seo:discovery:artists:v3');
 
         return [
             'status' => 'confirmed',

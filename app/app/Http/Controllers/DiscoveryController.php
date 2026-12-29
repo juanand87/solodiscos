@@ -10,14 +10,14 @@ class DiscoveryController extends Controller {
     private function filters(Request $r): void {$r->validate(['page'=>'nullable|integer|min:1|max:100000','format'=>'nullable|in:cd,vinyl','condition'=>'nullable|in:new,used,unknown','q'=>'nullable|string|max:150','sort'=>'nullable|in:recent,price_asc,price_desc,artist,title']);}
     public function artists(Request $r,CatalogDiscovery $discovery){
         $this->filters($r);$all=collect($discovery->artists())->values();
-        if($r->filled('q'))$all=$all->filter(fn($a)=>mb_stripos($a['name'],$r->input('q'))!==false)->values();
+        if($r->filled('q'))$all=$all->filter(fn($a)=>collect($a['search_names'])->contains(fn($name)=>mb_stripos($name,trim($r->input('q')))!==false))->values();
         $page=(int)$r->input('page',1);
         $artists=new LengthAwarePaginator($all->slice(($page-1)*60,60)->values(),$all->count(),60,$page,['path'=>$r->url(),'query'=>$r->query()]);
         abort_if($page>1&&$artists->isEmpty(),404);
         return view('discovery.artists',compact('artists'));
     }
     public function artist(Request $r,string $key,CatalogDiscovery $discovery,?string $slug=null){
-        $this->filters($r);$artist=$discovery->artists()[$key]??null;abort_unless($artist,404);
+        $this->filters($r);$artist=$discovery->artistByKey($key);abort_unless($artist,404);
         if($r->getPathInfo()!==$artist['path'])return redirect($artist['path'].($r->getQueryString()?'?'.$r->getQueryString():''),301);
         $publications=$discovery->publications($r,$artist['aliases']);
         abort_if((int)$r->input('page',1)>1&&$publications->isEmpty(),404);

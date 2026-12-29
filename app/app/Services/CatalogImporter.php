@@ -334,15 +334,26 @@ class CatalogImporter {
             $values=['title'=>$title,'description'=>$plain,'url'=>$this->safeUrl($url)??$store->url,'image'=>$this->safeUrl($image),
                 'price'=>is_numeric($price)&&$price>=0?$price:null,'currency'=>strtoupper($currency),'availability'=>$stock,'checked_at'=>now(),'missing_since'=>null,
                 'source_metadata'=>$source,'excluded_reason'=>$parsed['excluded_reason'],'format_evidence'=>$parsed['format_evidence']];
+            $matchedAlbum = null;
             if (!$offer->reviewed) {
                 $values['format']=$parsed['format']; $values['condition']=$parsed['condition'];
-                $values['album_id']=$isNeedle?$this->needle->albumId($parsed,$source):($parsed['artist'] && !$parsed['excluded_reason']?Album::firstOrCreate(['match_key'=>$this->normalizer->key($parsed['artist'],$parsed['album'])],['artist'=>mb_substr($parsed['artist'],0,255),'title'=>mb_substr($parsed['album'],0,255)])->id:null);
+                if (!$isNeedle && $parsed['artist'] && !$parsed['excluded_reason']) {
+                    $matchedAlbum = Album::firstOrCreate(['match_key'=>$this->normalizer->key($parsed['artist'],$parsed['album'])],
+                        ['artist'=>mb_substr($parsed['artist'],0,255),'title'=>mb_substr($parsed['album'],0,255)]);
+                }
+                $values['album_id']=$isNeedle?$this->needle->albumId($parsed,$source):$matchedAlbum?->id;
             }
             if ($parsed['excluded_reason']) $values['format']='unknown';
             if(in_array($conditionMode,['new','used']))$values['condition']=$conditionMode;
             elseif($conditionMode==='category' && !$offer->reviewed)$values['condition']=app(CategoryConditions::class)->identify($conditionStore,$source);
             $values+=$quantity+['stock_quantity_checked_at'=>now()];
             app(CatalogIdentity::class)->preserveOnImport($offer,$values);
+            if ($albumId=$values['album_id']??null) {
+                $targetId = $matchedAlbum?->id===$albumId
+                    ? $matchedAlbum->merged_into_album_id
+                    : Album::whereKey($albumId)->value('merged_into_album_id');
+                $values['album_id']=$targetId??$albumId;
+            }
             $offer->fill($values); $changed=$offer->isDirty(['price','availability','currency','stock_quantity','stock_quantity_source']); $offer->save();
             $observation=['offer_id'=>$offer->id,'price'=>$offer->price,'availability'=>$stock,'currency'=>$offer->currency,
                 'created_at'=>now(),'previous_checked_at'=>$previous['created_at']??null]+$quantity;

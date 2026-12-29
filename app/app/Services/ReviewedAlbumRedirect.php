@@ -8,7 +8,7 @@ class ReviewedAlbumRedirect {
         $matches = CoverMatch::where('status','accepted')
             ->where(fn ($query) => $query->where('left_album_id',$album->id)->orWhere('right_album_id',$album->id))
             ->get(['format','changes']);
-        $sourceIds = [];
+        $sourceIds = Album::where('merged_into_album_id',$album->id)->pluck('id')->all();
         foreach ($matches as $match) {
             $changes = collect($match->changes ?? [])->where('target_album_id',$album->id);
             if ($changes->isEmpty()) continue;
@@ -24,6 +24,12 @@ class ReviewedAlbumRedirect {
     }
 
     public function target(Album $album,?string $format):?array {
+        if ($album->merged_into_album_id && $destination=Album::find($album->merged_into_album_id)) {
+            $formats=$destination->offers()->discoverable()->distinct()->pluck('format');
+            if ($format===null) $format=$formats->contains('vinyl')?'vinyl':$formats->first();
+            if ($formats->contains($format)) return [$destination,$format];
+            return null;
+        }
         $matches=CoverMatch::where('status','accepted')->where(fn($q)=>$q->where('left_album_id',$album->id)->orWhere('right_album_id',$album->id));
         if($format)$matches->where('format',$format);
         $targets=[];
