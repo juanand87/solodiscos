@@ -9,6 +9,21 @@ use Illuminate\Support\Facades\{Cache,DB,Process};
 
 class TranslateDiscogsText implements ShouldQueue
 {
+    public const ARGOS_LOCK = 'argos:biography';
+    public const ARGOS_ENV = [
+        'ARGOS_DEVICE_TYPE'=>'cpu',
+        'ARGOS_CHUNK_TYPE'=>'MINISBD',
+        'ARGOS_INTRA_THREADS'=>'1',
+        'ARGOS_INTER_THREADS'=>'1',
+        'OMP_NUM_THREADS'=>'1',
+        'OMP_THREAD_LIMIT'=>'1',
+        'OPENBLAS_NUM_THREADS'=>'1',
+        'MKL_NUM_THREADS'=>'1',
+        'BLIS_NUM_THREADS'=>'1',
+        'NUMEXPR_NUM_THREADS'=>'1',
+        'PYTHONIOENCODING'=>'utf-8',
+    ];
+
     use Queueable;
 
     public int $tries = 12;
@@ -30,7 +45,7 @@ class TranslateDiscogsText implements ShouldQueue
         $artist = str_starts_with($this->resource,'artists/');
         // Cron and public requests share one slot, even for different artists.
         // Allow for the Discogs request (20s) and the translator (up to 65s).
-        $lock = $artist ? Cache::lock('argos:biography',120) : null;
+        $lock = $artist ? Cache::lock(self::ARGOS_LOCK,120) : null;
         if ($lock && !$lock->get()) {
             if ($status === 'pending') {
                 $this->release(5);
@@ -110,19 +125,7 @@ class TranslateDiscogsText implements ShouldQueue
 
     private function translate(string $text, int $timeout): string
     {
-        $process = Process::env([
-            'ARGOS_DEVICE_TYPE'=>'cpu',
-            'ARGOS_CHUNK_TYPE'=>'MINISBD',
-            'ARGOS_INTRA_THREADS'=>'1',
-            'ARGOS_INTER_THREADS'=>'1',
-            'OMP_NUM_THREADS'=>'1',
-            'OMP_THREAD_LIMIT'=>'1',
-            'OPENBLAS_NUM_THREADS'=>'1',
-            'MKL_NUM_THREADS'=>'1',
-            'BLIS_NUM_THREADS'=>'1',
-            'NUMEXPR_NUM_THREADS'=>'1',
-            'PYTHONIOENCODING'=>'utf-8',
-        ])->input($text)->timeout($timeout);
+        $process = Process::env(self::ARGOS_ENV)->input($text)->timeout($timeout);
         $translated = trim($process->run([
             config('services.argos.python'), base_path('scripts/translate_argos.py'),
         ])->throw()->output());

@@ -12,7 +12,8 @@ Schedule::call(fn () => app(MonthlyGameRanking::class)->closePastMonths())->hour
     ->when(fn () => \Illuminate\Support\Facades\Schema::hasTable('game_monthly_scores'));
 
 Schedule::call(fn () => \Illuminate\Support\Facades\DB::table('discogs_texts')->where('expires_at','<=',now())
-    ->where(fn ($query) => $query->whereNull('source_hash')->orWhere('expires_at','<=',now()->subDay()))
+    ->where(fn ($query) => $query->where('resource','not like','artists/%')
+        ->orWhereNull('source_hash')->orWhereNull('body')->orWhere('body',''))
     ->delete())->hourly()->name('discogs-texts:prune');
 // Alternate cover maintenance and catalogue identification on shared hosting.
 $coverMinutes = '1-59/2 * * * *';

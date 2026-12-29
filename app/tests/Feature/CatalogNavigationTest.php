@@ -65,7 +65,7 @@ class CatalogNavigationTest extends TestCase {
         $this->postJson($secondUrl)->assertOk()->assertSee('Banda estadounidense de metal.');
         $this->assertDatabaseCount('discogs_texts',1);
 
-        $this->travel(7)->hours();
+        $this->travel(31)->hours();
         $prune = collect(app(\Illuminate\Console\Scheduling\Schedule::class)->events())
             ->first(fn ($event) => $event->description === 'discogs-texts:prune');
         $prune->run($this->app);
@@ -83,7 +83,7 @@ class CatalogNavigationTest extends TestCase {
 
         $this->travel(31)->hours();
         $prune->run($this->app);
-        $this->assertDatabaseCount('discogs_texts',0);
+        $this->assertDatabaseHas('discogs_texts',['resource'=>'artists/18839','body'=>'Banda de metal formada en 1981.']);
     }
 
     public function test_discogs_panel_has_its_own_request_limit(): void
