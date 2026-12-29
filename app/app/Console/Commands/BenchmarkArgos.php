@@ -14,8 +14,16 @@ class BenchmarkArgos extends Command
     public function handle(): int
     {
         $python = config('services.argos.python');
-        if (blank($python) || !is_executable('/usr/bin/time') || !is_executable('/usr/bin/timeout') || config('cache.default')==='array') {
-            $this->error('Se requiere Argos configurado, GNU time, timeout y el mismo caché compartido que usa la web.');
+        if (blank($python)) {
+            $this->error('Laravel no tiene configurado ARGOS_PYTHON.');
+            return self::FAILURE;
+        }
+        if (!is_executable($python)) {
+            $this->error('PHP no puede ejecutar el intérprete configurado en ARGOS_PYTHON.');
+            return self::FAILURE;
+        }
+        if (in_array(config('cache.default'),['array','null'],true)) {
+            $this->error('El diagnóstico requiere el mismo caché compartido que usa la web.');
             return self::FAILURE;
         }
 
@@ -31,19 +39,13 @@ class BenchmarkArgos extends Command
         try {
             foreach (['Actual','int8'] as $mode) {
                 $env = TranslateDiscogsText::ARGOS_ENV + ['LC_ALL'=>'C'];
-                $command = ['/usr/bin/timeout','--kill-after=3s','55s','/usr/bin/time','-f',
-                    'ARGOS_BENCH %e %U %S %M',$python,base_path('scripts/translate_argos.py')];
+                $command = [$python,base_path('scripts/translate_argos.py'),'--benchmark'];
                 if ($mode==='int8') {
                     $env['ARGOS_COMPUTE_TYPE'] = 'int8';
                     $command[] = '--require-int8';
                 }
                 try {
-                    $result = Process::env($env)->input($sample)->timeout(62)->run($command);
-                    if ($result->exitCode()===124) {
-                        $this->error($mode.' superó los 55 segundos.');
-                        $exit = self::FAILURE;
-                        continue;
-                    }
+                    $result = Process::env($env)->input($sample)->timeout(55)->run($command);
                     if (!$result->successful() || !preg_match('/^ARGOS_BENCH ([\d.]+) ([\d.]+) ([\d.]+) (\d+)$/m',$result->errorOutput(),$match)) {
                         $this->error($mode.' · '.trim($result->errorOutput()));
                         $exit = self::FAILURE;

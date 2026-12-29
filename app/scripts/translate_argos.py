@@ -1,5 +1,8 @@
 import sys
+import time
 from functools import partial
+
+started = time.monotonic()
 
 import minisbd
 
@@ -8,7 +11,7 @@ minisbd.SBDetect = partial(minisbd.SBDetect, max_threads=1)
 
 from argostranslate.translate import translate
 
-if sys.argv[1:] == ["--require-int8"]:
+if "--require-int8" in sys.argv[1:]:
     from argostranslate import settings
     import ctranslate2
 
@@ -18,3 +21,14 @@ if sys.argv[1:] == ["--require-int8"]:
         sys.exit("CTranslate2 no admite int8 en esta CPU.")
 
 print(translate(sys.stdin.read(), "en", "es"))
+
+if "--benchmark" in sys.argv[1:]:
+    import resource
+
+    usage = resource.getrusage(resource.RUSAGE_SELF)
+    rss_kib = usage.ru_maxrss / 1024 if sys.platform == "darwin" else usage.ru_maxrss
+    print(
+        f"ARGOS_BENCH {time.monotonic() - started:.3f} "
+        f"{usage.ru_utime:.3f} {usage.ru_stime:.3f} {int(rss_kib)}",
+        file=sys.stderr,
+    )
