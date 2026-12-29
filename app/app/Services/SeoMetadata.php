@@ -18,6 +18,10 @@ class SeoMetadata {
             if($page>1)$query['page']=$page;
             $description=$format==='cd'?'Compara precios de CDs nuevos y usados en tiendas de Chile. Explora álbumes y alternativas de compra en SoloDiscos.':($format==='vinyl'?'Encuentra vinilos nuevos y usados en tiendas de Chile. Compara precios del mismo álbum y revisa las alternativas de cada vendedor.':$description);
             $index=!$r->filled('q')&&!$r->filled('condition')&&!$r->filled('sort')&&(int)$r->query('per_page',25)===25;
+            if ($section = VinylSections::PAGES[$r->route('category')] ?? null) {
+                $title=$section[1].' | SoloDiscos';
+                $description=$section[2];
+            }
             if($r->filled('format')&&!$format)$index=false;
             if(isset($data['publications'])&&$data['publications']->isEmpty()&&($page>1||$format))$index=false;
             if($index)$canonical=self::url('/'.$r->route('category'),$query);

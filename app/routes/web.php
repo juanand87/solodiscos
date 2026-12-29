@@ -3,7 +3,7 @@
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\{AdminController,CatalogController,CoverController};
 Route::post('/visita/confirmar', [\App\Services\WebTraffic::class, 'confirm'])->name('traffic.confirm');
-Route::get('/{category?}',[CatalogController::class,'index'])->where('category','vinilos|cds')->name('catalog');
+Route::get('/{category?}',[CatalogController::class,'index'])->where('category','vinilos|cds|vinilos/(?:baratos|usados|ofertas|musica-chilena)')->name('catalog');
 Route::get('/juegos',[\App\Http\Controllers\CoverGameController::class,'index'])->name('games.covers');
 Route::get('/juegos/trivia',[\App\Http\Controllers\TriviaController::class,'index'])->name('games.trivia');
 Route::post('/juegos/trivia/pregunta',[\App\Http\Controllers\TriviaController::class,'question'])

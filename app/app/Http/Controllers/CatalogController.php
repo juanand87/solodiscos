@@ -1,6 +1,7 @@
 <?php
 namespace App\Http\Controllers;
 use App\Models\{Album,Offer,Store};
+use App\Services\VinylSections;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -8,18 +9,26 @@ class CatalogController extends Controller {
     public function index(Request $r, ?string $category=null) {
         $paths = ['vinyl'=>'vinilos', 'cd'=>'cds'];
         $legacy = $r->query('format');
+        if (($category==='vinilos' || (!$category && $legacy==='vinyl')) && $r->query('condition')==='used') {
+            return redirect()->route('catalog', ['category'=>'vinilos/usados'] + $r->except('format','condition','category'), 301);
+        }
+        if ($category==='vinilos/usados' && $r->query->has('condition')) {
+            return redirect()->route('catalog', ['category'=>$category] + $r->except('format','condition','category'), 301);
+        }
         if ($category && $r->query->has('format')) {
             return redirect()->route('catalog', ['category'=>$category] + $r->except('format','category'), 301);
         }
         if (!$category && in_array($legacy, ['vinyl','cd'], true)) {
             return redirect()->route('catalog', ['category'=>$paths[$legacy]] + $r->except('format','category'), 301);
         }
-        if ($category) $r->merge(['format'=>array_search($category, $paths, true)]);
+        $section = VinylSections::PAGES[$category] ?? null;
+        if ($category) $r->merge(['format'=>$category==='cds'?'cd':'vinyl']);
         $settings=$r->validate(['per_page'=>'nullable|integer|in:25,50,100,250','page'=>'nullable|integer|min:1|max:100000']);
         $perPage=(int)($settings['per_page']??25);
-        $filter=function($q) use($r) {
+        $filter=function($q) use($r,$category,$section) {
             $q->available();
-            if (in_array($r->format,['cd','vinyl'])) $q->where('format',$r->format);
+            if ($section) VinylSections::apply($q,$category);
+            elseif (in_array($r->format,['cd','vinyl'])) $q->where('format',$r->format);
             if (in_array($r->condition,['new','used','unknown'])) $q->where('condition',$r->condition);
         };
         $query=Offer::select('album_id','format'); $filter($query);
@@ -56,7 +65,8 @@ class CatalogController extends Controller {
         if ($r->input('format')==='cd' && !$r->filled('q') && $r->input('sort','stores')==='stores') {
             $this->prioritizeCdmania($query,$r);
         }
-        if ($r->input('sort','stores')==='stores') $query->orderByRaw('COUNT(DISTINCT store_id) DESC');
+        if ($category==='vinilos/baratos' && !$r->filled('sort')) $query->orderByRaw('MIN(price) ASC');
+        elseif ($r->input('sort','stores')==='stores') $query->orderByRaw('COUNT(DISTINCT store_id) DESC');
         elseif ($r->sort==='recent') $query->orderByRaw('MAX(updated_at) DESC');
         $publications=$query->orderBy(Album::select('artist')->whereColumn('albums.id','offers.album_id')->limit(1))->orderBy('album_id')->orderBy('format')->paginate($perPage)->appends($r->except("format","category","page"));
         abort_if((int)$r->input('page',1)>1&&$publications->isEmpty(),404);
@@ -87,7 +97,7 @@ class CatalogController extends Controller {
             $featuredPublications->load(['album.offers'=>fn($q)=>$q->available()->with('store')]);
             app(\App\Services\InitialPriceDiscounts::class)->attach($featuredPublications->flatMap(fn($p)=>$p->album->offers)->unique('id')->values());
         }
-        return view('catalog',compact('publications','partnerStores','bannerCovers','perPage','featuredPublications'));
+        return view('catalog',compact('section','publications','partnerStores','bannerCovers','perPage','featuredPublications'));
     }
     private function prioritizeCdmania($query,Request $request): void {
         $storeIds=Store::where('active',true)->get(['id','url'])->filter(
@@ -123,7 +133,7 @@ class CatalogController extends Controller {
         $format=$format==='vinilo'?'vinyl':$format;
         $filters=$r->validate(['condition'=>'nullable|in:new,used,unknown','currency'=>'nullable|in:CLP','comparison'=>'nullable|boolean','return_to'=>'nullable|string|max:4096']);
         $return=$filters['return_to']??'';
-        $backUrl=preg_match('~^(?:/|/vinilos|/cds|/novedades|/artistas/[a-f0-9]{16}/[a-z0-9-]+|/tiendas-de-discos/[1-9][0-9]*/[a-z0-9-]+)(?:\?[^\r\n#]*)?(?:#catalogo)?$~D',$return)?$return:route('catalog').'#catalogo';
+        $backUrl=preg_match('~^(?:/|/vinilos(?:/(?:baratos|usados|ofertas|musica-chilena))?|/cds|/novedades|/artistas/[a-f0-9]{16}/[a-z0-9-]+|/tiendas-de-discos/[1-9][0-9]*/[a-z0-9-]+)(?:\?[^\r\n#]*)?(?:#catalogo)?$~D',$return)?$return:route('catalog').'#catalogo';
         $filter=function($q)use($filters){
             $q->available();
             if(!empty($filters['condition']))$q->where('condition',$filters['condition']);

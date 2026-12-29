@@ -26,6 +26,11 @@ class SitemapController extends Controller {
         if(app(\App\Services\CatalogDiscovery::class)->artists())$urls[]=SeoMetadata::url('/artistas');
         if(app(\App\Services\CatalogDiscovery::class)->stores()->isNotEmpty())$urls[]=SeoMetadata::url('/tiendas-de-discos');
         foreach(['vinyl','cd'] as $format)if(Offer::available()->where('format',$format)->exists())$urls[]=SeoMetadata::url($format==='vinyl'?'/vinilos':'/cds');
+        foreach (array_keys(\App\Services\VinylSections::PAGES) as $path) {
+            $offers = Offer::available();
+            \App\Services\VinylSections::apply($offers,$path);
+            if ($offers->exists()) $urls[]=SeoMetadata::url('/'.$path);
+        }
         if(app(\App\Services\InitialPriceDiscounts::class)->query()->whereColumn('o.price','<','initial.price')->exists())$urls[]=SeoMetadata::url('/descuentos');
         foreach(array_keys(config('policies.pages')??[]) as $slug)$urls[]=SeoMetadata::url('/politicas/'.$slug);
         return $this->xml($urls);

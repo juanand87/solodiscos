@@ -7,6 +7,40 @@ use App\Models\{Album,Offer,Store};
 
 class SeoTest extends TestCase {
     use RefreshDatabase;
+    public function test_vinyl_sections_match_only_eligible_offers_and_publish_their_canonicals(): void {
+        config(['app.url'=>'https://www.solodiscos.cl']);
+        $this->get('/vinilos/ofertas')->assertOk()->assertSee('noindex, follow');
+        $this->get('/sitemap-paginas.xml')->assertDontSee('/vinilos/ofertas');
+        $this->offer('cd')->update(['condition'=>'used']);
+        $used=$this->offer('vinyl');
+        $used->update(['condition'=>'used','price'=>20000]);
+        $local=$this->offer('vinyl');
+        $local->album->update(['artist'=>'LOS PRISIONEROS']);
+        $drop=$this->offer('vinyl');
+        $drop->update(['price'=>22000]);
+        DB::table('offer_observations')->insert(['offer_id'=>$drop->id,'price'=>25000,'currency'=>'CLP','created_at'=>now()->subDay(),'availability'=>'in_stock']);
+        $this->offer('vinyl')->update(['availability'=>'out_of_stock','condition'=>'used']);
+        $map=$this->get('/sitemap-paginas.xml')->assertOk();
+        $main=$this->get('/vinilos')->assertOk();
+        foreach(['baratos'=>[$local,$used],'usados'=>[$used],'ofertas'=>[$drop],'musica-chilena'=>[$local]] as $path=>$expected){
+            $url='/vinilos/'.$path;
+            $map->assertSee($url.'</loc>',false);
+            $main->assertSee('href="'.url($url).'"',false);
+            $response=$this->get($url)->assertOk();
+            $this->assertSame(collect($expected)->pluck('id')->all(),$response->viewData('publications')->map(fn($row)=>$row->album->offers->sole()->id)->all());
+            $xp=$this->xpath($response);
+            $this->assertSame('https://www.solodiscos.cl'.$url,$xp->evaluate('string(//link[@rel="canonical"]/@href)'));
+            $this->assertSame(1,$xp->query('//h1')->length);
+            $this->get($url.'?q=missing')->assertOk()->assertSee('noindex, follow');
+        }
+        $this->get('/vinilos?condition=used')->assertStatus(301)->assertRedirect('/vinilos/usados');
+        $this->get('/?format=vinyl&condition=used&page=2')->assertStatus(301)->assertRedirect('/vinilos/usados?page=2');
+        $this->get('/vinilos/inventado')->assertNotFound();
+        $return='/vinilos/baratos?condition=used';
+        $this->get(\App\Services\AlbumUrl::route([$used->album_id,'vinyl','return_to'=>$return]))
+            ->assertOk()->assertViewHas('backUrl',$return);
+        $this->get($return)->assertOk()->assertViewHas('publications',fn($page)=>$page->total()===1);
+    }
     private function offer(string $format='cd'): Offer {
         $store=Store::firstOrCreate(['url'=>'https://shop.example'],['name'=>'Shop','platform'=>'shopify','currency'=>'CLP','active'=>true]);
         $album=Album::create(['artist'=>'Adele','title'=>'30 & Live </script><script>alert(1)</script>','match_key'=>uniqid()]);
@@ -64,7 +98,7 @@ class SeoTest extends TestCase {
             $this->assertStringContainsString('en Chile',$xp->evaluate('string(//h1)'));
             $this->assertStringStartsWith('index, follow',$xp->evaluate('string(//meta[@name="robots"]/@content)'));
             $this->assertSame([$format],$response->viewData('publications')->pluck('format')->unique()->all());
-            $this->get('/'.$path.'?condition=used')->assertOk()->assertSee('noindex, follow');
+            $this->get('/'.$path.'?condition=new')->assertOk()->assertSee('noindex, follow');
         }
         $this->get($sitemap)->assertOk()->assertSee('/vinilos</loc>',false)->assertSee('/cds</loc>',false)->assertDontSee('?format=');
         $this->get('/')->assertOk()->assertSee('href="'.url('/vinilos').'"',false)->assertSee('href="'.url('/cds').'"',false);
