@@ -17,9 +17,15 @@ class StatisticsController extends Controller {
         $section = $r->query('section', $r->hasAny(['page','type']) ? 'catalogo' : 'resumen');
         abort_unless(in_array($section,['resumen','audiencia','catalogo','tiendas','mercado','informes'],true),404);
         $data = ['section'=>$section,'filters'=>$filters,'types'=>OfferEvents::TYPES,'stores'=>Store::orderBy('name')->get(['id','name','active'])];
-        if (in_array($section,['resumen','audiencia'])) $data['traffic']=app(\App\Services\WebTraffic::class)->report($filters);
-        if (in_array($section,['resumen','tiendas','mercado'])) $data['metrics']=app(\App\Services\EngagementReports::class)->report($filters);
-        if (in_array($section,['resumen','tiendas','catalogo','mercado'])) $data+=$stats->summary($filters);
+        if ($section === 'resumen') {
+            $data['traffic'] = ['confirmed'=>app(\App\Services\WebTraffic::class)->confirmedVisits($filters)];
+            $data['metrics'] = app(\App\Services\EngagementReports::class)->overview($filters);
+            $data['counts'] = $stats->counts($filters);
+            return view('statistics',$data);
+        }
+        if ($section === 'audiencia') $data['traffic']=app(\App\Services\WebTraffic::class)->report($filters);
+        if (in_array($section,['tiendas','mercado'])) $data['metrics']=app(\App\Services\EngagementReports::class)->report($filters);
+        if (in_array($section,['tiendas','catalogo','mercado'])) $data+=$stats->summary($filters);
         if ($section==='catalogo') $data['events']=$stats->listing($filters)->paginate(30)->appends($filters+['section'=>$section]);
         return view('statistics',$data);
     }

@@ -113,6 +113,11 @@ class WebTraffic
         return true;
     }
 
+    public function confirmedVisits(array $filters): int
+    {
+        return (int) DB::table('web_traffic_days')->whereBetween('day',[$filters['from'],$filters['to']])->sum('confirmed');
+    }
+
     public function report(array $filters): array {
         $days=DB::table('web_traffic_days')->whereBetween('day',[$filters['from'],$filters['to']])->orderBy('day')->get();
         $searches=DB::table('web_search_days')->whereBetween('day',[$filters['from'],$filters['to']]);
