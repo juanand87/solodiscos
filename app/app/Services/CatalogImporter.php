@@ -19,6 +19,7 @@ class CatalogImporter {
         $pagedConnector=match($store->platform){
             'prestashop'=>PrestashopCatalog::class,
             'jumpseller'=>JumpsellerCatalog::class,
+            'bigstore'=>BigStoreCatalog::class,
             default=>null,
         };
         $stateKey=$store->platform.'_';
@@ -40,7 +41,7 @@ class CatalogImporter {
             if ($kindOfBlue) $shopifyCollections=array_keys(KindOfBlueCatalog::COLLECTIONS);
             $reported=0;$cdmaniaTotal=null;$cdmaniaIds=[];$batchStarted=microtime(true);
             $wooSettings=$store->platform==='woocommerce'?(config('scraping.woocommerce_catalogs',[])[parse_url($store->url,PHP_URL_HOST)]??[]):[];
-            $pageSize=match($store->platform){'prestashop'=>60,'jumpseller'=>30,default=>max(1,min(100,(int)($wooSettings['page_size']??100)))};
+            $pageSize=match($store->platform){'prestashop'=>60,'jumpseller'=>30,'bigstore'=>28,default=>max(1,min(100,(int)($wooSettings['page_size']??100)))};
             $maxPages=(int)ceil(20000/$pageSize);$firstPage=(int)($store->next_page??1);
             for ($page=$firstPage;$page<=$maxPages;$page++) {
                 $run->update(['current_page'=>$page,'heartbeat_at'=>now()]);
@@ -53,17 +54,22 @@ class CatalogImporter {
                         $batch=$connector instanceof PrestashopCatalog
                             ? $connector->page($store->url,$collection,$sourcePage,$this->knownExternalIds)
                             : $connector->page($store->url,$collection,$sourcePage);
-                    } catch (\Illuminate\Http\Client\ConnectionException|\GuzzleHttp\Exception\ConnectException $error) {
+                    } catch (\Illuminate\Http\Client\ConnectionException|\GuzzleHttp\Exception\ConnectException|\RuntimeException $error) {
+                        $transient = $error instanceof \Illuminate\Http\Client\ConnectionException
+                            || $error instanceof \GuzzleHttp\Exception\ConnectException
+                            || ($store->platform==='bigstore' && preg_match('/\bcurl: \((?:7|18|28|35|52|55|56)\)/i',$error->getMessage()));
+                        if (!$transient) throw $error;
                         $attempt = ($state['connection_retries'] ?? 0) + 1;
-                        if (!in_array($store->platform,['jumpseller','prestashop'],true) || $attempt > 3) throw $error;
+                        if ($attempt > 3) throw $error;
                         $state['connection_retries'] = $attempt;
+                        if ($store->platform==='bigstore') $state[$stateKey.'page'] = $sourcePage;
                         $run->update(['status'=>'queued','continuation_state'=>$state,
                             'message'=>"Conexión interrumpida. Página $page guardada para reintento $attempt de 3."]);
                         return;
                     }
                     unset($state['connection_retries']);
                     $products=$batch['products'];
-                    $categorySize=$batch['total']??$batch['page_count'];
+                    $categorySize=$batch['total']??$batch['page_count']??null;
                     if(isset($state[$stateKey.'total'])&&(int)$state[$stateKey.'total']!==$categorySize){
                         throw new RuntimeException('El total de la categoría cambió durante la extracción. Se conservan las publicaciones ausentes.');
                     }
@@ -99,8 +105,8 @@ class CatalogImporter {
                         }
                         $state['pagination_overlaps']=($state['pagination_overlaps']??0)+$repeatedOnPage;
                     }
-                    $pageCount=$batch['page_count']??max(1,(int)ceil($batch['total']/$pageSize));
-                    $run->update(['message'=>$store->name.' · '.$batch['category'].' · página '.$sourcePage.' de '.$pageCount.'.']);
+                    $pageCount=$batch['page_count']??(isset($batch['total']) ? max(1,(int)ceil($batch['total']/$pageSize)) : null);
+                    $run->update(['message'=>$store->name.' · '.$batch['category'].' · página '.$sourcePage.($pageCount ? ' de '.$pageCount : '').'.']);
                 } elseif ($store->platform==='merchant_xml') {
                     $run->update(['message'=>'Leyendo el catálogo XML de Google Merchant Center.']);
                     $xml=$this->client->merchantXml($store->merchant_feed_url);
@@ -174,7 +180,7 @@ class CatalogImporter {
                             $collectionSource +
                             ['product_type'=>$product['product_type']??'','vendor'=>$product['vendor']??'','reported_stock_quantity'=>(!array_key_exists('inventory_management',$variant) || $variant['inventory_management'])?($variant['inventory_quantity']??null):null,'tags'=>is_array($product['tags']??null)?$product['tags']:explode(',',$product['tags']??''),'sku'=>$variant['sku']??null,'barcode'=>$variant['barcode']??null,'variant_title'=>($variant['title']??'')==='Default Title'?'':($variant['title']??'')]);
                         }
-                    } elseif (in_array($store->platform,['bsale','cdmania','prestashop','jumpseller','merchant_xml'],true)) {
+                    } elseif ($pagedConnector || in_array($store->platform,['bsale','cdmania','merchant_xml'],true)) {
                         if(isset($sharedProducts[$product['id']]))continue;
                         if($store->platform==='cdmania'){
                             if(isset($cdmaniaIds[$product['id']]))throw new RuntimeException('CDManía repitió una página del catálogo; recorrido detenido.');
@@ -217,9 +223,12 @@ class CatalogImporter {
                         unset($state[$stateKey.'total']);
                     }
                     if($page===$maxPages)throw new RuntimeException('Límite de páginas alcanzado. Se conservan las publicaciones ausentes.');
-                    $store->update(['next_page'=>$page+1]);
-                    $run->update(['continuation_state'=>array_replace($state,['skipped'=>$skipped,'invalid_prices'=>$this->invalidPrices,'ignored_unavailable'=>$this->ignoredUnavailable]),
-                        'status'=>'queued','message'=>$store->name.' · '.$batch['category'].' página '.$sourcePage.' procesada. El siguiente lote continuará automáticamente.']);return;
+                    DB::transaction(function () use ($store,$run,$page,$state,$skipped,$batch,$sourcePage) {
+                        $store->update(['next_page'=>$page+1]);
+                        $run->update(['continuation_state'=>array_replace($state,['skipped'=>$skipped,'invalid_prices'=>$this->invalidPrices,'ignored_unavailable'=>$this->ignoredUnavailable]),
+                            'status'=>'queued','message'=>$store->name.' · '.$batch['category'].' página '.$sourcePage.' procesada. El siguiente lote continuará automáticamente.']);
+                    });
+                    return;
                 }
                 if($store->platform==='merchant_xml')break;
                 if($store->platform==='cdmania'&&!$batch['has_next'])break;
@@ -270,7 +279,7 @@ class CatalogImporter {
             if ($this->invalidPrices) $message.=" Se dejaron {$this->invalidPrices} publicaciones sin precio válido y despublicadas para revisión.";
             if ($this->ignoredUnavailable) $message.=' Se omitieron '.$this->ignoredUnavailable.' productos sin stock confirmado que nunca se habían registrado en SoloDiscos.';
             DB::transaction(function()use($store,$run,$started,$skipped,$invalidBsale,$seen,$message,$previousImported){
-                if(!$skipped && !$invalidBsale)app(StockQuantities::class)->missingSales($store,$started);
+                if(!$skipped && !$invalidBsale && $store->platform!=='bigstore')app(StockQuantities::class)->missingSales($store,$started);
                 $run->update(['status'=>($skipped || $invalidBsale || $this->invalidPrices)?'warning':'success','imported'=>$previousImported+count($seen),'message'=>$message,'finished_at'=>now()]);
                 $store->update(['last_success_at'=>now(),'next_page'=>1,'cycle_started_at'=>null,'bsale_collection'=>0,'shopify_collection'=>0]);
             });

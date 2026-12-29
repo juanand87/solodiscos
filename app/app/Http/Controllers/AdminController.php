@@ -50,6 +50,7 @@ class AdminController extends Controller {
         $url=rtrim(trim((string)$r->input('url')),'/');
         if($r->input('platform')==='cdmania'&&in_array(strtolower(parse_url($url,PHP_URL_HOST)??''),['cdmania.cl','www.cdmania.cl'],true)&&in_array(parse_url($url,PHP_URL_PATH)??'',['','/'],true))$url=\App\Services\CdmaniaCatalog::URL;
         if($r->input('platform')==='prestashop'&&in_array(strtolower(parse_url($url,PHP_URL_HOST)??''),['elevenstore.cl','www.elevenstore.cl'],true))$url=\App\Services\PrestashopCatalog::URL;
+        if($r->input('platform')==='bigstore' && preg_match('~^https?://(?:www\.)?bigstore\.cl$~iD',$url))$url=\App\Services\BigStoreCatalog::URL;
         if($r->input('platform')==='jumpseller')$url=\App\Services\JumpsellerCatalog::origin($url);
         if($r->input('platform')==='woocommerce')$url=preg_replace('~/(?:tienda|shop)$~i','',$url);
         $r->merge(['url'=>$url]);
@@ -66,7 +67,7 @@ class AdminController extends Controller {
                 $r->merge(['merchant_feed_url'=>\App\Services\MerchantXmlCatalog::MONOPHONE]);
             }
         }
-        $data=$r->validate([...app(\App\Services\StoreSocialLinks::class)->rules(),'name'=>'required|string|max:150','url'=>['bail','required','url:http,https','max:255',$duplicateRule],'platform'=>['required',Rule::in(['shopify','woocommerce','bsale','cdmania','prestashop','jumpseller','merchant_xml'])],
+        $data=$r->validate([...app(\App\Services\StoreSocialLinks::class)->rules(),'name'=>'required|string|max:150','url'=>['bail','required','url:http,https','max:255',$duplicateRule],'platform'=>['required',Rule::in(['shopify','woocommerce','bsale','cdmania','prestashop','jumpseller','bigstore','merchant_xml'])],
             'merchant_feed_url'=>'exclude_unless:platform,merchant_xml|required|url:http,https|max:2000',
             'currency'=>['required',Rule::in(['CLP','USD','EUR'])],'default_condition'=>['required',Rule::in(['unknown','new','used','category'])],
             'new_condition_categories'=>'nullable|string|max:5000','used_condition_categories'=>'nullable|string|max:5000',
@@ -81,6 +82,9 @@ class AdminController extends Controller {
              'commercial_agreement_signed_at.required'=>'Indica la fecha de firma para activar el acuerdo comercial.',
              'commercial_agreement_signed_at.date_format'=>'Introduce una fecha de firma válida.',
              'commercial_agreement_signed_at.before_or_equal'=>'La fecha de firma no puede ser posterior a hoy.']);
+        if($data['platform']==='bigstore' && ($data['url']!==\App\Services\BigStoreCatalog::URL || $data['currency']!=='CLP')){
+            throw ValidationException::withMessages(['url'=>'Configura https://www.bigstore.cl y moneda CLP para BigStore.']);
+        }
         if($data['platform']==='prestashop'&&$data['url']!==\App\Services\PrestashopCatalog::URL)throw ValidationException::withMessages(['url'=>'El conector PrestaShop está adaptado para https://elevenstore.cl/elevenstore.']);
         if($data['platform']==='cdmania'&&$data['url']!==\App\Services\CdmaniaCatalog::URL)throw ValidationException::withMessages(['url'=>'El conector CDManía es específico para https://cdmania.cl.']);
         if($data['default_condition']==='category'){
