@@ -24,8 +24,12 @@ class StatisticsController extends Controller {
             return view('statistics',$data);
         }
         if ($section === 'audiencia') $data['traffic']=app(\App\Services\WebTraffic::class)->report($filters);
-        if (in_array($section,['tiendas','mercado'])) $data['metrics']=app(\App\Services\EngagementReports::class)->report($filters);
-        if (in_array($section,['tiendas','catalogo','mercado'])) $data+=$stats->summary($filters);
+        if ($section === 'tiendas') {
+            $data['metrics'] = app(\App\Services\EngagementReports::class)->report($filters,includeMarket:false);
+            $data['byStore'] = $stats->byStore($filters);
+        }
+        if ($section === 'mercado') $data['metrics']=app(\App\Services\EngagementReports::class)->report($filters);
+        if (in_array($section,['catalogo','mercado'])) $data['counts']=$stats->counts($filters);
         if ($section==='catalogo') $data['events']=$stats->listing($filters)->paginate(30)->appends($filters+['section'=>$section]);
         return view('statistics',$data);
     }

@@ -29,12 +29,15 @@ class CatalogStatistics {
     }
 
     public function summary(array $filters): array {
-        $aggregate=self::EVENT_TOTAL;
-        $counts=$this->counts($filters);
-        $stores=$this->query($filters,false)->select('s.id','s.name','e.type')->selectRaw($aggregate)->groupBy('s.id','s.name','e.type')->get();
-        return ['counts'=>$counts,'byStore'=>$stores->groupBy('id')->map(function($rows){
+        return ['counts'=>$this->counts($filters),'byStore'=>$this->byStore($filters)];
+    }
+
+    public function byStore(array $filters): \Illuminate\Support\Collection
+    {
+        $stores=$this->query($filters,false)->select('s.id','s.name','e.type')->selectRaw(self::EVENT_TOTAL)->groupBy('s.id','s.name','e.type')->get();
+        return $stores->groupBy('id')->map(function($rows){
             return ['id'=>$rows->first()->id,'name'=>$rows->first()->name,'counts'=>$rows->pluck('total','type')];
-        })];
+        });
     }
     public static function csvCell($value): string {
         $value=(string)($value??'');

@@ -85,6 +85,33 @@ class EngagementTest extends TestCase {
         $global=app(EngagementReports::class)->report(array_diff_key($f,['store_id'=>true]));$this->assertSame(9,$global['views']);$this->assertSame(102,$global['clicks']);
         $past=app(EngagementReports::class)->report(['from'=>now()->subDays(10)->toDateString(),'to'=>now()->subDays(5)->toDateString()]);$this->assertSame(0,$past['clicks']);$this->assertSame([],$past['series']);
     }
+    public function test_admin_store_statistics_for_thirty_days_skip_market_queries(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-29 12:00:00'));
+        $store = $this->store('one');
+        $offer = $this->offer($store);
+        $this->metric('album_view',$offer,20,'2026-11-30');
+        $this->metric('product_view',$offer,8,'2026-12-01');
+        $this->metric('click',$offer,1,'2026-11-30');
+        $this->metric('click',$offer,2,'2026-12-29');
+        $this->metric('click',$offer,99,'2026-11-29');
+        $this->actingAs(User::factory()->create());
+        DB::enableQueryLog();
+        $this->get('/admin/estadisticas?from=2026-11-30&to=2026-12-29&section=tiendas')
+            ->assertOk()->assertSee('Resumen por tienda')->assertSee($offer->title)
+            ->assertViewHas('metrics',fn ($metrics) => $metrics['views'] === 20
+                && $metrics['clicks'] === 3 && $metrics['byStore']->first()->id == $store->id
+                && $metrics['topClicks']->count() === 1 && (int)$metrics['topClicks']->first()->total === 3
+                && !isset($metrics['scarce']) && !isset($metrics['replenish']));
+        $queries = collect(DB::getQueryLog())->pluck('query')->map(fn ($sql) => strtolower($sql));
+        DB::disableQueryLog();
+        $this->assertCount(1,$queries->filter(fn ($sql) => str_contains($sql,'offer_events')));
+        $this->assertStringNotContainsString('own_available',$queries->implode(' '));
+        $this->assertStringNotContainsString('count(distinct o.store_id)',$queries->implode(' '));
+        $this->get('/admin/estadisticas?from=2026-11-30&to=2026-12-29&section=tiendas&format=cd&store_id='.$store->id)
+            ->assertOk()->assertViewHas('metrics',fn ($metrics) => $metrics['views'] === 8 && $metrics['clicks'] === 3);
+    }
+
     public function test_replenishment_query_has_a_fixed_parameter_count_as_demand_grows(): void
     {
         $filters = ['from'=>now()->toDateString(),'to'=>now()->toDateString()];

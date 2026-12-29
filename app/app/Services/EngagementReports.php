@@ -22,14 +22,16 @@ class EngagementReports {
         $base=$this->metrics($f);
         $counts=(clone $base)->whereIn('d.kind',[$viewKind,'click'])->select('d.kind')
             ->selectRaw('SUM(d.total) as total')->groupBy('d.kind')->pluck('total','kind');
-        $topProducts=$base->where('d.kind','click')->join('offers as o','o.id','=','d.offer_id')->join('stores as s','s.id','=','d.store_id')
-            ->select('d.offer_id','d.store_id','d.album_id','d.format','o.title','s.name as store_name')->selectRaw('SUM(d.total) as total')
-            ->groupBy('d.offer_id','d.store_id','d.album_id','d.format','o.title','s.name')->orderByDesc('total')->orderBy('d.offer_id')->limit($limit)->get();
+        // Aggregate by IDs first so the database doesn't group long product titles for every day.
+        $clicks=$base->where('d.kind','click')->select('d.offer_id','d.store_id','d.album_id','d.format')
+            ->selectRaw('SUM(d.total) as total')->groupBy('d.offer_id','d.store_id','d.album_id','d.format');
+        $topProducts=DB::query()->fromSub($clicks,'c')->join('offers as o','o.id','=','c.offer_id')->join('stores as s','s.id','=','c.store_id')
+            ->select('c.*','o.title','s.name as store_name')->orderByDesc('c.total')->orderBy('c.offer_id')->limit($limit)->get();
 
         return ['views'=>(int)($counts[$viewKind]??0),'clicks'=>(int)($counts['click']??0),'topClicks'=>$topProducts];
     }
 
-    public function report(array $f): array {
+    public function report(array $f, bool $includeMarket = true): array {
         $viewKind=!empty($f['store_id'])?'product_view':'album_view';
         $base=$this->metrics($f);
         $overview=$this->overview($f,15);
@@ -41,11 +43,25 @@ class EngagementReports {
             $rows=$daily->get($day->toDateString(),collect())->pluck('total','kind');
             $series[]=['day'=>$day->toDateString(),'views'=>(int)($rows[$viewKind]??0),'clicks'=>(int)($rows['click']??0)];
         }
-        $top=function(string $kind)use($base){return (clone $base)->where('d.kind',$kind)->join('albums as a','a.id','=','d.album_id')
-            ->select('d.album_id','d.format','a.artist','a.title')->selectRaw('SUM(d.total) as total')->groupBy('d.album_id','d.format','a.artist','a.title')->orderByDesc('total')->orderBy('d.album_id')->limit(10)->get();};
+        $views=(clone $base)->where('d.kind',$viewKind)->select('d.album_id','d.format')
+            ->selectRaw('SUM(d.total) as total')->groupBy('d.album_id','d.format');
+        $topViews=DB::query()->fromSub($views,'v')->join('albums as a','a.id','=','v.album_id')
+            ->select('v.*','a.artist','a.title')->orderByDesc('v.total')->orderBy('v.album_id')->limit(10)->get();
         $byStore=empty($f['store_id'])?(clone $base)->whereIn('d.kind',['product_view','click'])->join('stores as s','s.id','=','d.store_id')
             ->select('s.id','s.name')->selectRaw("SUM(CASE WHEN d.kind='click' THEN d.total ELSE 0 END) as clicks, SUM(CASE WHEN d.kind='product_view' THEN d.total ELSE 0 END) as views")
             ->groupBy('s.id','s.name')->orderByDesc('clicks')->limit(50)->get():collect();
+        $items=$topViews->concat($topProducts);
+        $marketData=[];
+        if ($includeMarket) {
+            $marketData=$this->marketData($f);
+            $items=$items->concat($marketData['scarce'])->concat($marketData['replenish']);
+        }
+        $this->attachImages($items,$f);
+        return $overview + ['started'=>$started,'series'=>$series,'topViews'=>$topViews,'byStore'=>$byStore] + $marketData;
+    }
+
+    private function marketData(array $f): array
+    {
         $interest=$this->metrics(array_diff_key($f,['store_id'=>true]))->where('d.kind','album_view')->select('d.album_id','d.format')->selectRaw('SUM(d.total) as views')->groupBy('d.album_id','d.format');
         $sales=app(CatalogStatistics::class)->query(array_diff_key($f,['store_id'=>true,'type'=>true]),false)->where('e.type','possible_sale')
             ->select('o.album_id','o.format','o.condition')->selectRaw('SUM(e.units) as units')->groupBy('o.album_id','o.format','o.condition');
@@ -70,15 +86,17 @@ class EngagementReports {
             ->leftJoinSub($sales,'sales',fn($j)=>$j->on('sales.album_id','=','x.album_id')->on('sales.format','=','x.format')->on('sales.condition','=','x.condition'))
             ->where(fn($q)=>$q->where('i.views','>',0)->orWhere('sales.units','>',0))->select('x.*','a.artist','a.title','m.stores')->selectRaw('COALESCE(i.views,0) as views, COALESCE(sales.units,0) as units')
             ->orderByDesc('views')->orderByDesc('units')->orderBy('x.album_id')->limit(15)->get();
-        $topViews=$top($viewKind);
-        $items=$topViews->concat($topProducts)->concat($scarce)->concat($replenish);
+        return compact('scarce','replenish');
+    }
+
+    private function attachImages(\Illuminate\Support\Collection $items,array $f): void
+    {
+        if ($items->isEmpty()) return;
         $covers=DB::table('offers')->whereIn('album_id',$items->pluck('album_id')->unique())->whereNotNull('image')->where('image','!=','');
         if(!empty($f['store_id']))$covers->where('store_id',$f['store_id']);
         $coverIds=$covers->selectRaw('MIN(id) as id')->groupBy('album_id','format');
         $images=DB::table('offers')->whereIn('id',$coverIds)->orWhereIn('id',$items->pluck('offer_id')->filter())->get(['id','album_id','format','image']);
         $byAlbum=$images->keyBy(fn($o)=>$o->album_id.':'.$o->format);$byOffer=$images->keyBy('id');
         foreach($items as $item)$item->image=($byOffer->get($item->offer_id??0)??$byAlbum->get($item->album_id.':'.$item->format))?->image;
-        return $overview + ['started'=>$started,'series'=>$series,'topViews'=>$topViews,
-            'byStore'=>$byStore,'scarce'=>$scarce,'replenish'=>$replenish];
     }
 }
