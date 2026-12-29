@@ -41,20 +41,42 @@ class SeoTest extends TestCase {
         $this->assertStringNotContainsString('<?php',json_encode($graph,JSON_THROW_ON_ERROR));
         $this->assertSame('MusicAlbum',$graph['@graph'][0]['@type']);$this->assertSame($offer->album->title,$graph['@graph'][0]['name']);
         $this->assertStringNotContainsString('aggregateRating',json_encode($graph));$this->assertStringNotContainsString('AggregateOffer',json_encode($graph));
-        // The intentional Tag Manager bootstrap is the only permitted inline script.
-        $inline=$xp->query('//script[not(@src) and not(@type)]');$this->assertSame(1,$inline->length);
+        // Only the Tag Manager bootstrap and the existing visit confirmation are expected.
+        $inline=$xp->query('//script[not(@src) and not(@type)]');$this->assertSame(2,$inline->length);
+        $this->assertStringContainsString(trim(json_encode(route('traffic.confirm', [], false)), '"'),$inline->item(1)->textContent);
         $this->assertStringContainsString('https://www.googletagmanager.com/gtm.js',$inline->item(0)->textContent);
         $offer->album->update(['title'=>str_repeat('Álbum de nombre largo ',10)]);
         $long=$this->xpath($this->get(\App\Services\AlbumUrl::route([$offer->album_id,'cd']))->assertOk());
         $this->assertLessThanOrEqual(73,mb_strlen($long->evaluate('string(//title)')));
         $this->assertStringContainsString('$12.000',$long->evaluate('string(//meta[@name="description"]/@content)'));
     }
+    public function test_format_pages_redirect_legacy_urls_and_link_to_the_canonical_catalog(): void {
+        config(['app.url'=>'https://www.solodiscos.cl']);
+        $sitemap = '/sitemap-paginas.xml';
+        foreach (['vinyl'=>'vinilos','cd'=>'cds'] as $format=>$path) {
+            $this->offer($format);
+            $this->get('/?format='.$format)->assertStatus(301)->assertRedirect('/'.$path);
+            $this->get('/?format='.$format.'&page=2&utm_source=test')->assertStatus(301)->assertRedirect('/'.$path.'?page=2&utm_source=test');
+            $response=$this->get('/'.$path)->assertOk();
+            $xp=$this->xpath($response);
+            $this->assertSame('https://www.solodiscos.cl/'.$path,$xp->evaluate('string(//link[@rel="canonical"]/@href)'));
+            $this->assertSame(1,$xp->query('//h1')->length);
+            $this->assertStringContainsString('en Chile',$xp->evaluate('string(//h1)'));
+            $this->assertStringStartsWith('index, follow',$xp->evaluate('string(//meta[@name="robots"]/@content)'));
+            $this->assertSame([$format],$response->viewData('publications')->pluck('format')->unique()->all());
+            $this->get('/'.$path.'?condition=used')->assertOk()->assertSee('noindex, follow');
+        }
+        $this->get($sitemap)->assertOk()->assertSee('/vinilos</loc>',false)->assertSee('/cds</loc>',false)->assertDontSee('?format=');
+        $this->get('/')->assertOk()->assertSee('href="'.url('/vinilos').'"',false)->assertSee('href="'.url('/cds').'"',false);
+    }
     public function test_filters_are_noindex_but_main_formats_and_paginated_catalog_have_own_canonical(): void {
         config(['app.url'=>'https://www.solodiscos.cl']);$offer=$this->offer();
         for($i=0;$i<25;$i++){$a=Album::create(['artist'=>'Artist','title'=>'Title '.$i,'match_key'=>'seo-'.$i]);$o=$offer->replicate();$o->album_id=$a->id;$o->external_id=uniqid();$o->save();}
         $root=$this->xpath($this->get('/')->assertOk());$this->assertSame('https://www.solodiscos.cl/',$root->evaluate('string(//link[@rel="canonical"]/@href)'));
         $page=$this->xpath($this->get('/?page=2')->assertOk());$this->assertSame('https://www.solodiscos.cl/?page=2',$page->evaluate('string(//link[@rel="canonical"]/@href)'));
-        $format=$this->xpath($this->get('/?format=cd')->assertOk());$this->assertSame('https://www.solodiscos.cl/?format=cd',$format->evaluate('string(//link[@rel="canonical"]/@href)'));
+        $cdPage=$this->xpath($this->get('/cds?page=2')->assertOk());
+        $this->assertSame('https://www.solodiscos.cl/cds?page=2',$cdPage->evaluate('string(//link[@rel="canonical"]/@href)'));
+        $format=$this->xpath($this->get('/cds')->assertOk());$this->assertSame('https://www.solodiscos.cl/cds',$format->evaluate('string(//link[@rel="canonical"]/@href)'));
         foreach(['/?q=Adele','/?condition=used','/?sort=recent','/?per_page=100',\App\Services\AlbumUrl::route([$offer->album_id,'cd']).'?condition=new'] as $url){$xp=$this->xpath($this->get($url)->assertOk());$this->assertSame('noindex, follow',$xp->evaluate('string(//meta[@name="robots"]/@content)'));$this->assertSame(0,$xp->query('//link[@rel="canonical"]')->length);}
         $private=$this->get('/login')->assertOk()->assertHeader('X-Robots-Tag','noindex, nofollow');$private->assertSee('noindex, nofollow');
         $this->get('/admin/estadisticas')->assertRedirect()->assertHeader('X-Robots-Tag','noindex, nofollow');

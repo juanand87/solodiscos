@@ -14,13 +14,13 @@ class SeoMetadata {
         $route=$r->route()?->getName();$page=max(1,(int)$r->query('page',1));$query=[];
         if($route==='catalog'){
             $format=in_array($r->query('format'),['cd','vinyl'])?$r->query('format'):null;
-            $title=match($format){'cd'=>'CDs en Chile: compara precios y tiendas | SoloDiscos','vinyl'=>'Vinilos en Chile: compara precios y tiendas | SoloDiscos',default=>'SoloDiscos | Compara precios de CDs y vinilos en Chile'};
-            if($format)$query['format']=$format;if($page>1)$query['page']=$page;
+            $title=match($format){'cd'=>'CDs en Chile: compara precios de nuevos y usados | SoloDiscos','vinyl'=>'Vinilos en Chile: compara precios de nuevos y usados | SoloDiscos',default=>'SoloDiscos | Compara precios de CDs y vinilos en Chile'};
+            if($page>1)$query['page']=$page;
             $description=$format==='cd'?'Compara precios de CDs nuevos y usados en tiendas de Chile. Explora álbumes y alternativas de compra en SoloDiscos.':($format==='vinyl'?'Encuentra vinilos nuevos y usados en tiendas de Chile. Compara precios del mismo álbum y revisa las alternativas de cada vendedor.':$description);
             $index=!$r->filled('q')&&!$r->filled('condition')&&!$r->filled('sort')&&(int)$r->query('per_page',25)===25;
             if($r->filled('format')&&!$format)$index=false;
             if(isset($data['publications'])&&$data['publications']->isEmpty()&&($page>1||$format))$index=false;
-            if($index)$canonical=self::url('/',$query);
+            if($index)$canonical=self::url('/'.$r->route('category'),$query);
             if($page>1)$title='Página '.$page.' · '.$title;
         }elseif(in_array($route,['artists.index','artists.show','public-stores.index','public-stores.show'])){
             $isArtist=str_starts_with($route,'artists.');$isDirectory=str_ends_with($route,'.index');

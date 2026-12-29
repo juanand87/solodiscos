@@ -57,7 +57,7 @@ class SeoProductAndFreshnessTest extends TestCase {
     }
     public function test_missing_catalogue_pages_return_404_but_first_page_empty_search_remains_useful():void {
         $this->offer();$this->get('/?page=99999')->assertNotFound()->assertHeader('X-Robots-Tag','noindex, nofollow');
-        $this->get('/?format=vinyl&page=2')->assertNotFound();$this->get('/descuentos?page=99999')->assertNotFound();$this->get('/?q=NoSuchAlbum')->assertOk();$this->get('/?page=-1')->assertSessionHasErrors('page');
+        $this->get('/vinilos?page=2')->assertNotFound();$this->get('/descuentos?page=99999')->assertNotFound();$this->get('/?q=NoSuchAlbum')->assertOk();$this->get('/?page=-1')->assertSessionHasErrors('page');
     }
     public function test_sitemap_dates_change_for_public_content_but_not_for_a_repeated_stock_check():void {
         $this->travelTo(now()->startOfSecond());$offer=$this->offer();$first=$this->lastmod();$this->assertNotEmpty($first);

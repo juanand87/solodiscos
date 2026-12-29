@@ -290,13 +290,13 @@ class CatalogNavigationTest extends TestCase {
     public function test_page_sizes_are_bounded_and_carried_through_pagination_and_album_links(): void {
         $this->catalogue(260);
         foreach([25,50,100,250] as $size){
-            $response=$this->get(route('catalog',['q'=>'Artist','format'=>'cd','condition'=>'new','sort'=>'stores','per_page'=>$size]))->assertOk();
+            $response=$this->get(route('catalog',['q'=>'Artist','category'=>'cds','condition'=>'new','sort'=>'stores','per_page'=>$size]))->assertOk();
             $page=$response->viewData('publications');$this->assertCount($size,$page->items());$this->assertSame(260,$page->total());
             $this->assertStringContainsString('per_page='.$size,$page->url(2));
         }
         $this->assertCount(25,$this->get('/?q=Artist')->viewData('publications')->items());
         foreach([24,251,10000,'all'] as $size)$this->get('/?per_page='.$size)->assertRedirect()->assertSessionHasErrors('per_page');
-        $return='/?q=Artist&format=cd&condition=new&sort=stores&per_page=50&page=2';
+        $return='/cds?q=Artist&condition=new&sort=stores&per_page=50&page=2';
         $response=$this->get($return)->assertOk();$first=$response->viewData('publications')->first();
         $response->assertSee(\App\Services\AlbumUrl::route([$first->album_id,'cd','return_to'=>$return]));
         $this->assertCount(50,$response->viewData('publications')->items());
@@ -315,7 +315,7 @@ class CatalogNavigationTest extends TestCase {
         }
         // A sold-out CDManía listing cannot promote an otherwise available album.
         $soldOut=$offers->last()->replicate();$soldOut->store_id=$cdmania->id;$soldOut->availability='out_of_stock';$soldOut->save();
-        $response=$this->get('/?format=cd')->assertOk();
+        $response=$this->get('/cds')->assertOk();
         $page=$response->viewData('publications');$first=$page->pluck('album_id');
         $this->assertSame(32,$page->total());
         foreach(range(0,9) as $index){
@@ -324,11 +324,11 @@ class CatalogNavigationTest extends TestCase {
         }
         $this->assertCount(25,$first->unique());
         $response->assertSessionHas('catalog.cdmania.picks',$first->take(10)->all());
-        $second=$this->get('/?format=cd&page=2')->assertOk()->viewData('publications')->pluck('album_id');
+        $second=$this->get('/cds?page=2')->assertOk()->viewData('publications')->pluck('album_id');
         $this->assertCount(7,$second);$this->assertCount(0,$first->intersect($second));
         // Other explicit sorting still uses its normal ranking.
         $offers->last()->update(['updated_at'=>now()->addMinute()]);
-        $recent=$this->get('/?format=cd&sort=recent')->assertOk()->viewData('publications')->first();
+        $recent=$this->get('/cds?sort=recent')->assertOk()->viewData('publications')->first();
         $this->assertSame($offers->last()->album_id,$recent->album_id);
     }
     public function test_album_has_two_clear_return_links_and_preserves_origin_between_formats(): void {

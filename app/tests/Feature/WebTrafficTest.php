@@ -46,11 +46,11 @@ class WebTrafficTest extends TestCase
     }
     public function test_all_search_terms_are_counted_in_small_daily_aggregates_and_zero_results_are_recorded():void {
         $this->product();
-        $this->get('/?q=Queen&format=cd&condition=new',$this->agent)->assertOk();
-        $this->get('/?q=Queen&format=cd&condition=new&sort=artist',$this->agent)->assertOk();
+        $this->get('/cds?q=Queen&condition=new',$this->agent)->assertOk();
+        $this->get('/cds?q=Queen&condition=new&sort=artist',$this->agent)->assertOk();
         $this->assertSame(1,(int)DB::table('web_search_days')->sum('total'));
         $this->travel(31)->seconds();
-        $this->get('/?q=QUEEN&format=cd&condition=new',$this->agent)->assertOk();
+        $this->get('/cds?q=QUEEN&condition=new',$this->agent)->assertOk();
         $this->get('/?q=neverfound',$this->agent)->assertOk();
         $this->assertSame(2,DB::table('web_search_days')->count());
         $this->assertSame(3,(int)DB::table('web_search_days')->sum('total'));

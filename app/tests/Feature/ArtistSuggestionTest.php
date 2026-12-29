@@ -69,7 +69,7 @@ class ArtistSuggestionTest extends TestCase
     public function test_public_search_inputs_load_the_widget_without_changing_regular_form_search(): void
     {
         $offer=$this->artist('Pink Floyd');
-        $this->get('/?q=Pink&format=cd&condition=new')->assertOk()->assertSee('artist-autocomplete.js')->assertSee('data-artist-autocomplete=',false)->assertViewHas('publications',fn($p)=>$p->total()===1);
+        $this->get('/cds?q=Pink&condition=new')->assertOk()->assertSee('artist-autocomplete.js')->assertSee('data-artist-autocomplete=',false)->assertViewHas('publications',fn($p)=>$p->total()===1);
         $this->get(app(CatalogDiscovery::class)->storePath($offer->store))->assertOk()->assertSee('data-artist-store="'.$offer->store_id.'"',false);
         $this->get('/descuentos')->assertOk()->assertSee('data-artist-autocomplete=',false);
     }

@@ -5,7 +5,16 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 class CatalogController extends Controller {
-    public function index(Request $r) {
+    public function index(Request $r, ?string $category=null) {
+        $paths = ['vinyl'=>'vinilos', 'cd'=>'cds'];
+        $legacy = $r->query('format');
+        if ($category && $r->query->has('format')) {
+            return redirect()->route('catalog', ['category'=>$category] + $r->except('format','category'), 301);
+        }
+        if (!$category && in_array($legacy, ['vinyl','cd'], true)) {
+            return redirect()->route('catalog', ['category'=>$paths[$legacy]] + $r->except('format','category'), 301);
+        }
+        if ($category) $r->merge(['format'=>array_search($category, $paths, true)]);
         $settings=$r->validate(['per_page'=>'nullable|integer|in:25,50,100,250','page'=>'nullable|integer|min:1|max:100000']);
         $perPage=(int)($settings['per_page']??25);
         $filter=function($q) use($r) {
@@ -49,7 +58,7 @@ class CatalogController extends Controller {
         }
         if ($r->input('sort','stores')==='stores') $query->orderByRaw('COUNT(DISTINCT store_id) DESC');
         elseif ($r->sort==='recent') $query->orderByRaw('MAX(updated_at) DESC');
-        $publications=$query->orderBy(Album::select('artist')->whereColumn('albums.id','offers.album_id')->limit(1))->orderBy('album_id')->orderBy('format')->paginate($perPage)->withQueryString();
+        $publications=$query->orderBy(Album::select('artist')->whereColumn('albums.id','offers.album_id')->limit(1))->orderBy('album_id')->orderBy('format')->paginate($perPage)->appends($r->except("format","category","page"));
         abort_if((int)$r->input('page',1)>1&&$publications->isEmpty(),404);
         $publications->load(['album.offers'=>function($q)use($filter){$q->with('store');$filter($q);}]);
         app(\App\Services\InitialPriceDiscounts::class)->attach($publications->getCollection()->flatMap(fn($publication)=>$publication->album->offers)->unique('id')->values());
@@ -114,7 +123,7 @@ class CatalogController extends Controller {
         $format=$format==='vinilo'?'vinyl':$format;
         $filters=$r->validate(['condition'=>'nullable|in:new,used,unknown','currency'=>'nullable|in:CLP','comparison'=>'nullable|boolean','return_to'=>'nullable|string|max:4096']);
         $return=$filters['return_to']??'';
-        $backUrl=preg_match('~^(?:/|/novedades|/artistas/[a-f0-9]{16}/[a-z0-9-]+|/tiendas-de-discos/[1-9][0-9]*/[a-z0-9-]+)(?:\?[^\r\n#]*)?(?:#catalogo)?$~D',$return)?$return:route('catalog').'#catalogo';
+        $backUrl=preg_match('~^(?:/|/vinilos|/cds|/novedades|/artistas/[a-f0-9]{16}/[a-z0-9-]+|/tiendas-de-discos/[1-9][0-9]*/[a-z0-9-]+)(?:\?[^\r\n#]*)?(?:#catalogo)?$~D',$return)?$return:route('catalog').'#catalogo';
         $filter=function($q)use($filters){
             $q->available();
             if(!empty($filters['condition']))$q->where('condition',$filters['condition']);
