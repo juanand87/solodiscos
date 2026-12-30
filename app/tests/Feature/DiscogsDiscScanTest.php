@@ -101,6 +101,62 @@ class DiscogsDiscScanTest extends TestCase {
         $this->assertSame($offer->album_id,$offer->fresh()->album_id);
     }
 
+    public function test_shared_master_from_five_suggestions_unites_cd_and_vinyl_without_selecting_a_pressing():void {
+        $this->settings();
+        $lp=$this->offer(['album_id'=>null,'title'=>'VINILO GUNS N ROSES : APPETITE FOR DESTRUCTION (LP)',
+            'format'=>'vinyl','source_metadata'=>['barcode'=>'720642414811']]);
+        $cd=$this->offer(['album_id'=>null,'title'=>'GUNS N ROSES : APPETITE FOR DESTRUCTION (CD)',
+            'format'=>'cd','source_metadata'=>[]]);
+        $results=array_map(fn($id)=>['id'=>$id,'master_id'=>9467,'title'=>"Guns N' Roses - Appetite For Destruction"],range(101,105));
+        Http::fake([
+            'api.discogs.com/database/search*'=>Http::sequence()
+                ->push(['pagination'=>['items'=>145],'results'=>$results])
+                ->push(['pagination'=>['items'=>327],'results'=>array_map(fn($id)=>['id'=>$id,'master_id'=>9467],
+                    range(201,205))]),
+            'api.discogs.com/masters/9467'=>Http::response(['id'=>9467,'title'=>'Appetite For Destruction',
+                'artists'=>[['id'=>987,'name'=>"Guns N' Roses"]]]),
+        ]);
+        $run=app(DiscogsEnrichment::class)->start([$lp->id,$cd->id],30,true,'Guns');
+        $this->advance($run);
+        $this->assertSame("Guns N' Roses",$lp->fresh()->album->artist);
+        $this->assertSame('Appetite For Destruction',$lp->fresh()->album->title);
+        $this->assertSame($lp->fresh()->album_id,$cd->fresh()->album_id);
+        $this->assertSame('vinyl',$lp->fresh()->format);
+        $this->assertSame('cd',$cd->fresh()->format);
+        $this->assertDatabaseHas('catalog_albums',['discogs_master_id'=>9467]);
+        $this->assertDatabaseCount('catalog_editions',0);
+        foreach ([$lp,$cd] as $offer) {
+            $this->assertDatabaseHas('discogs_identifications',['offer_id'=>$offer->id,'status'=>'confirmed','catalog_edition_id'=>null]);
+        }
+        Http::assertSentCount(3);
+    }
+
+    public function test_conflicting_master_ids_on_the_first_page_do_not_pick_the_majority():void {
+        $this->settings();
+        $offer=$this->offer(['source_metadata'=>[]]);
+        $results=array_map(fn($id)=>['id'=>$id,'master_id'=>$id===105?203:202],range(101,105));
+        Http::fake(['api.discogs.com/database/search*'=>Http::response(['pagination'=>['items'=>130],'results'=>$results])]);
+        $this->advance(app(DiscogsEnrichment::class)->start([$offer->id],30,true));
+        $this->assertDatabaseCount('catalog_albums',0);
+        $this->assertSame($offer->album_id,$offer->fresh()->album_id);
+        $this->assertDatabaseHas('discogs_identifications',['offer_id'=>$offer->id,'status'=>'ambiguous']);
+        Http::assertSentCount(2);
+    }
+
+    public function test_five_shared_suggestions_cannot_override_a_conflicting_master_title():void {
+        $this->settings();
+        $offer=$this->offer(['source_metadata'=>[]]);
+        $results=array_map(fn($id)=>['id'=>$id,'master_id'=>202],range(101,105));
+        Http::fake([
+            'api.discogs.com/database/search*'=>Http::response(['pagination'=>['items'=>42],'results'=>$results]),
+            'api.discogs.com/masters/202'=>Http::response(['id'=>202,'title'=>'Another album','artists'=>[['id'=>45,'name'=>'Pink Floyd']]]),
+        ]);
+        $this->advance(app(DiscogsEnrichment::class)->start([$offer->id],30,true));
+        $this->assertDatabaseCount('catalog_albums',0);
+        $this->assertSame($offer->album_id,$offer->fresh()->album_id);
+        $this->assertDatabaseHas('discogs_identifications',['offer_id'=>$offer->id,'status'=>'ambiguous']);
+    }
+
     public function test_many_pressings_resolve_only_a_verified_master_and_never_invent_an_edition():void {
         $this->settings();
         $offer=$this->offer(['source_metadata'=>[]]);

@@ -65,13 +65,24 @@ class DiscogsDiscScan
             return $this->finish($item,$offer,$worker,$state);
         }
 
-        $master=$query['type']==='master';
+        $master=$query['type']==='master' || isset($state['candidate_master']);
         $method=isset($query['barcode'])?'barcode':(isset($query['catno'])?'catalog_number':'text');
         if (!isset($state['ids'])) {
             $data=$this->client->get('/database/search',$query);
             $results=$data['results']??[];
             $total=max(count($results),(int)($data['pagination']['items']??0));
             $ids=array_values(array_unique(array_filter(array_map('intval',array_column($results,'id')),fn($id)=>$id>0)));
+            // The first page can suggest a master, never an exact pressing.
+            // Fetch the work separately and validate it against the store's artist and title.
+            if (!$master && $offer->format!=='unknown' && count($ids)===5 && count($results)===5) {
+                $masters=array_unique(array_map(fn($r)=>(int)($r['master_id']??0),$results));
+                if (count($masters)===1 && $masters[0]>0) {
+                    $state['suggestions']=$worker->searchCandidates($results);
+                    $state['candidate_master']=true;
+                    $ids=[$masters[0]];
+                    $total=1;
+                }
+            }
             if (!$ids || $total>5 || ($master && $total!==1)) {
                 if ($results && !$master) $state['suggestions']=$worker->searchCandidates($results);
                 if ($method==='text' && !$master && $total<=5 && ($queries[$state['index']+1]['type']??null)==='master') {
@@ -94,7 +105,10 @@ class DiscogsDiscScan
             $worker->saveProgress($item,$state);
             return false;
         }
-        $decision=$this->match($offer,$state['details'],$method,$state['total'],$master);
+        $decision=$this->match($offer,$state['details'],$master?'text':$method,$state['total'],$master);
+        if (isset($state['candidate_master']) && $decision['status']!=='confirmed') {
+            return $this->next($item,$offer,$worker,$state,$queries);
+        }
         if ($decision['status']==='confirmed') return $this->finish($item,$offer,$worker,$state,$decision);
         if (!$master) $state['unresolved']=$decision;
         // An unresolved text search must not be forced into a different work.
@@ -104,7 +118,7 @@ class DiscogsDiscScan
 
     private function next(object $item,Offer $offer,DiscogsEnrichment $worker,array $state,array $queries): bool
     {
-        unset($state['ids'],$state['details'],$state['total']);
+        unset($state['candidate_master'],$state['ids'],$state['details'],$state['total']);
         $state['index']++;
         if (!isset($queries[$state['index']])) return $this->finish($item,$offer,$worker,$state);
         $worker->saveProgress($item,$state);
