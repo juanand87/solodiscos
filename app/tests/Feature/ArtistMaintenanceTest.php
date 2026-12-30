@@ -14,6 +14,113 @@ class ArtistMaintenanceTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_initial_letter_typos_are_only_suggested_and_automatic_changes_can_be_inspected(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $this->album('[Vinilo] Coldplay','Parachutes');
+        $this->album('Coldplay','X&Y');
+        $candidate=$this->album('Koldplay','En vivo');
+        $service=app(\App\Services\ArtistUnification::class);
+        $service->control('start');
+        $service->tick();
+        $this->assertSame('Koldplay',$candidate->fresh()->artist);
+        $this->get(route('admin.artists.unify',['status'=>'automatic','q'=>'Coldplay']))
+            ->assertOk()->assertSee('[Vinilo] Coldplay')->assertSee('Artista unificado');
+        $this->get(route('admin.artists.unify'))->assertOk()->assertSee('Koldplay')->assertSee('Coldplay');
+    }
+
+    public function test_scanning_multiple_batches_keeps_album_links_and_recovers_from_a_saved_cursor(): void
+    {
+        $service=app(\App\Services\ArtistUnification::class);
+        $first=$this->album('Los Prisioneros','Corazones');
+        $rows=[];
+        for ($i=1;$i<=500;$i++) {
+            $rows[]=['artist'=>'[VINILO] Los Prisioneros','title'=>'Álbum '.$i,'match_key'=>hash('sha256','lot'.$i)];
+        }
+        foreach (array_chunk($rows,100) as $chunk) \DB::table('albums')->insert($chunk);
+        $last=Album::latest('id')->first();
+        $service->control('start');
+        $this->assertSame(501,(int)$service->current()->total);
+        $task=collect(app(\Illuminate\Console\Scheduling\Schedule::class)->events())
+            ->first(fn ($event)=>$event->description==='artists:unify');
+        $this->assertTrue($task->filtersPass($this->app));
+        $task->run($this->app);
+        $this->assertSame(501,(int)$service->current()->processed);
+        $this->assertSame(500,(int)$service->current()->changed);
+        $this->assertSame('Los Prisioneros',$last->fresh()->artist);
+        $this->assertSame($first->fresh()->artist_rule_id,$last->fresh()->artist_rule_id);
+        $this->assertSame($first->slug,$first->fresh()->slug);
+        $this->assertFalse($task->filtersPass($this->app));
+        $service->control('start');
+        $service->tick();
+        $this->assertSame(0,(int)$service->current()->changed);
+        $this->assertSame('[VINILO] Los Prisioneros',$last->fresh()->original_artist);
+    }
+
+    public function test_a_distinct_artist_stays_separate_when_another_variant_is_approved(): void
+    {
+        $user=User::factory()->create();
+        $a=$this->album('Metallica','Uno');
+        $b=$this->album('Metallika','Dos');
+        $c=$this->album('Metallixa','Tres');
+        $unifier=app(\App\Services\ArtistUnification::class);
+        $unifier->control('start');
+        $unifier->tick();
+        $pairs=\DB::table('artist_name_reviews')->orderBy('id')->get();
+        $this->assertCount(3,$pairs);
+        $unifier->decide($pairs[2]->id,'distinct',$user->id);
+        $unifier->decide($pairs[0]->id,'left',$user->id);
+        $this->assertSame($a->artist,$b->fresh()->artist);
+        $this->assertSame('Metallixa',$c->fresh()->artist);
+        $this->assertDatabaseMissing('artist_name_reviews',['status'=>'pending']);
+        $this->assertDatabaseHas('artist_name_reviews',['left_id'=>$a->fresh()->artist_rule_id,
+            'right_id'=>$c->fresh()->artist_rule_id,'status'=>'distinct']);
+    }
+
+    public function test_artist_unification_is_resumable_and_applies_reviews_to_future_imports(): void
+    {
+        $this->get(route('admin.artists.unify'))->assertRedirect(route('login'));
+        $this->post(route('admin.artists.unify.control','start'))->assertRedirect(route('login'));
+        $this->actingAs(User::factory()->create());
+        $this->get(route('admin.artists.index'))->assertSee('Unificar artistas');
+        $this->get(route('admin.artists.unify'))->assertOk()->assertSee('Iniciar unificación');
+        foreach (['Los Prisioneros','Prisioneros','Prisioneros Los','PRISIONEROS, LOS'] as $index=>$artist) {
+            $this->album($artist,'Disco '.$index);
+        }
+        $first=$this->album('Metallica','Master of Puppets');
+        $other=$this->album('Metallika','Ride the Lightning');
+        $this->album('Robert Smith','Solo');
+        $this->album('Robert Smyth','Otro disco');
+        $service=app(\App\Services\ArtistUnification::class);
+        $this->post(route('admin.artists.unify.control','start'))->assertRedirect(route('admin.artists.unify'));
+        $this->post(route('admin.artists.unify.control','pause'))->assertRedirect();
+        $service->tick();
+        $this->assertSame(0,(int)$service->current()->processed);
+        $this->post(route('admin.artists.unify.control','start'))->assertRedirect();
+        $service->tick();
+        $this->assertSame('finished',$service->current()->phase);
+        $this->assertSame(4,Album::where('artist','Los Prisioneros')->count());
+        $this->get(route('admin.artists.index',['q'=>'prisioneros']))->assertOk()
+            ->assertViewHas('artists',fn($list)=>$list->total()===1 && (int)$list->first()->albums===4);
+        $this->get(route('admin.artists.unify',['q'=>'Metal']))->assertOk()->assertSee('Metallica')
+            ->assertSee('Metallika')->assertSee('Ride the Lightning')->assertSee('Son artistas distintos');
+        $review=\DB::table('artist_name_reviews')->where('left_id',$first->fresh()->artist_rule_id)->sole();
+        $this->post(route('admin.artists.unify.decide',$review->id),['choice'=>'left'])->assertRedirect();
+        $this->assertSame('Metallica',$other->fresh()->artist);
+        $this->assertSame('Metallika',$other->fresh()->original_artist);
+        $this->assertSame('Metallica',$this->album('METALLIKA','Otro')->artist);
+        $this->post(route('admin.artists.unify.decide',$review->id),['choice'=>'right'])->assertStatus(409);
+        $pending=\DB::table('artist_name_reviews')->where('status','pending')->sole();
+        $this->post(route('admin.artists.unify.decide',$pending->id),['choice'=>'distinct'])->assertRedirect();
+        $service->control('start');
+        $service->tick();
+        $this->assertDatabaseCount('artist_name_reviews',2);
+        $this->assertSame('Robert Smyth',$this->album('Robert Smyth','B')->artist);
+        $this->get(route('admin.artists.unify',['status'=>'accepted']))->assertOk()->assertSee('Nombre elegido');
+        $this->get(route('admin.artists.unify',['status'=>'distinct']))->assertOk()->assertSee('Robert Smyth');
+        $this->get(route('admin.artists.index',['q'=>'Metallika']))->assertSee('Metallica');
+    }
+
     public function test_artist_and_biography_lists_use_the_spanish_pager_and_preserve_filters(): void
     {
         for ($index = 1; $index <= 41; $index++) {

@@ -40,6 +40,13 @@ class CatalogDiscovery {
                 $artist['legacy_keys']=array_values(array_unique($artist['legacy_keys']));
             }
             unset($artist);
+            foreach (Album::whereNotNull('original_artist')->whereColumn('artist','!=','original_artist')
+                ->distinct()->get(['artist','original_artist']) as $row) {
+                $key=$this->artistKey($row->artist);
+                if (!isset($artists[$key])) continue;
+                $artists[$key]['legacy_keys'][]=$this->rawArtistKey($row->original_artist);
+                $artists[$key]['search_names'][]=$row->original_artist;
+            }
             foreach (Album::whereNotNull('merged_into_album_id')->whereNotNull('artist')->distinct()->pluck('artist') as $oldName) {
                 $key=$this->artistKey($oldName);
                 if (!isset($artists[$key])) continue;

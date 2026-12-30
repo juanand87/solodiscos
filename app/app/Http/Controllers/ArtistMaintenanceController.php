@@ -2,7 +2,8 @@
 
 namespace App\Http\Controllers;
 
-use App\Services\ArtistMaintenance;
+use App\Services\{ArtistMaintenance,ArtistUnification};
+use Illuminate\Support\Facades\DB;
 use Illuminate\Http\Request;
 
 class ArtistMaintenanceController extends Controller
@@ -12,10 +13,63 @@ class ArtistMaintenanceController extends Controller
         $data = $request->validate(['q'=>'nullable|string|max:150']);
         $query = $maintenance->directory();
         if (filled($data['q'] ?? null)) {
-            $query->whereRaw('LOWER(albums.artist) LIKE ?', ['%'.mb_strtolower(trim($data['q'])).'%']);
+            $pattern = '%'.mb_strtolower(trim($data['q'])).'%';
+            $query->where(fn ($q)=>$q->whereRaw('LOWER(albums.artist) LIKE ?',[$pattern])
+                ->orWhereIn('albums.artist',DB::table('albums')->whereRaw('LOWER(original_artist) LIKE ?',[$pattern])->select('artist')));
         }
 
         return view('artist-maintenance.index', ['artists'=>$query->paginate(40)->withQueryString()]);
+    }
+
+    public function unification(Request $request, ArtistUnification $unifier)
+    {
+        $filters = $request->validate(['q'=>'nullable|string|max:150','status'=>'nullable|in:pending,accepted,distinct,automatic']);
+        $run = $unifier->current();
+        $status = $filters['status'] ?? 'pending';
+        $counts = DB::table('artist_name_reviews')->select('status')->selectRaw('COUNT(*) AS amount')
+            ->groupBy('status')->pluck('amount','status');
+        if ($status==='automatic') {
+            $binary = DB::getDriverName()==='mysql' ? 'BINARY original_artist' : 'original_artist';
+            $changes = DB::table('albums')->whereNotNull('original_artist')->whereRaw("$binary <> artist")
+                ->whereNotIn('artist_rule_id',DB::table('artist_name_rules')->whereNotNull('target_id')->select('target_id'))
+                ->select('artist')->selectRaw("$binary AS variant, COUNT(*) AS total")
+                ->groupBy('artist',DB::raw($binary));
+            if (filled($filters['q']??null)) {
+                $search = '%'.trim($filters['q']).'%';
+                $changes->where(fn ($q)=>$q->where('artist','like',$search)->orWhere('original_artist','like',$search));
+            }
+            $changes=$changes->orderBy('artist')->orderBy('variant')->paginate(40)->withQueryString();
+            return view('artist-maintenance.unify',compact('changes','run','status','counts'));
+        }
+        $query = DB::table('artist_name_reviews as r')
+            ->join('artist_name_rules as l','l.id','=','r.left_id')
+            ->join('artist_name_rules as t','t.id','=','r.right_id')
+            ->select('r.id','r.chosen_id','r.left_id','r.right_id','l.name as first','t.name as second')
+            ->where('r.status',$status);
+        if (filled($filters['q']??null)) {
+            $search = '%'.trim($filters['q']).'%';
+            $query->where(fn ($q)=>$q->where('l.name','like',$search)->orWhere('t.name','like',$search));
+        }
+        $reviews = $query->orderBy('r.id')->paginate(20)->withQueryString();
+        $ids = $reviews->pluck('left_id')->merge($reviews->pluck('right_id'));
+        $examples = DB::table('albums')->whereIn('artist_rule_id',$ids)->whereNull('merged_into_album_id')
+            ->select('artist_rule_id')->selectRaw('COUNT(*) AS total, MIN(title) AS title')
+            ->groupBy('artist_rule_id')->get()->keyBy('artist_rule_id');
+        return view('artist-maintenance.unify',compact('reviews','run','status','examples','counts'));
+    }
+
+    public function unificationControl(string $action, ArtistUnification $unifier)
+    {
+        $unifier->control($action);
+        return redirect()->route('admin.artists.unify')->with('status',$action==='start'
+            ? 'Recorrido habilitado. El cron procesará los lotes automáticamente.' : 'Recorrido en pausa. Avance guardado.');
+    }
+
+    public function decide(Request $request, int $id, ArtistUnification $unifier)
+    {
+        $data = $request->validate(['choice'=>'required|in:left,right,distinct']);
+        $unifier->decide($id,$data['choice'],(int)$request->user()->id);
+        return back()->with('status',$data['choice']==='distinct'?'Se guardó que son artistas distintos.':'Artistas unificados. Se guardó el nombre para próximas importaciones.');
     }
 
     public function biographies(Request $request, ArtistMaintenance $maintenance)

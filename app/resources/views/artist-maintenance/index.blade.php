@@ -3,7 +3,7 @@
 @section('title','Artistas · Administración')
 
 @section('content')
-<div class="heading"><h1>Artistas</h1></div>
+<div class="heading"><h1>Artistas</h1><a class="button secondary" href="{{ route('admin.artists.unify') }}">Unificar artistas</a></div>
 <section class="panel">
     <form method="get" class="search" action="{{ route('admin.artists.index') }}">
         <label>Nombre del artista <input name="q" value="{{ request('q') }}" maxlength="150"></label>

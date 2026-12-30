@@ -17,6 +17,10 @@ Schedule::call(fn () => \Illuminate\Support\Facades\DB::table('discogs_texts')->
     ->delete())->hourly()->name('discogs-texts:prune');
 // Alternate cover maintenance and catalogue identification on shared hosting.
 $coverMinutes = '1-59/2 * * * *';
+Schedule::call(fn () => app(\App\Services\ArtistUnification::class)->tick())
+    ->everyMinute()->name('artists:unify')->withoutOverlapping(5)
+    ->when(fn () => \Illuminate\Support\Facades\Schema::hasTable('artist_unification_runs')
+        && app(\App\Services\ArtistUnification::class)->current()?->enabled);
 $artistTasks = ['covers'=>$coverMinutes];
 if (config('services.argos.scheduled_biographies')) {
     $artistTasks['biographies'] = '* * * * *';

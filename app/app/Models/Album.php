@@ -4,6 +4,14 @@ use Illuminate\Database\Eloquent\Model;
 class Album extends Model {
     protected $guarded = [];
     protected static function booted(): void {
+        static::saving(function (Album $album) {
+            if (!$album->isDirty('artist')) return;
+            if ($album->exists) {
+                $album->original_artist=null;
+                $album->artist_rule_id=null;
+            }
+            \App\Services\ArtistUnification::assign($album);
+        });
         static::creating(function(Album $album){$album->slug=null;});
         static::created(fn(Album $album)=>$album->ensureSlug());
     }
