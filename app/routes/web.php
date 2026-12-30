@@ -179,7 +179,7 @@ Route::middleware('auth:web')->prefix('admin')->group(function() {
     Route::get('/artistas',[$artistMaintenance,'index'])->name('admin.artists.index');
     Route::get('/artistas/unificar',[$artistMaintenance,'unification'])->name('admin.artists.unify');
     Route::post('/artistas/unificar/recorrido/{action}',[$artistMaintenance,'unificationControl'])
-        ->whereIn('action',['start','pause'])->name('admin.artists.unify.control');
+        ->whereIn('action',['start','pause','batch'])->name('admin.artists.unify.control');
     Route::post('/artistas/unificar/revisar/{id}',[$artistMaintenance,'decide'])
         ->whereNumber('id')->name('admin.artists.unify.decide');
     Route::get('/artistas/biografias',[$artistMaintenance,'biographies'])->name('admin.artists.biographies');

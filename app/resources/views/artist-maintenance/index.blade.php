@@ -7,6 +7,13 @@
 <section class="panel">
     <form method="get" class="search" action="{{ route('admin.artists.index') }}">
         <label>Nombre del artista <input name="q" value="{{ request('q') }}" maxlength="150"></label>
+        <label>Resultados por página
+            <select name="per_page" data-auto-submit>
+                @foreach([50, 100, 250, 'all'] as $size)
+                    <option value="{{ $size }}" @selected((string)$perPage === (string)$size)>{{ $size === 'all' ? 'Todas' : $size }}</option>
+                @endforeach
+            </select>
+        </label>
         <button class="button secondary">Buscar</button>
     </form>
     <div class="table-wrap">
@@ -25,6 +32,8 @@
             </tbody>
         </table>
     </div>
-    {{ $artists->links('pagination') }}
+    @if($perPage !== 'all')
+        {{ $artists->links('pagination') }}
+    @endif
 </section>
 @endsection

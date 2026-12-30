@@ -17,10 +17,11 @@ class ArtistUnification
         return DB::table('artist_unification_runs')->latest('id')->first();
     }
 
-    public function control(string $action): void
+    public function control(string $action, ?int $runId = null): void
     {
-        Cache::lock('artists:unify',60)->block(10,function () use ($action) {
+        Cache::lock('artists:unify',60)->block(10,function () use ($action,$runId) {
             $run = $this->current();
+            if ($runId !== null && (int)$run?->id !== $runId) abort(409);
             if ($run && $run->phase !== 'finished') {
                 DB::table('artist_unification_runs')->where('id',$run->id)
                     ->update(['enabled'=>$action==='start','updated_at'=>now()]);
@@ -34,22 +35,19 @@ class ArtistUnification
         });
     }
 
-    public function tick(): void
+    public function tick(int $runId): void
     {
-        $deadline = microtime(true)+5;
-        do {
-            $more = DB::transaction(function () {
-                $run = DB::table('artist_unification_runs')->latest('id')->lockForUpdate()->first();
-                if (!$run?->enabled) return false;
-                $changes = match ($run->phase) {
-                    'catalog' => $this->scan($run),
-                    'articles' => $this->unifyArticles($run),
-                    'review' => $this->compare($run),
-                };
-                DB::table('artist_unification_runs')->where('id',$run->id)->update($changes+['updated_at'=>now()]);
-                return $changes['enabled'] ?? true;
-            },3);
-        } while ($more && microtime(true)<$deadline);
+        DB::transaction(function () use ($runId) {
+            $run = DB::table('artist_unification_runs')->latest('id')->lockForUpdate()->first();
+            if (!$run || (int)$run->id !== $runId) abort(409);
+            if (!$run->enabled) return;
+            $changes = match ($run->phase) {
+                'catalog' => $this->scan($run),
+                'articles' => $this->unifyArticles($run),
+                'review' => $this->compare($run),
+            };
+            DB::table('artist_unification_runs')->where('id',$run->id)->update($changes+['updated_at'=>now()]);
+        },3);
     }
 
     public static function hash(string $artist): string

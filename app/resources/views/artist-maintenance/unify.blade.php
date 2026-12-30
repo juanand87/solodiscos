@@ -7,30 +7,93 @@
 </div>
 @php
     $finished = $run?->phase==='finished';
-    $active = (bool)$run?->enabled;
-    $number = fn ($value)=>number_format($value,0,',','.');
+    $number = fn ($value)=>number_format($value ?? 0,0,',','.');
 @endphp
-<section class="panel">
-    <h2>{{ $active ? match ($run->phase) {
-        'articles'=>'Unificando nombres con artículo',
-        'review'=>'Buscando nombres parecidos',
-        default=>'Unificando nombres',
-    } : ($finished?'Recorrido terminado':($run?'Recorrido en pausa':'Recorrer el catálogo')) }}</h2>
+<section class="panel" id="artist-scan">
+    <h2>{{ $finished?'Recorrido terminado':($run?'Recorrido en pausa':'Recorrer el catálogo') }}</h2>
     <p>Si un nombre tiene una única variante con El, Los, La, Las o The, se conserva el nombre con artículo. Cuando hay varias opciones, tú eliges en Pendientes.</p>
     <p>El recorrido sin IA también agrupa variantes de mayúsculas, etiquetas de formato y equivalencias conocidas. Cada disco conserva su ficha.</p>
-    @if($run)
-        <progress style="width:100%" value="{{ $run->processed }}" max="{{ max(1,$run->total) }}" aria-label="Fichas procesadas"></progress>
-        <p>{{ $number($run->processed) }} de {{ $number($run->total) }} fichas procesadas · {{ $number($run->changed) }} nombres de ficha corregidos</p>
-        <small>Último avance {{ $run->updated_at }}</small>
-    @endif
-    <form method="post" action="{{ route('admin.artists.unify.control',$active?'pause':'start') }}">
+    <div id="scan-progress" @if(!$run) hidden @endif>
+        <progress style="width:100%" value="{{ $run?->processed ?? 0 }}" max="{{ max(1,$run?->total ?? 0) }}" aria-label="Fichas procesadas"></progress>
+        <p>{{ $number($run?->processed) }} de {{ $number($run?->total) }} fichas procesadas · {{ $number($run?->changed) }} nombres de ficha corregidos</p>
+        <small>Último avance {{ $run?->updated_at }}</small>
+    </div>
+    <form method="post" action="{{ route('admin.artists.unify.control','start') }}">
         @csrf
-        <button class="button">{{ $active?'Pausar recorrido':($finished?'Volver a escanear':($run?'Reanudar recorrido':'Iniciar unificación')) }}</button>
+        <input type="hidden" name="run_id" value="{{ $run?->id ?? 0 }}">
+        <button class="button" disabled>{{ $finished?'Volver a escanear':($run?'Reanudar recorrido':'Iniciar unificación') }}</button>
     </form>
-    @if($active)
-        <p>El cron continúa aunque cierres esta página. <a href="{{ request()->fullUrl() }}">Actualizar avance</a></p>
-    @endif
+    <p role="status">Mantén esta página abierta durante el recorrido. Al salir, se guarda el avance del último lote procesado.</p>
+    <noscript>Activa JavaScript para iniciar el recorrido.</noscript>
 </section>
+<script>
+(() => {
+    const panel = document.getElementById('artist-scan');
+    const form = panel.querySelector('form');
+    const button = form.querySelector('button');
+    const heading = panel.querySelector('h2');
+    const status = panel.querySelector('[role="status"]');
+    const progress = panel.querySelector('#scan-progress');
+    const bar = progress.querySelector('progress');
+    const phases = {
+        catalog: 'Unificando nombres',
+        articles: 'Unificando nombres con artículo',
+        review: 'Buscando nombres parecidos',
+    };
+    const number = new Intl.NumberFormat('es-CL');
+    let running = false;
+    let leaving = false;
+    window.addEventListener('pagehide', () => { leaving = true; });
+    window.addEventListener('pageshow', event => {
+        if (event.persisted) location.reload();
+    });
+
+    async function request(url) {
+        const response = await fetch(url, {
+            method: 'POST', body: new FormData(form), headers: {Accept: 'application/json'}
+        });
+        if (!response.ok) throw new Error();
+        const run = await response.json();
+        form.elements.run_id.value = run.id;
+        progress.hidden = false;
+        bar.max = Math.max(1, run.total);
+        bar.value = run.processed;
+        progress.querySelector('p').textContent = number.format(run.processed) + ' de ' +
+            number.format(run.total) + ' fichas procesadas · ' + number.format(run.changed) + ' nombres de ficha corregidos';
+        progress.querySelector('small').textContent = 'Último avance ' + run.updated_at;
+        heading.textContent = phases[run.phase] || 'Recorrido terminado';
+        return run;
+    }
+
+    button.disabled = false;
+    form.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (running) {
+            running = false;
+            button.disabled = true;
+            status.textContent = 'Pausando al terminar el lote actual…';
+            return;
+        }
+        running = true;
+        button.textContent = 'Pausar recorrido';
+        status.textContent = 'Mantén esta página abierta para continuar procesando los lotes.';
+        try {
+            let run = await request(form.action);
+            while (!leaving && running && Number(run.enabled)) {
+                run = await request(@json(route('admin.artists.unify.control','batch')));
+            }
+            if (leaving) return;
+            if (Number(run.enabled)) await request(@json(route('admin.artists.unify.control','pause')));
+            location.reload();
+        } catch {
+            running = false;
+            button.disabled = false;
+            button.textContent = 'Volver a intentar';
+            status.textContent = 'Se interrumpió el recorrido. Actualiza la página para comprobar el último avance guardado.';
+        }
+    });
+})();
+</script>
 <section class="panel">
     <h2>Revisar coincidencias</h2>
     <nav class="search" aria-label="Decisiones">
@@ -93,7 +156,7 @@
             @endif
         </form>
     @empty
-        <p>{{ $active ? 'Las propuestas se podrán revisar al completar el recorrido.' : 'Sin coincidencias para esta selección.' }}</p>
+        <p>{{ $run && !$finished ? 'Las propuestas se podrán revisar al completar el recorrido.' : 'Sin coincidencias para esta selección.' }}</p>
     @endforelse
     {{ $reviews->links('pagination') }}
     @endif

@@ -14,6 +14,15 @@ class ArtistMaintenanceTest extends TestCase
 {
     use RefreshDatabase;
 
+    private function finishScan(\App\Services\ArtistUnification $service): void
+    {
+        $run = $service->current();
+        for ($i=0;$i<20 && $service->current()->enabled;$i++) {
+            $service->tick($run->id);
+        }
+        $this->assertSame('finished',$service->current()->phase);
+    }
+
     public function test_article_candidates_are_compared_across_batches_in_both_orders(): void
     {
         $withArticle=$this->album('The Doors','Morrison Hotel');
@@ -28,7 +37,7 @@ class ArtistMaintenanceTest extends TestCase
         $this->album('Doors','L.A. Woman');
         $service=app(\App\Services\ArtistUnification::class);
         $service->control('start');
-        for ($i=0;$i<10 && $service->current()->enabled;$i++) $service->tick();
+        $this->finishScan($service);
         $this->assertSame('finished',$service->current()->phase);
         $this->assertSame('El Cuarteto de Nos',$withoutArticle->fresh()->artist);
         $this->assertSame(2,Album::where('artist_rule_id',$withArticle->fresh()->artist_rule_id)->count());
@@ -57,7 +66,7 @@ class ArtistMaintenanceTest extends TestCase
         $this->album('Los Planetas','Dos');
         $this->album('The Planetas','Tres');
         $service->control('start');
-        $service->tick();
+        $this->finishScan($service);
         $this->assertSame(5,(int)$service->current()->changed);
         foreach ($pairs as $bare=>$full) {
             $this->assertSame(2,Album::where('artist',$full)->count());
@@ -70,7 +79,7 @@ class ArtistMaintenanceTest extends TestCase
             ->assertOk()->assertSee('CUARTETO DE NOS')->assertSee('El Cuarteto de Nos');
         $this->get(route('admin.artists.unify',['q'=>'Planetas']))->assertOk()->assertSee('Los Planetas')->assertSee('The Planetas');
         $service->control('start');
-        $service->tick();
+        $this->finishScan($service);
         $this->assertSame(0,(int)$service->current()->changed);
     }
 
@@ -83,7 +92,7 @@ class ArtistMaintenanceTest extends TestCase
         $this->album('The Clash','D');
         $service->control('start');
         // Simulate a previous scan that finished before the article phase was added.
-        $service->tick();
+        $this->finishScan($service);
         $rules=\DB::table('artist_name_rules')->orderBy('id')->pluck('id','name');
         \DB::table('artist_name_rules')->update(['target_id'=>null]);
         foreach ($rules as $name=>$id) {
@@ -92,7 +101,7 @@ class ArtistMaintenanceTest extends TestCase
         \DB::table('artist_name_reviews')->where('left_id',$rules['Cuarteto de Nos'])->update(['status'=>'pending','chosen_id'=>null]);
         \DB::table('artist_name_reviews')->where('left_id',$rules['Clash'])->update(['status'=>'distinct','chosen_id'=>null]);
         $service->control('start');
-        $service->tick();
+        $this->finishScan($service);
         $this->assertSame(2,Album::where('artist','El Cuarteto de Nos')->count());
         $this->assertSame(1,Album::where('artist','Clash')->count());
         $this->assertDatabaseMissing('artist_name_reviews',['status'=>'pending']);
@@ -107,7 +116,7 @@ class ArtistMaintenanceTest extends TestCase
         $candidate=$this->album('Koldplay','En vivo');
         $service=app(\App\Services\ArtistUnification::class);
         $service->control('start');
-        $service->tick();
+        $this->finishScan($service);
         $this->assertSame('Koldplay',$candidate->fresh()->artist);
         $this->get(route('admin.artists.unify',['status'=>'automatic','q'=>'Coldplay']))
             ->assertOk()->assertSee('[Vinilo] Coldplay')->assertSee('Artista unificado');
@@ -126,18 +135,27 @@ class ArtistMaintenanceTest extends TestCase
         $last=Album::latest('id')->first();
         $service->control('start');
         $this->assertSame(501,(int)$service->current()->total);
-        $task=collect(app(\Illuminate\Console\Scheduling\Schedule::class)->events())
-            ->first(fn ($event)=>$event->description==='artists:unify');
-        $this->assertTrue($task->filtersPass($this->app));
-        $task->run($this->app);
+        $this->actingAs(User::factory()->create());
+        $this->assertFalse(collect(app(\Illuminate\Console\Scheduling\Schedule::class)->events())
+            ->contains(fn ($event)=>$event->description==='artists:unify'));
+        $id = $service->current()->id;
+        $this->get(route('admin.artists.unify'))->assertOk()->assertSee('Reanudar recorrido');
+        $this->assertSame(0,(int)$service->current()->processed);
+        $this->postJson(route('admin.artists.unify.control','batch'),['run_id'=>$id])
+            ->assertOk()->assertJson(['processed'=>500]);
+        $this->postJson(route('admin.artists.unify.control','pause'),['run_id'=>$id])->assertOk();
+        $this->postJson(route('admin.artists.unify.control','batch'),['run_id'=>$id])
+            ->assertOk()->assertJson(['processed'=>500]);
+        $this->postJson(route('admin.artists.unify.control','start'),['run_id'=>$id])->assertOk();
+        $this->finishScan($service);
         $this->assertSame(501,(int)$service->current()->processed);
         $this->assertSame(500,(int)$service->current()->changed);
         $this->assertSame('Los Prisioneros',$last->fresh()->artist);
         $this->assertSame($first->fresh()->artist_rule_id,$last->fresh()->artist_rule_id);
         $this->assertSame($first->slug,$first->fresh()->slug);
-        $this->assertFalse($task->filtersPass($this->app));
+        $this->get(route('admin.artists.unify'))->assertOk()->assertSee('Volver a escanear');
         $service->control('start');
-        $service->tick();
+        $this->finishScan($service);
         $this->assertSame(0,(int)$service->current()->changed);
         $this->assertSame('[VINILO] Los Prisioneros',$last->fresh()->original_artist);
     }
@@ -150,7 +168,7 @@ class ArtistMaintenanceTest extends TestCase
         $c=$this->album('Metallixa','Tres');
         $unifier=app(\App\Services\ArtistUnification::class);
         $unifier->control('start');
-        $unifier->tick();
+        $this->finishScan($unifier);
         $pairs=\DB::table('artist_name_reviews')->orderBy('id')->get();
         $this->assertCount(3,$pairs);
         $unifier->decide($pairs[2]->id,'distinct',$user->id);
@@ -166,6 +184,7 @@ class ArtistMaintenanceTest extends TestCase
     {
         $this->get(route('admin.artists.unify'))->assertRedirect(route('login'));
         $this->post(route('admin.artists.unify.control','start'))->assertRedirect(route('login'));
+        $this->postJson(route('admin.artists.unify.control','batch'),['run_id'=>1])->assertUnauthorized();
         $this->actingAs(User::factory()->create());
         $this->get(route('admin.artists.index'))->assertSee('Unificar artistas');
         $this->get(route('admin.artists.unify'))->assertOk()->assertSee('Iniciar unificación');
@@ -177,12 +196,13 @@ class ArtistMaintenanceTest extends TestCase
         $this->album('Robert Smith','Solo');
         $this->album('Robert Smyth','Otro disco');
         $service=app(\App\Services\ArtistUnification::class);
-        $this->post(route('admin.artists.unify.control','start'))->assertRedirect(route('admin.artists.unify'));
-        $this->post(route('admin.artists.unify.control','pause'))->assertRedirect();
-        $service->tick();
+        $this->postJson(route('admin.artists.unify.control','start'),['run_id'=>0])->assertOk();
+        $id = $service->current()->id;
+        $this->postJson(route('admin.artists.unify.control','batch'),['run_id'=>$id+1])->assertConflict();
         $this->assertSame(0,(int)$service->current()->processed);
-        $this->post(route('admin.artists.unify.control','start'))->assertRedirect();
-        $service->tick();
+        for ($i=0;$i<10 && $service->current()->enabled;$i++) {
+            $this->postJson(route('admin.artists.unify.control','batch'),['run_id'=>$id])->assertOk();
+        }
         $this->assertSame('finished',$service->current()->phase);
         $this->assertSame(4,Album::where('artist','Los Prisioneros')->count());
         $this->get(route('admin.artists.index',['q'=>'prisioneros']))->assertOk()
@@ -198,7 +218,7 @@ class ArtistMaintenanceTest extends TestCase
         $pending=\DB::table('artist_name_reviews')->where('status','pending')->sole();
         $this->post(route('admin.artists.unify.decide',$pending->id),['choice'=>'distinct'])->assertRedirect();
         $service->control('start');
-        $service->tick();
+        $this->finishScan($service);
         $this->assertDatabaseCount('artist_name_reviews',2);
         $this->assertSame('Robert Smyth',$this->album('Robert Smyth','B')->artist);
         $this->get(route('admin.artists.unify',['status'=>'accepted']))->assertOk()->assertSee('Nombre elegido');
@@ -208,7 +228,7 @@ class ArtistMaintenanceTest extends TestCase
 
     public function test_artist_and_biography_lists_use_the_spanish_pager_and_preserve_filters(): void
     {
-        for ($index = 1; $index <= 41; $index++) {
+        for ($index = 1; $index <= 51; $index++) {
             $name = sprintf('Ejemplo %02d',$index);
             $this->album($name,'Disco');
             ArtistMaintenanceItem::create(['kind'=>'biographies','artist'=>$name,
@@ -216,10 +236,32 @@ class ArtistMaintenanceTest extends TestCase
         }
         $this->actingAs(User::factory()->create());
         $this->get(route('admin.artists.index',['q'=>'Ejemplo']))
-            ->assertOk()->assertSee('Página 1 de 2')->assertSee('q=Ejemplo&amp;page=2',false);
+            ->assertOk()->assertSee('Página 1 de 2')->assertSee('q=Ejemplo&amp;page=2',false)
+            ->assertSee('Ejemplo 50')->assertDontSee('Ejemplo 51');
         $this->get(route('admin.artists.biographies',['status'=>'pending','page'=>2]))
             ->assertOk()->assertSee('Página 2 de 2')->assertSee('Anterior')
             ->assertSee('status=pending&amp;page=1',false)->assertSee('Ejemplo 41')->assertDontSee('Showing');
+    }
+
+    public function test_artist_page_sizes_preserve_search_and_all_ignores_the_previous_page(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $this->album('Otro artista','Disco');
+        for ($i=1;$i<=101;$i++) {
+            $this->album(sprintf('Grupo %03d',$i),'Disco');
+        }
+        $url = route('admin.artists.index');
+        $this->get($url.'?q=Grupo&per_page=100')->assertOk()
+            ->assertSee('q=Grupo&amp;per_page=100&amp;page=2',false)
+            ->assertSee('Grupo 100')->assertDontSee('Grupo 101');
+        $this->get($url.'?q=Grupo&per_page=100&page=2')->assertOk()
+            ->assertSee('Grupo 101')->assertDontSee('Grupo 001');
+        $this->get($url.'?per_page=250')->assertOk()
+            ->assertViewHas('artists',fn($artists)=>$artists->perPage()===250);
+        $this->get($url.'?q=Grupo&per_page=all&page=2')->assertOk()
+            ->assertSee('Todas')->assertSee('Grupo 001')->assertSee('Grupo 101')
+            ->assertDontSee('Otro artista')->assertDontSee('aria-label="Paginación"',false);
+        $this->get($url.'?per_page=99999')->assertSessionHasErrors('per_page');
     }
 
     public function test_cover_cron_advances_one_artist_at_a_time_and_preserves_progress_when_paused(): void

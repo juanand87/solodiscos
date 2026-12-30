@@ -10,7 +10,11 @@ class ArtistMaintenanceController extends Controller
 {
     public function index(Request $request, ArtistMaintenance $maintenance)
     {
-        $data = $request->validate(['q'=>'nullable|string|max:150']);
+        $data = $request->validate([
+            'q'=>'nullable|string|max:150',
+            'per_page'=>'nullable|in:50,100,250,all',
+        ]);
+        $perPage = $data['per_page'] ?? '50';
         $query = $maintenance->directory();
         if (filled($data['q'] ?? null)) {
             $pattern = '%'.mb_strtolower(trim($data['q'])).'%';
@@ -18,7 +22,11 @@ class ArtistMaintenanceController extends Controller
                 ->orWhereIn('albums.artist',DB::table('albums')->whereRaw('LOWER(original_artist) LIKE ?',[$pattern])->select('artist')));
         }
 
-        return view('artist-maintenance.index', ['artists'=>$query->paginate(40)->withQueryString()]);
+        $artists = $perPage === 'all'
+            ? $query->cursor()
+            : $query->paginate((int)$perPage)->withQueryString();
+
+        return view('artist-maintenance.index', compact('artists','perPage'));
     }
 
     public function unification(Request $request, ArtistUnification $unifier)
@@ -59,11 +67,17 @@ class ArtistMaintenanceController extends Controller
         return view('artist-maintenance.unify',compact('reviews','run','status','examples','counts'));
     }
 
-    public function unificationControl(string $action, ArtistUnification $unifier)
+    public function unificationControl(Request $request, string $action, ArtistUnification $unifier)
     {
-        $unifier->control($action);
-        return redirect()->route('admin.artists.unify')->with('status',$action==='start'
-            ? 'Recorrido habilitado. El cron procesará los lotes automáticamente.' : 'Recorrido en pausa. Avance guardado.');
+        $data = $request->validate(['run_id'=>'required|integer|min:0']);
+        $id = (int)$data['run_id'];
+        if ($action==='batch') {
+            $unifier->tick($id);
+        } else {
+            $unifier->control($action,$id);
+        }
+
+        return response()->json($unifier->current())->header('Cache-Control','no-store, private');
     }
 
     public function decide(Request $request, int $id, ArtistUnification $unifier)
