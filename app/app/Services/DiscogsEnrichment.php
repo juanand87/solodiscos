@@ -7,12 +7,13 @@ class DiscogsEnrichment {
     public function eligible() {
         return Offer::whereNull('excluded_reason')->whereIn('format',['cd','vinyl','unknown'])->whereNotExists(fn($q)=>$q->selectRaw('1')->from('discogs_identifications')->whereColumn('offer_id','offers.id'));
     }
-    public function start(?array $ids=null,int $days=30):DiscogsRun {
-        return DB::transaction(function()use($ids,$days){
+    public function start(?array $ids=null,int $days=30,bool $discs=false,string $artistFilter=''):DiscogsRun {
+        return DB::transaction(function()use($ids,$days,$discs,$artistFilter){
             ApiIntegration::where('provider','discogs')->lockForUpdate()->firstOrFail();
             if(DiscogsRun::whereIn('mode',['catalogue','selection'])->whereIn('status',['running','paused'])->exists())throw new \RuntimeException('Ya existe un recorrido activo o pausado. Continúalo o finalízalo antes de crear otro.');
-            $run=DiscogsRun::create(['status'=>'running','mode'=>$ids===null?'catalogue':'selection','duration_days'=>$ids===null?$days:0,'started_at'=>now(),'message'=>'Recorrido preparado; esperando al proceso de identificación.']);
-            $query=$this->eligible();if($ids!==null)$query->whereIn('offers.id',$ids);
+            $run=DiscogsRun::create(['options'=>['disc_scan'=>$discs,'artist_filter'=>$artistFilter],'status'=>'running','mode'=>$ids===null?'catalogue':'selection','duration_days'=>$ids===null?$days:0,'started_at'=>now(),'message'=>'Recorrido preparado; esperando al proceso de identificación.']);
+            $query=$discs ? app(DiscogsDiscScan::class)->eligible($artistFilter) : $this->eligible();
+            if($ids!==null)$query->whereIn('offers.id',$ids);
             // Snapshot directly in SQL: no 110,000-model collection in PHP memory.
             DB::table('discogs_run_items')->insertUsing(['run_id','offer_id','status'],$query->selectRaw('? as run_id, offers.id, ? as status',[$run->id,'pending'])->toBase());
             $run->update(['total'=>DB::table('discogs_run_items')->where('run_id',$run->id)->count()]);
@@ -101,6 +102,7 @@ class DiscogsEnrichment {
     private function step(object $item):bool {
         $run=DiscogsRun::findOrFail($item->run_id);
         if(in_array($run->mode,['artist','incoming']))return app(DiscogsArtistProcessor::class)->advance($item,$run);
+        if($run->options['disc_scan']??false)return app(DiscogsDiscScan::class)->advance($item,$this);
         $offer=Offer::with('album')->find($item->offer_id);
         if(!$offer){$this->completeItem($item);return true;}
         if(DB::table('discogs_identifications')->where('offer_id',$offer->id)->exists()){$this->completeItem($item);return true;}
@@ -154,7 +156,7 @@ class DiscogsEnrichment {
             $this->finish($item,$offer,$decision,$original);
         });return true;
     }
-    private function saveProgress(object $item,array $progress):void {
+    public function saveProgress(object $item,array $progress):void {
         DB::table('discogs_run_items')->where('id',$item->id)->update(['progress'=>json_encode($progress,JSON_INVALID_UTF8_SUBSTITUTE),'next_attempt_at'=>null]);
     }
     public function searchCandidates(array $results):array {
@@ -174,7 +176,7 @@ class DiscogsEnrichment {
         $values=($decision['mapping']??[])+[
             'offer_id'=>$offer->id,'original_album_id'=>$original===false?$offer->album_id:$original,'fingerprint'=>app(CatalogIdentity::class)->fingerprint($offer),'lookup_key'=>$this->lookupKey($offer),'status'=>$decision['status'],
             'reason'=>mb_substr($decision['reason'],0,1000),'evidence'=>json_encode($decision['evidence']??[]),'candidates'=>json_encode($candidates),
-            'original_identity'=>json_encode(['title'=>$offer->title,'format'=>$offer->format,'artist'=>$offer->album?->artist,'album'=>$offer->album?->title]),'processed_at'=>now(),'created_at'=>now(),'updated_at'=>now(),
+            'original_identity'=>json_encode($decision['original_identity']??['title'=>$offer->title,'format'=>$offer->format,'artist'=>$offer->album?->artist,'album'=>$offer->album?->title]),'processed_at'=>now(),'created_at'=>now(),'updated_at'=>now(),
         ];
         if($previous?->status==='confirmed'&&($decision['taxonomy_only_update']??false)){
             DB::table('discogs_identifications')->where('id',$previous->id)->update(['evidence'=>$values['evidence'],'reason'=>$values['reason'],'processed_at'=>now(),'updated_at'=>now()]);
@@ -182,7 +184,7 @@ class DiscogsEnrichment {
             $values['original_album_id']=$previous->original_album_id;$values['original_identity']=$previous->original_identity;$values['created_at']=$previous->created_at;
             DB::table('discogs_identifications')->where('id',$previous->id)->update($values);
         }else DB::table('discogs_identifications')->insertOrIgnore($values);
-        DB::table('discogs_run_items')->where('id',$item->id)->update(['result'=>json_encode(['status'=>$decision['status'],'reason'=>$decision['reason'],'release_id'=>($decision['artist_only']??false)?null:($decision['release']['id']??null),'artist_only'=>$decision['artist_only']??false,'artist_id'=>$decision['evidence']['artist_discogs_id']??null,'artist_name'=>$decision['evidence']['artist_name']??null,'visual_level'=>$decision['evidence']['cover_match']??null,'edition_confirmed'=>$decision['edition_confirmed']??false,'manual_review_required'=>$decision['evidence']['manual_review_required']??false,'taxonomy'=>$decision['taxonomy']??null]),'finished_at'=>now()]);
+        DB::table('discogs_run_items')->where('id',$item->id)->update(['result'=>json_encode(['album_title'=>$decision['evidence']['album_title']??null,'format'=>$decision['evidence']['discogs_format']??null,'status'=>$decision['status'],'reason'=>$decision['reason'],'master_id'=>$decision['evidence']['master_id']??null,'release_id'=>(($decision['artist_only']??false)||($decision['work_only']??false))?null:($decision['release']['id']??null),'artist_only'=>$decision['artist_only']??false,'artist_id'=>$decision['evidence']['artist_discogs_id']??null,'artist_name'=>$decision['evidence']['artist_name']??null,'visual_level'=>$decision['evidence']['cover_match']??null,'edition_confirmed'=>$decision['edition_confirmed']??false,'manual_review_required'=>$decision['evidence']['manual_review_required']??false,'taxonomy'=>$decision['taxonomy']??null]),'finished_at'=>now()]);
         if($decision['status']==='confirmed')DB::table('offers')->where('id',$offer->id)->update(['catalog_identity_id'=>DB::table('discogs_identifications')->where('offer_id',$offer->id)->value('id')]);
         $this->completeItem($item);
     }

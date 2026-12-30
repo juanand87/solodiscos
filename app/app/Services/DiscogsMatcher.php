@@ -45,7 +45,19 @@ class DiscogsMatcher {
         foreach(app(ProductIdentifiers::class)->extract($source,$offer->description??'') as $identifier) {
             if(!empty($identifier['gtin']))$barcodes[$identifier['gtin']]=preg_replace('/[\s-]+/','',$identifier['value']);
         }
-        return ['barcodes'=>$barcodes,'catalog_number'=>trim((string)($source['catalog_number']??''))];
+        $number=trim((string)($source['catalog_number']??''));
+        if ($number==='') {
+            foreach (['serial_number','serial','serie','catno'] as $field) {
+                if (!is_scalar($source[$field]??null)) continue;
+                $serial=trim((string)$source[$field]);
+                if ($serial==='') continue;
+                $code=app(ProductIdentifiers::class)->gtin($serial);
+                if ($code) $barcodes[$code]=preg_replace('/[\s-]+/','',$serial);
+                else $number=$serial;
+                break;
+            }
+        }
+        return ['barcodes'=>$barcodes,'catalog_number'=>$number];
     }
     public function albumTitleRank(string $source,string $candidate):int {
         $normalize=fn($value)=>preg_replace('/^(?:a|an|the) /','',$this->albumMatchText($value));
@@ -171,11 +183,24 @@ class DiscogsMatcher {
         return ['accepted'=>$accepted,'artist_score'=>round($artistScore,3),'title_score'=>round($titleScore,3),'barcode'=>$barcode,'catalog_number'=>$catalog,
             'format_mismatch'=>$formatMismatch,'discogs_format'=>$format,'edition_conflicts'=>$conflicts,'method'=>$method,'score'=>($strong?100:0)+50*$artistScore+50*$titleScore];
     }
-    public function decide(Offer $offer,array $releases,string $method,int $total):array {
+    public function decide(Offer $offer,array $releases,string $method,int $total,bool $discScan=false):array {
         $evaluated=[];
         foreach($releases as $release) {
             if(empty($release['id'])||empty($release['title'])||empty($release['artists']))continue;
             $evidence=$this->evaluate($offer,$release,$method);
+            if ($discScan && $evidence['title_score']===1.0 && count($release['artists'])===1) {
+                // Verify an alternate credit without ever persisting the retailer's spelling.
+                $artist=$release['artists'][0];
+                $source=$this->text($this->expected($offer)['artist']);
+                $official=$this->text($this->artistName($artist['name']??''));
+                $alias=$this->text($artist['anv']??'');
+                $sameJoin=preg_replace('/\band\b/','n',$source)===$official && str_contains($official,' n ');
+                if ($source!=='' && ($alias===$source || $sameJoin)) {
+                    $evidence['accepted']=true;
+                    $evidence['artist_score']=1.0;
+                    $evidence['score']=($evidence['barcode']||$evidence['catalog_number']?100:0)+100;
+                }
+            }
             $evaluated[]=['release'=>$release,'evidence'=>$evidence];
         }
         $accepted=array_values(array_filter($evaluated,fn($r)=>$r['evidence']['accepted']));

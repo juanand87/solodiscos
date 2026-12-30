@@ -24,12 +24,22 @@
 <small>Última prueba: {{ $integration->tested_at?->format('d/m/Y H:i')??'Sin comprobar' }} · {{ $integration->connection_status??'Pendiente' }}. Solicitudes realizadas: <strong data-discogs-requests>{{ number_format($integration->requests,0,',','.') }}</strong>.</small>
 </section>
 <section class="panel"><h2>Análisis automático</h2>
-<p>El recorrido completo se distribuye inicialmente en 30 días. Es un objetivo de ritmo: pausas, reintentos, varios candidatos por disco o falta de ejecución del cron pueden ampliar el plazo. Las publicaciones ya procesadas no se vuelven a analizar.</p>
+<p>El recorrido completo se distribuye inicialmente en 30 días. Es un objetivo de ritmo: pausas, reintentos, varios candidatos por disco o falta de ejecución del cron pueden ampliar el plazo. El análisis habitual omite las publicaciones ya procesadas.</p>
 @if($run)
 <div data-discogs-status-url="{{ route('admin.integrations.status') }}"><span class="tag" data-discogs-state>{{ $runLabels[$run->status]??$run->status }}</span><h3><span data-discogs-processed>{{ number_format($run->processed,0,',','.') }}</span> de {{ number_format($run->total,0,',','.') }} publicaciones</h3><progress data-discogs-progress max="{{ max(1,$run->total) }}" value="{{ $run->processed }}" aria-label="Avance del análisis"></progress><p data-discogs-message>{{ $run->message }}</p><small>Último avance: <span data-discogs-heartbeat>{{ $run->heartbeat_at?->format('d/m/Y H:i:s')??'Esperando al proceso programado' }}</span></small></div>
 <div class="integration-controls">@if($run->status==='running')<form method="post" action="{{ route('admin.integrations.control',[$run,'pause']) }}">@csrf<button class="button secondary">Pausar</button></form>@elseif($run->status==='paused')<form method="post" action="{{ route('admin.integrations.control',[$run,'resume']) }}">@csrf<button class="button">Continuar</button></form>@endif
 @if(in_array($run->status,['running','paused']))<form method="post" action="{{ route('admin.integrations.control',[$run,'stop']) }}">@csrf<button class="button secondary">Finalizar recorrido</button></form>@endif</div>
 @endif
+<form method="post" action="{{ route('admin.integrations.start') }}" class="integration-form">
+    @csrf
+    <input type="hidden" name="mode" value="catalogue">
+    <input type="hidden" name="disc_scan" value="1">
+    <h3>Ordenar disco por disco</h3>
+    <p>Busca primero por código de barras y número de catálogo. Luego prueba artista y álbum en el formato de la tienda. Incluye identificaciones automáticas de solo artista. Las coincidencias dudosas quedan para revisión.</p>
+    <label>Filtrar por artista (opcional) <input name="artist_filter" maxlength="150" placeholder="Ej. Guns"></label>
+    <label>Duración objetivo en días <input type="number" name="duration_days" value="30" min="1" max="90" required></label>
+    <button class="button" @disabled(!$integration->enabled||($run&&in_array($run->status,['running','paused'])))>Iniciar recorrido disco por disco</button>
+</form>
 <form method="post" action="{{ route('admin.integrations.start') }}" class="integration-form">@csrf<input type="hidden" name="mode" value="catalogue"><label>Duración objetivo en días<input type="number" name="duration_days" value="30" min="1" max="90" required></label><button class="button" @disabled(!$integration->enabled||($run&&in_array($run->status,['running','paused'])))>Iniciar catálogo completo</button></form>
 <div class="integration-counter-grid">@foreach(['confirmed'=>'Identificados','ambiguous'=>'Ambiguos','not_found'=>'Sin coincidencia','error'=>'Con error','changed'=>'Origen modificado','reverted'=>'Revertidos'] as $key=>$label)<div><strong>{{ number_format($counts[$key]??0,0,',','.') }}</strong><span>{{ $label }}</span></div>@endforeach</div>
 <p class="muted">Para avanzar, el hosting debe ejecutar <code>php artisan schedule:run</code> cada minuto. El proceso de Discogs es independiente de <code>queue:drain</code>. También puedes ejecutar un ciclo desde Terminal con <code>php artisan discogs:work</code>.</p>
