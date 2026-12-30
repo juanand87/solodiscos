@@ -38,8 +38,8 @@
 
 <details @if(request()->routeIs(...$patterns)) open @endif>
     <summary>@include('admin-icon',['icon'=>'users']) Artistas</summary>
-    @foreach(['admin.artists.index'=>['Listar artistas','users'],'admin.artists.albums'=>['Vincular artistas','users'],'admin.artists.unify'=>['Unificar artistas','users'],'covers.index'=>['Portadas','image'],'admin.artists.biographies'=>['Biografías','report']] as $artistRoute=>[$name,$icon])
-        <a href="{{ route($artistRoute) }}" @if(request()->routeIs($artistRoute)) aria-current="page" @endif>@include('admin-icon',['icon'=>$icon]) {{ $name }}</a>
+    @foreach(['admin.artists.index'=>['Listar artistas','users'],'admin.artists.csv.index'=>['Importar artistas','users'],'admin.artists.albums'=>['Vincular artistas','users'],'admin.artists.unify'=>['Unificar artistas','users'],'covers.index'=>['Portadas','image'],'admin.artists.biographies'=>['Biografías','report']] as $artistRoute=>[$name,$icon])
+        <a href="{{ route($artistRoute) }}" @if(request()->routeIs($artistRoute==='admin.artists.csv.index'?'admin.artists.csv.*':$artistRoute)) aria-current="page" @endif>@include('admin-icon',['icon'=>$icon]) {{ $name }}</a>
     @endforeach
 </details>
 

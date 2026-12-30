@@ -24,6 +24,8 @@ class ArtistCsvImportTest extends TestCase
         $this->get(route('admin.artists.csv.index'))->assertRedirect(route('login'));
         $this->actingAs(User::factory()->create());
         $this->get(route('admin.artists.index'))->assertSee('Importar CSV');
+        $this->get(route('admin.artists.albums'))->assertOk()->assertSee('Importar artistas')
+            ->assertSee(route('admin.artists.csv.index'));
         $this->get(route('admin.artists.csv.index'))->assertOk()->assertSee('Crear vista previa');
         $source=$this->album('Ana Belen*','Solo');
         $this->album('Ana Belén','Otro');
