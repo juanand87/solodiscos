@@ -183,6 +183,7 @@ Route::middleware('auth:web')->prefix('admin')->group(function() {
             Route::post('/','upload')->name('upload');
             Route::get('/{id}','show')->whereNumber('id')->name('show');
             Route::post('/{id}','confirm')->whereNumber('id')->name('confirm');
+            Route::post('/{id}/lote','batch')->whereNumber('id')->name('batch');
         });
     Route::get('/artistas/exportar',[$artistMaintenance,'export'])->name('admin.artists.export');
     Route::get('/artistas/vincular',[$artistMaintenance,'albums'])->name('admin.artists.albums');

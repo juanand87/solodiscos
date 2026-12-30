@@ -135,6 +135,64 @@ class ArtistCsvImportTest extends TestCase
         $this->get(route('admin.artists.csv.index'))->assertOk()->assertSee('Artista 200');
         $this->assertDatabaseCount('artist_name_rules',0);
     }
+    public function test_bulk_approval_is_bounded_resumable_and_never_changes_pending_or_ranking(): void
+    {
+        $owner=User::factory()->create();
+        $this->actingAs($owner);
+        $csv='';
+        for ($i=1;$i<=26;$i++) {
+            $this->album("Origen $i","Disco $i");
+            $csv.="Origen $i;1;CORREGIR;Destino $i;Ortografía;0\n";
+        }
+        $this->album('Incierto','Sin confirmar');
+        $csv.="Incierto;1;REVISAR;Indefinido;Duda;0\n";
+        for ($i=1;$i<=200;$i++) $csv.="Top $i;1;CONSERVAR;Top $i;Puesto;$i\n";
+        $this->upload($csv)->assertSessionHasNoErrors();
+        $this->post(route('admin.artists.csv.confirm',1),['mode'=>'ranking','confirm'=>1])->assertSessionHasNoErrors();
+        $saved=DB::table('artist_csv_imports')->value('ranked_at');
+        $pending=DB::table('artist_csv_rows')->where('status','pending')->orderBy('id');
+        $before=(clone $pending)->get()->toJson();
+        $this->get(route('admin.artists.csv.show',[1,'page'=>2,'q'=>'Origen 26']))
+            ->assertOk()->assertSee('Confirmar todas (26)')->assertSee('Pausar');
+        $url=route('admin.artists.csv.batch',1);
+        $data=['confirm'=>1,'remaining'=>26];
+        $this->postJson($url,['remaining'=>26])->assertUnprocessable();
+        $this->actingAs(User::factory()->create())->postJson($url,$data)->assertNotFound();
+        $this->actingAs($owner)->postJson($url,$data)->assertOk()
+            ->assertJson(['applied'=>15,'remaining'=>11,'skipped'=>0]);
+        $this->postJson($url,$data)->assertUnprocessable();
+        $this->assertSame(15,DB::table('artist_csv_rows')->where('status','applied')->count());
+        $this->get(route('admin.artists.csv.show',1))->assertSee('Confirmar todas (11)');
+        $this->postJson($url,['confirm'=>1,'remaining'=>11])->assertOk()
+            ->assertJson(['applied'=>11,'remaining'=>0,'skipped'=>0]);
+        $this->assertSame(26,Album::where('artist','like','Destino %')->count());
+        $this->assertSame($before,$pending->get()->toJson());
+        $this->assertSame($saved,DB::table('artist_csv_imports')->value('ranked_at'));
+        $this->assertCount(200,ArtistCsvImport::ranking());
+        $this->get(route('admin.artists.csv.show',1))->assertDontSee('Confirmar todas (');
+    }
+
+    public function test_bulk_approval_isolates_conflicts_and_preserves_individual_disc_checks(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $this->album('Luz','Uno');
+        $this->album('Pablo','Dos');
+        $one=$this->album('Luz / Pablo','En vivo');
+        $two=$this->album('Luz / Pablo','Otro');
+        $old=$this->album('Variannte','A');
+        $this->upload("Luz / Pablo;2;VINCULAR;Luz|>Pablo;Dúo;0\nVariannte;1;CORREGIR;Variante;Error;0\n")
+            ->assertSessionHasNoErrors();
+        AlbumArtists::save($two,['Pablo']);
+        $this->postJson(route('admin.artists.csv.batch',1),['confirm'=>1,'remaining'=>3])
+            ->assertOk()->assertJson(['applied'=>2,'skipped'=>1,'remaining'=>0]);
+        $this->assertSame('Variante',$old->fresh()->artist);
+        $this->assertSame(['Luz','Pablo'],AlbumArtists::names([$one->id])[$one->id]);
+        $this->assertSame(['Pablo'],AlbumArtists::names([$two->id])[$two->id]);
+        $this->assertDatabaseHas('artist_csv_rows',['album_id'=>$two->id,'status'=>'ready']);
+        $this->assertDatabaseMissing('artist_csv_rows',['status'=>'pending']);
+        $this->get(route('admin.artists.csv.show',1))->assertSee('conflicto')->assertDontSee('Confirmar todas (');
+    }
+
     private function album(string $artist, string $title): Album
     {
         $store = Store::firstOrCreate(['url'=>'https://music.example'],['name'=>'Tienda','platform'=>'shopify']);

@@ -63,10 +63,10 @@ class ArtistCsvImport
         return [count($seen),$rows];
     }
 
-    private function directory(): array
+    private function directory(?array $names = null): array
     {
         $counts = [];
-        foreach ($this->maintenance->directory()->cursor() as $row) {
+        foreach ($this->maintenance->directory(names:$names)->cursor() as $row) {
             $counts[$row->artist]=(int)$row->albums;
         }
         return $counts;
@@ -111,6 +111,7 @@ class ArtistCsvImport
         $query = DB::table('albums')->whereNull('merged_into_album_id')
             ->whereIn('id',CoverScanPlanner::catalogueOffers()->select('album_id'))
             ->orderBy('id')->select('id','artist');
+        if (count($sources)<=25) $query->whereIn('artist',array_keys($sources));
         foreach ($query->cursor() as $album) {
             if (isset($sources[$album->artist])) $ids[$album->artist][] = (int)$album->id;
         }
@@ -172,35 +173,88 @@ class ArtistCsvImport
                 DB::table('artist_csv_rows')->whereIn('id',$selected)->update(['status'=>'pending','note'=>'Enviado a revisión desde la vista previa.']);
                 return $changes->count();
             }
-            $run = DB::table('artist_unification_runs')->latest('id')->lockForUpdate()->first();
-            if ($run && $run->phase!=='finished') $this->fail('Termina el recorrido de Unificar artistas antes de aplicar cambios.');
-            $counts=$this->directory();
-            $albums=$this->candidates($changes->pluck('artist')->flip()->all());
-            foreach ($changes as $row) {
-                $ids=$albums[$row->artist]??[];
-                // A sibling disc approved earlier now counts under its participants.
-                // The original album IDs still identify the complete collaboration.
-                if ($row->action==='VINCULAR') $counts[$row->artist]=count($ids);
-                if ($this->issue((array)$row,$counts,[]) || $row->snapshot!==hash('sha256',implode(',',$ids))) {
-                    $this->fail("Fila $row->line. El catálogo cambió desde la vista previa. Vuelve a cargar el CSV.");
-                }
-                if ($row->action==='VINCULAR') {
-                    $album=\App\Models\Album::whereKey($row->album_id)->lockForUpdate()->firstOrFail();
-                    if (!in_array($album->id,$ids,true) || $album->artist!==$row->artist || AlbumArtists::names([$album->id])) {
-                        $this->fail("Fila $row->line. El disco ya tiene otros créditos.");
-                    }
-                    AlbumArtists::save($album,array_map('trim',explode('|>',$row->proposal)));
-                } else {
-                    if (!$ids || AlbumArtists::names($ids)) {
-                        $this->fail("Fila $row->line. Hay créditos nuevos en estas fichas.");
-                    }
-                    $this->unifier->importName($row->artist,$row->proposal,$user,$ids);
-                }
-            }
-            DB::table('artist_csv_rows')->where('import_id',$id)->whereIn('id',$selected)
-                ->update(['status'=>'applied','applied_at'=>now()]);
+            $this->checkRun();
+            $this->applyRows($changes,$user,false);
             return $changes->count();
         },3);
+    }
+
+    private function checkRun(): void
+    {
+        $run = DB::table('artist_unification_runs')->latest('id')->lockForUpdate()->first();
+        if ($run && $run->phase!=='finished') $this->fail('Termina el recorrido de Unificar artistas antes de aplicar cambios.');
+    }
+
+    public static function ready(int $id): \Illuminate\Database\Query\Builder
+    {
+        return DB::table('artist_csv_rows')->where('import_id',$id)->where('status','ready')
+            ->whereNull('ranking')->whereNull('note')->whereIn('action',['UNIFICAR','CORREGIR','VINCULAR']);
+    }
+
+    public function batch(int $id,int $user,int $remaining): array
+    {
+        return DB::transaction(function () use ($id,$user,$remaining) {
+            $import=DB::table('artist_csv_imports')->where('user_id',$user)->where('id',$id)->lockForUpdate()->first();
+            abort_unless($import,404);
+            $query=self::ready($id);
+            // A repeated request or a second tab must not advance a different batch.
+            if ((clone $query)->count()!==$remaining) {
+                $this->fail('Cambió la selección. Actualiza la página para revisar el avance.');
+            }
+            $this->checkRun();
+            $changes=$query->orderBy('id')->limit(15)->lockForUpdate()->get();
+            $applied=$this->applyRows($changes,$user,true);
+            return ['applied'=>$applied,'skipped'=>$changes->count()-$applied,'remaining'=>$remaining-$changes->count()];
+        },3);
+    }
+
+    private function applyRows(\Illuminate\Support\Collection $changes,int $user,bool $skipConflicts): int
+    {
+        $sources=$changes->pluck('artist')->flip()->all();
+        $names=$sources;
+        foreach ($changes as $row) {
+            foreach (explode('|>',$row->proposal) as $name) $names[trim($name)]=true;
+        }
+        $counts=$this->directory(array_keys($names));
+        $albums=$this->candidates($sources);
+        $applied=[];
+        foreach ($changes as $row) {
+            try {
+                // Savepoint per proposal so a conflicting name cannot leave a partial rule.
+                DB::transaction(fn()=>$this->applyRow($row,$user,$albums[$row->artist]??[],$counts));
+                $applied[]=$row->id;
+            } catch (ValidationException $e) {
+                if (!$skipConflicts) throw $e;
+                DB::table('artist_csv_rows')->where('id',$row->id)->update([
+                    'note'=>mb_substr(collect($e->errors())->flatten()->first(),0,255),
+                ]);
+            }
+        }
+        if ($applied) DB::table('artist_csv_rows')->whereIn('id',$applied)
+            ->update(['status'=>'applied','applied_at'=>now()]);
+        return count($applied);
+    }
+
+    private function applyRow(object $row,int $user,array $ids,array $counts): void
+    {
+        // A sibling disc approved earlier now counts under its participants.
+        // The original album IDs still identify the complete collaboration.
+        if ($row->action==='VINCULAR') $counts[$row->artist]=count($ids);
+        if ($this->issue((array)$row,$counts,[]) || $row->snapshot!==hash('sha256',implode(',',$ids))) {
+            $this->fail("Fila $row->line. El catálogo cambió desde la vista previa. Vuelve a cargar el CSV.");
+        }
+        if ($row->action==='VINCULAR') {
+            $album=\App\Models\Album::whereKey($row->album_id)->lockForUpdate()->first();
+            if (!$album || !in_array($album->id,$ids,true) || $album->artist!==$row->artist || AlbumArtists::names([$album->id])) {
+                $this->fail("Fila $row->line. El disco ya tiene otros créditos.");
+            }
+            AlbumArtists::save($album,array_map('trim',explode('|>',$row->proposal)));
+        } else {
+            if (!$ids || AlbumArtists::names($ids)) {
+                $this->fail("Fila $row->line. Hay créditos nuevos en estas fichas.");
+            }
+            $this->unifier->importName($row->artist,$row->proposal,$user,$ids);
+        }
     }
 
     // Keep the original ranking and follow later name unifications by their stable hash.

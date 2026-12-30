@@ -51,7 +51,18 @@ class ArtistCsvController extends Controller
             }
             $rows=$query->orderBy('artist_csv_rows.id')->paginate(25)->withQueryString();
         }
-        return view('artist-maintenance.preview',compact('import','rows','status','stats','rankCount','ranking','summary'));
+        $eligible=$status==='ready' ? ArtistCsvImport::ready($id)->count() : 0;
+        return view('artist-maintenance.preview',compact('import','rows','status','stats','rankCount','ranking','summary','eligible'));
+    }
+
+    public function batch(Request $request,int $id,ArtistCsvImport $service)
+    {
+        $data=$request->validate(['confirm'=>'accepted','remaining'=>'required|integer|min:1']);
+        $result=$service->batch($id,$request->user()->id,(int)$data['remaining']);
+        if ($result['remaining']===0) {
+            $request->session()->flash('status','Recorrido terminado. Revisa el total en Aplicados y los posibles conflictos en Por confirmar.');
+        }
+        return response()->json($result);
     }
 
     public function confirm(Request $request,int $id,ArtistCsvImport $service)

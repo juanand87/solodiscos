@@ -146,9 +146,11 @@ class ArtistUnification
             $ids[] = (int)$rule->id;
         }
         [$from,$keep] = $ids;
-        $albums = DB::table('albums')->where('artist',$source)->orderBy('id')->lockForUpdate()->get(['id','artist','artist_rule_id']);
+        // Lock the reviewed primary keys only. A name scan can lock the entire catalogue on MySQL.
+        $albums = DB::table('albums')->whereIntegerInRaw('id',$expected)->orderBy('id')->lockForUpdate()->get(['id','artist','artist_rule_id']);
         if ($albums->pluck('id')->map(fn($id)=>(int)$id)->all()!==$expected ||
-            DB::table('albums')->where('artist_rule_id',$from)->whereNotIn('id',$expected)->exists()) {
+            DB::table('albums')->whereIntegerNotInRaw('id',$expected)
+                ->where(fn($q)=>$q->where('artist',$source)->orWhere('artist_rule_id',$from))->exists()) {
             throw ValidationException::withMessages(['csv'=>"Hay otras fichas de ".$source." fuera de la selección. Revisa el catálogo."]);
         }
         foreach ($albums as $album) {

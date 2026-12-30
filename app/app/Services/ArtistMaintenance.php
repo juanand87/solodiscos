@@ -15,10 +15,11 @@ class ArtistMaintenance
         private DiscogsTextPreparation $texts,
     ) {}
 
-    public function directory(bool $includeCredits = true): \Illuminate\Database\Query\Builder
+    public function directory(bool $includeCredits = true, ?array $names = null): \Illuminate\Database\Query\Builder
     {
         $albums = CoverScanPlanner::catalogueOffers()->select('album_id')->distinct();
 
+        if ($names !== null) $albums->whereIn('album_id',AlbumArtists::idsFor($names));
         if ($includeCredits) return AlbumArtists::directory($albums->toBase());
 
         // Cover and biography workers match the original catalogue label.
