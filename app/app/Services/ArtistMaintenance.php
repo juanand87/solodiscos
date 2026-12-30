@@ -15,13 +15,16 @@ class ArtistMaintenance
         private DiscogsTextPreparation $texts,
     ) {}
 
-    public function directory(): \Illuminate\Database\Query\Builder
+    public function directory(bool $includeCredits = true): \Illuminate\Database\Query\Builder
     {
         $albums = CoverScanPlanner::catalogueOffers()->select('album_id')->distinct();
 
+        if ($includeCredits) return AlbumArtists::directory($albums->toBase());
+
+        // Cover and biography workers match the original catalogue label.
         return DB::query()->fromSub($albums->toBase(),'catalogue')
             ->join('albums','albums.id','=','catalogue.album_id')
-            ->where('albums.artist','!=','')
+            ->where('albums.artist','<>','')
             ->selectRaw('albums.artist AS artist, COUNT(*) AS albums')
             ->groupBy('albums.artist')->orderBy('albums.artist');
     }
@@ -99,7 +102,7 @@ class ArtistMaintenance
     private function seed(string $kind): void
     {
         $artists = [];
-        foreach ($this->directory()->cursor() as $row) {
+        foreach ($this->directory(includeCredits:false)->cursor() as $row) {
             $name = trim($row->artist);
             if ($name === '' || preg_match('/^(?:varios|various|soundtrack|ost)\b/i',Str::ascii($name))) continue;
             $key = $this->covers->artistKey($name);

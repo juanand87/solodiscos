@@ -178,6 +178,9 @@ Route::middleware('auth:web')->prefix('admin')->group(function() {
     $artistMaintenance = \App\Http\Controllers\ArtistMaintenanceController::class;
     Route::get('/artistas',[$artistMaintenance,'index'])->name('admin.artists.index');
     Route::get('/artistas/exportar',[$artistMaintenance,'export'])->name('admin.artists.export');
+    Route::get('/artistas/vincular',[$artistMaintenance,'albums'])->name('admin.artists.albums');
+    Route::get('/artistas/vincular/{album}',[$artistMaintenance,'credits'])->whereNumber('album')->name('admin.artists.credits');
+    Route::put('/artistas/vincular/{album}',[$artistMaintenance,'saveCredits'])->whereNumber('album')->name('admin.artists.credits.save');
     Route::get('/artistas/unificar',[$artistMaintenance,'unification'])->name('admin.artists.unify');
     Route::post('/artistas/unificar/recorrido/{action}',[$artistMaintenance,'unificationControl'])
         ->whereIn('action',['start','pause','batch'])->name('admin.artists.unify.control');

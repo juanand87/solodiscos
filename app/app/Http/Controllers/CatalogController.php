@@ -32,7 +32,7 @@ class CatalogController extends Controller {
             if (in_array($r->condition,['new','used','unknown'])) $q->where('condition',$r->condition);
         };
         $query=Offer::select('album_id','format'); $filter($query);
-        if ($r->filled('q')) $query->whereHas('album',fn($q)=>$q->where(fn($q)=>$q->where('title','like','%'.$r->string('q').'%')->orWhere('artist','like','%'.$r->string('q').'%')));
+        if ($r->filled('q')) \App\Services\AlbumArtists::search($query,$r->input('q'));
         $query->groupBy('album_id','format');
         if($r->input('sort')==='featured'){
             $artists=array_map('mb_strtolower',config('home_artists'));
@@ -97,7 +97,8 @@ class CatalogController extends Controller {
             $featuredPublications->load(['album.offers'=>fn($q)=>$q->available()->with('store')]);
             app(\App\Services\InitialPriceDiscounts::class)->attach($featuredPublications->flatMap(fn($p)=>$p->album->offers)->unique('id')->values());
         }
-        return view('catalog',compact('section','publications','partnerStores','bannerCovers','perPage','featuredPublications'));
+        $artistCredits=\App\Services\AlbumArtists::names($publications->pluck('album_id')->merge($featuredPublications->pluck('album_id'))->unique()->values()->all());
+        return view('catalog',compact('artistCredits','section','publications','partnerStores','bannerCovers','perPage','featuredPublications'));
     }
     private function prioritizeCdmania($query,Request $request): void {
         $storeIds=Store::where('active',true)->get(['id','url'])->filter(
@@ -153,13 +154,24 @@ class CatalogController extends Controller {
         $album->load(['offers'=>function($q)use($filter,$format){$filter($q);$q->where('format',$format)->with('store')->orderBy('price');}]);
         app(\App\Services\InitialPriceDiscounts::class)->attach($album->offers);
         app(\App\Services\EngagementTracker::class)->album($r,$album,$format);
-        $discovery=app(\App\Services\CatalogDiscovery::class);$artistProfile=$discovery->artists()[$discovery->artistKey($album->artist)]??null;
-        $artistPath=$artistProfile['path']??route('catalog',['q'=>$album->artist],false);$relatedAlbums=$discovery->related($album,$format);
+        $discovery=app(\App\Services\CatalogDiscovery::class);
+        $names=\App\Services\AlbumArtists::names([$album->id])[$album->id] ?? [$album->artist];
+        $artistLinks=[];
+        foreach ($names as $name) {
+            $key=$discovery->artistKey($name);
+            $profile=$discovery->artists()[$key]??null;
+            $artistLinks[$key]=[
+                'name'=>$profile['name']??\App\Services\CatalogNames::artist($name),
+                'path'=>$profile['path']??route('catalog',['q'=>$name],false),
+            ];
+        }
+        $artistPath=count($artistLinks)===1 ? reset($artistLinks)['path'] : route('artists.index',[],false);
+        $relatedAlbums=$discovery->related($album,$format,$names);
         $ratings=DB::table('album_ratings')->where('album_id',$album->id)->selectRaw('count(*) as votes, avg(stars) as average')->first();
         $availabilityHistory=$album->offers->isEmpty() && !$r->filled('condition') && !$r->filled('currency') && !$r->boolean('comparison')
             ?app(\App\Services\AlbumAvailabilityHistory::class)->rows($album,$format):[];
         $priceStats = app(\App\Services\InitialPriceDiscounts::class)->albumStatistics($album->offers);
-        return view('album',compact('priceStats','album','format','formats','backUrl','artistPath','relatedAlbums','cover','ratings','availabilityHistory'));
+        return view('album',compact('priceStats','album','format','formats','backUrl','artistPath','artistLinks','relatedAlbums','cover','ratings','availabilityHistory'));
     }
     public function rate(Request $request,Album $album){
         $data=$request->validate(['stars'=>'required|integer|between:1,5']);

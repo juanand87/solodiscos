@@ -1,5 +1,7 @@
 (() => {
-    document.querySelectorAll('[data-artist-autocomplete]').forEach((input, number) => {
+    let nextId = 0;
+    function attach(input) {
+        const number = nextId++;
         const form = input.form;
         if (!form) return;
         const list = document.createElement('ul');
@@ -49,7 +51,7 @@
             if (!items[index]) return;
             input.value = items[index].name;
             close();
-            form.requestSubmit();
+            if (!form.hasAttribute('data-artist-credits')) form.requestSubmit();
         }
         function highlight(index) {
             active = index;
@@ -137,5 +139,20 @@
         window.addEventListener('scroll', position, true);
         window.visualViewport?.addEventListener('resize', position);
         window.visualViewport?.addEventListener('scroll', position);
-    });
+    }
+
+    document.querySelectorAll('[data-artist-autocomplete]').forEach(attach);
+    const editor = document.querySelector('[data-artist-credits]');
+    if (editor) {
+        const add = editor.querySelector('[data-add-credit]');
+        const list = editor.querySelector('[data-credit-list]');
+        add.hidden = false;
+        add.addEventListener('click', () => {
+            const row = editor.querySelector('template').content.cloneNode(true);
+            const input = row.querySelector('input');
+            list.append(row);
+            attach(input);
+            input.focus();
+        });
+    }
 })();

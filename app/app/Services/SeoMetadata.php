@@ -56,7 +56,10 @@ class SeoMetadata {
                 $graph[]=['@type'=>'BreadcrumbList','itemListElement'=>$crumbs];
             }
         }elseif($route==='album' && ($album=$data['album']??null)){
-            $format=$data['format']==='cd'?'CD':'Vinilo';$artist=preg_replace('/^\[(?:vinilo|cd)\]\s*/iu','',$album->artist);$name=trim($artist.' — '.$album->title);
+            $format=$data['format']==='cd'?'CD':'Vinilo';$artist=preg_replace('/^\[(?:vinilo|cd)\]\s*/iu','',$album->artist);
+            $credits=array_column($data['artistLinks']??[],'name');
+            if ($credits) $artist=implode(' / ',$credits);
+            $name=trim($artist.' — '.$album->title);
             $suffix=' · '.$format.' | SoloDiscos';$title=Str::limit($name,72-mb_strlen($suffix),'…').$suffix;
             $stores=$album->offers->unique('store_id')->count();$clp=$album->offers->where('currency','CLP');
             $description='Compara '.Str::limit($name,70,'…').' en '.$format.' en '.$stores.' '.($stores===1?'tienda':'tiendas').' de Chile.'.($clp->isNotEmpty()?' Desde $'.number_format($clp->min('price'),0,',','.').' CLP.':'').' Revisa condición, edición y precio en cada tienda.';
@@ -65,7 +68,8 @@ class SeoMetadata {
             if($index)$canonical=self::url(AlbumUrl::path($album,$data['format']));
             $cover=$data['cover']??$album->offers->firstWhere('image','!=',null)?->image;if($cover)$image=$cover;
             if($index){
-                $graph[]=['@type'=>'MusicAlbum','@id'=>$canonical.'#album','name'=>$album->title,'byArtist'=>['@type'=>'MusicGroup','name'=>$artist],'description'=>$description,'url'=>$canonical,'image'=>$image];
+                $byArtist=array_map(fn($name)=>['@type'=>'MusicGroup','name'=>$name],$credits ?: [$artist]);
+                $graph[]=['@type'=>'MusicAlbum','@id'=>$canonical.'#album','name'=>$album->title,'byArtist'=>count($byArtist)===1?$byArtist[0]:$byArtist,'description'=>$description,'url'=>$canonical,'image'=>$image];
                 if($product=app(ProductSeo::class)->build($album,$data['format'],$canonical,$image))$graph[]=$product;
             }
             if($index)$graph[]=['@type'=>'BreadcrumbList','itemListElement'=>[['@type'=>'ListItem','position'=>1,'name'=>'SoloDiscos','item'=>self::url()],['@type'=>'ListItem','position'=>2,'name'=>$artist,'item'=>self::url($data['artistPath']??app(CatalogDiscovery::class)->artistPath($album->artist))],['@type'=>'ListItem','position'=>3,'name'=>$album->title.' · '.$format,'item'=>$canonical]]];

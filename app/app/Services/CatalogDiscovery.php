@@ -25,13 +25,12 @@ class CatalogDiscovery {
         if($this->artistIndex!==null)return $this->artistIndex;
         $packed=Cache::remember('seo:discovery:artists:v3',300,function(){
             $published=Offer::available()->select('album_id','format')->groupBy('album_id','format');
-            $rows=DB::query()->fromSub($published->toBase(),'published')->join('albums','albums.id','=','published.album_id')
-                ->select('albums.artist')->selectRaw('COUNT(*) AS publications')->groupBy('albums.artist')->orderBy('albums.artist')->get();
+            $rows=AlbumArtists::directory($published->toBase())->get();
             $artists=[];
             foreach($rows as $row){
                 $name=CatalogNames::artist($row->artist);if($name==='')continue;$key=$this->artistKey($name);
                 if(!isset($artists[$key]))$artists[$key]=['name'=>$name,'key'=>$key,'path'=>$this->artistPath($name),'aliases'=>[],'count'=>0,'legacy_keys'=>[],'search_names'=>[]];
-                $artists[$key]['aliases'][]=$row->artist;$artists[$key]['count']+=(int)$row->publications;
+                $artists[$key]['aliases'][]=$row->artist;$artists[$key]['count']+=(int)$row->albums;
                 $artists[$key]['legacy_keys'][]=$this->rawArtistKey($row->artist);
             }
             foreach ($artists as &$artist) {
@@ -69,10 +68,15 @@ class CatalogDiscovery {
         }
         return $stores;
     }
-    public function related(Album $album,string $format){
-        $profile=$this->artists()[$this->artistKey($album->artist)]??null;
+    public function related(Album $album,string $format,?array $names=null){
+        $names ??= AlbumArtists::names([$album->id])[$album->id] ?? [$album->artist];
+        $aliases = [];
+        foreach ($names as $name) {
+            $profile=$this->artists()[$this->artistKey($name)]??null;
+            array_push($aliases,...($profile['aliases']??[$name]));
+        }
         $rows=Offer::available()->where('album_id','!=',$album->id)->where('format',$format)
-            ->whereHas('album',fn($q)=>$q->whereIn('artist',$profile['aliases']??[$album->artist]))
+            ->whereIn('album_id',AlbumArtists::idsFor($aliases))
             ->select('album_id','format')->groupBy('album_id','format')->orderBy('album_id')->limit(4)->get();
         $rows->load(['album.offers'=>fn($q)=>$q->available()->where('format',$format)->with('store')]);
         app(InitialPriceDiscounts::class)->attach($rows->flatMap(fn($p)=>$p->album->offers)->unique('id')->values());
@@ -86,12 +90,12 @@ class CatalogDiscovery {
     public function publications(Request $r,?array $artists=null,?int $store=null,int $size=25){
         $filter=function($q)use($r,$artists,$store){
             $q->available();if($store)$q->where('store_id',$store);
-            if($artists)$q->whereHas('album',fn($a)=>$a->whereIn('artist',$artists));
+            if($artists)$q->whereIn('album_id',AlbumArtists::idsFor($artists));
             if($r->filled('format'))$q->where('format',$r->input('format'));
             if($r->filled('condition'))$q->where('condition',$r->input('condition'));
         };
         $query=Offer::select('album_id','format');$filter($query);
-        if($r->filled('q'))$query->whereHas('album',fn($q)=>$q->where(fn($q)=>$q->where('title','like','%'.$r->input('q').'%')->orWhere('artist','like','%'.$r->input('q').'%')));
+        if ($r->filled('q')) AlbumArtists::search($query,$r->input('q'));
         $query->groupBy('album_id','format');
         $sort=$r->input('sort',$store!==null?'recent':'title');
         if($sort==='recent')$query->orderByRaw('MAX(offers.created_at) DESC')->orderByRaw('MAX(offers.id) DESC');
@@ -106,6 +110,10 @@ class CatalogDiscovery {
             if($r->filled('condition'))$q->where('condition',$r->input('condition'));
         }]);
         app(InitialPriceDiscounts::class)->attach($page->getCollection()->flatMap(fn($p)=>$p->album->offers)->unique('id')->values());
+        $credits=AlbumArtists::names($page->pluck('album_id')->all());
+        foreach ($page as $publication) {
+            $publication->artistCredits=$credits[$publication->album_id]??null;
+        }
         return $page;
     }
 }

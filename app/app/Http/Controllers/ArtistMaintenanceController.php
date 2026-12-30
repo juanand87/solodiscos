@@ -2,7 +2,8 @@
 
 namespace App\Http\Controllers;
 
-use App\Services\{ArtistMaintenance,ArtistUnification,CatalogStatistics};
+use App\Models\Album;
+use App\Services\{AlbumArtists,ArtistMaintenance,ArtistUnification,CatalogStatistics,CoverScanPlanner};
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Http\Request;
@@ -49,11 +50,54 @@ class ArtistMaintenanceController extends Controller
         $query = $maintenance->directory();
         if (filled($search)) {
             $pattern = '%'.mb_strtolower(trim($search)).'%';
-            $query->where(fn ($q)=>$q->whereRaw('LOWER(albums.artist) LIKE ?',[$pattern])
-                ->orWhereIn('albums.artist',DB::table('albums')->whereRaw('LOWER(original_artist) LIKE ?',[$pattern])->select('artist')));
+            $query->where(fn ($q)=>$q->whereRaw('LOWER(COALESCE(credits.artist,albums.artist)) LIKE ?',[$pattern])
+                ->orWhereIn(DB::raw('COALESCE(credits.artist,albums.artist)'),DB::table('albums')
+                    ->whereRaw('LOWER(original_artist) LIKE ?',[$pattern])->select('artist')));
         }
 
         return $query;
+    }
+
+    public function albums(Request $request)
+    {
+        $data = $request->validate(['artist'=>'nullable|string|max:255','q'=>'nullable|string|max:255']);
+        $query = Album::whereNull('merged_into_album_id')
+            ->whereIn('id',CoverScanPlanner::catalogueOffers()->select('album_id'));
+        if (filled($data['artist'] ?? null)) {
+            $query->whereIn('id',AlbumArtists::idsFor([$data['artist']]));
+        }
+        if (filled($data['q'] ?? null)) {
+            $term = '%'.trim($data['q']).'%';
+            $query->where(fn($q)=>$q->where('title','like',$term)->orWhere('artist','like',$term)
+                ->orWhere('original_artist','like',$term)->orWhereIn('id',AlbumArtists::matching($term)));
+        }
+        $albums = $query->orderBy('title')->orderBy('id')->paginate(20)->withQueryString();
+        $credits = AlbumArtists::names($albums->getCollection()->modelKeys());
+        return view('artist-maintenance.albums',compact('albums','credits'));
+    }
+
+    public function credits(Album $album)
+    {
+        abort_if($album->merged_into_album_id,404);
+        $artists = AlbumArtists::names([$album->id])[$album->id] ?? [$album->artist];
+        $manual = DB::table('album_artist_links')->where('album_id',$album->id)->exists();
+        return view('artist-maintenance.credits',compact('album','artists','manual'));
+    }
+
+    public function saveCredits(Request $request, Album $album)
+    {
+        $data = $request->validate([
+            'action'=>'required|in:save,reset',
+            'artists'=>'exclude_if:action,reset|required|array|list|max:100',
+            'artists.*'=>'nullable|string|max:255',
+        ]);
+        if ($data['action']==='reset') {
+            AlbumArtists::reset($album);
+        } else {
+            AlbumArtists::save($album,$data['artists']);
+        }
+
+        return back()->with('status',$data['action']==='reset'?'Créditos originales restaurados.':'Artistas guardados para este disco.');
     }
 
     public function unification(Request $request, ArtistUnification $unifier)

@@ -434,6 +434,85 @@ class ArtistMaintenanceTest extends TestCase
         },2);
     }
 
+    public function test_linked_album_appears_in_both_profiles_and_the_filtered_csv_with_one_comparison(): void
+    {
+        $album = $this->album('Ana Belén / Víctor Manuel','En vivo');
+        $this->album('Ana Belén','Solista');
+        $second = $album->offers()->first()->replicate();
+        $second->store_id = Store::create(['name'=>'Otra','url'=>'https://otra.example','platform'=>'shopify','active'=>true])->id;
+        $second->price = 13000;
+        $second->save();
+        $listing = route('admin.artists.albums');
+        $editor = route('admin.artists.credits',$album->id);
+        $save = route('admin.artists.credits.save',$album->id);
+        $discovery = app(\App\Services\CatalogDiscovery::class);
+        $this->get($listing)->assertRedirect(route('login'));
+        $this->putJson($save,['action'=>'reset'])->assertUnauthorized();
+        $this->actingAs(User::factory()->create());
+        $this->get($listing.'?q=En+vivo')->assertOk()->assertSee($editor);
+        $this->get($editor)->assertOk()->assertSee('Guardar vínculos');
+        $this->from($editor)->put($save,[
+            'action'=>'save','artists'=>['Ana Belén','Víctor Manuel','Ana Belén',''],
+        ])->assertRedirect($editor)->assertSessionHasNoErrors();
+        $this->assertDatabaseCount('album_artist_links',2);
+        $this->assertSame('Ana Belén / Víctor Manuel',$album->fresh()->artist);
+        $this->assertSame(2,$album->offers()->count());
+        $this->get($editor)->assertOk()->assertSee('Restaurar créditos originales');
+        $this->get($listing.'?artist=Ana+Bel%C3%A9n')->assertOk()->assertSee('En vivo')->assertSee('Solista');
+        $this->get($listing.'?q=Manuel')->assertOk()->assertSee('En vivo')->assertDontSee('Solista');
+        $this->get(route('admin.artists.index'))->assertOk()->assertSee('Ver discos y vincular')
+            ->assertDontSee('Ana Belén / Víctor Manuel')->assertViewHas('artists',fn($rows)=>
+                $rows->pluck('albums','artist')->all()===['Ana Belén'=>2,'Víctor Manuel'=>1]);
+        $csv=$this->get(route('admin.artists.export'))->streamedContent();
+        $this->assertStringContainsString('"Ana Belén";2',$csv);
+        $this->assertStringContainsString('"Víctor Manuel";1',$csv);
+        $this->assertStringNotContainsString('Ana Belén / Víctor Manuel',$csv);
+
+        $comparison = \App\Services\AlbumUrl::route([$album,'cd']);
+        foreach (['Ana Belén'=>2,'Víctor Manuel'=>1] as $name=>$count) {
+            $path=$discovery->artistPath($name);
+            $this->get($path)->assertOk()->assertSee($comparison)
+                ->assertViewHas('publications',fn($page)=>$page->total()===$count &&
+                    $page->where('album_id',$album->id)->count()===1);
+            $this->get($comparison)->assertOk()->assertSee($path)
+                ->assertViewHas('album',fn($record)=>$record->id===$album->id && $record->offers->count()===2);
+        }
+
+        $this->from($editor)->put($save,['action'=>'save','artists'=>[' ']])->assertSessionHasErrors('artists');
+        $this->assertDatabaseCount('album_artist_links',2);
+        $this->from($editor)->put($save,['action'=>'save','artists'=>['Ana Belén']])->assertRedirect($editor);
+        $this->assertDatabaseCount('album_artist_links',1);
+        $this->get($discovery->artistPath('Víctor Manuel'))->assertNotFound();
+        $this->from($editor)->put($save,['action'=>'reset'])->assertRedirect($editor);
+        $this->assertDatabaseCount('album_artist_links',0);
+        $this->get(route('admin.artists.index'))->assertSee('Ana Belén / Víctor Manuel');
+    }
+
+    public function test_confirmed_discogs_credits_are_reversible_and_punctuation_is_never_split(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $album=$this->album('Invitados','Edición conjunta');
+        $work=\DB::table('catalog_albums')->insertGetId(['identity_key'=>'work:1','title'=>$album->title,'public_album_id'=>$album->id]);
+        foreach (['AC/DC','Earth, Wind & Fire'] as $index=>$name) {
+            $artist=\DB::table('catalog_artists')->insertGetId(['identity_key'=>'discogs:'.($index+1),'name'=>$name]);
+            \DB::table('catalog_album_artists')->insert(['catalog_album_id'=>$work,'artist_id'=>$artist,'position'=>$index]);
+        }
+        $discovery=app(\App\Services\CatalogDiscovery::class);
+        $this->get($discovery->artistPath('AC/DC'))->assertOk()->assertSee('Edición conjunta');
+        $directory = route('admin.artists.index');
+        $this->get($directory)->assertOk()->assertSee('AC/DC')->assertSee('Earth, Wind &amp; Fire',false)->assertDontSee('Invitados');
+        $save=route('admin.artists.credits.save',$album->id);
+        $this->put($save,['action'=>'save','artists'=>['AC/DC','Otro artista']])->assertSessionHasNoErrors();
+        $this->get($directory)->assertSee('AC/DC')->assertSee('Otro artista')->assertDontSee('Earth, Wind');
+        $this->get(route('catalog',['q'=>'Otro artista']))->assertOk()->assertSee('Edición conjunta')
+            ->assertSee('AC/DC / Otro artista');
+        $this->get($discovery->artistPath('Otro artista').'?q=AC')->assertOk()->assertSee('Edición conjunta');
+        $this->get(route('admin.artists.export',['q'=>'Otro artista']))->assertDownload();
+        $this->put($save,['action'=>'reset'])->assertSessionHasNoErrors();
+        $this->get($directory)->assertSee('Earth, Wind')->assertDontSee('Otro artista');
+        $this->assertDatabaseCount('catalog_album_artists',2);
+    }
+
     private function album(string $artist, string $title): Album
     {
         $store = Store::firstOrCreate(['url'=>'https://music.example'],['name'=>'Tienda','platform'=>'shopify']);
