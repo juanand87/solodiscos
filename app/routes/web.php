@@ -177,6 +177,13 @@ Route::middleware('auth:web')->prefix('admin')->group(function() {
     Route::delete('/destacados/{offer}',[\App\Http\Controllers\FeaturedOfferController::class,'destroy'])->name('admin.featured.destroy');
     $artistMaintenance = \App\Http\Controllers\ArtistMaintenanceController::class;
     Route::get('/artistas',[$artistMaintenance,'index'])->name('admin.artists.index');
+    Route::controller(\App\Http\Controllers\ArtistCsvController::class)
+        ->prefix('/artistas/importar')->name('admin.artists.csv.')->group(function () {
+            Route::get('/','index')->name('index');
+            Route::post('/','upload')->name('upload');
+            Route::get('/{id}','show')->whereNumber('id')->name('show');
+            Route::post('/{id}','confirm')->whereNumber('id')->name('confirm');
+        });
     Route::get('/artistas/exportar',[$artistMaintenance,'export'])->name('admin.artists.export');
     Route::get('/artistas/vincular',[$artistMaintenance,'albums'])->name('admin.artists.albums');
     Route::get('/artistas/vincular/{album}',[$artistMaintenance,'credits'])->whereNumber('album')->name('admin.artists.credits');

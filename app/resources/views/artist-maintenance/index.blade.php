@@ -15,6 +15,7 @@
             </select>
         </label>
         <button class="button secondary">Buscar</button>
+        <a class="button" href="{{ route('admin.artists.csv.index') }}">Importar CSV</a>
         <a class="button secondary" href="{{ route('admin.artists.export', request()->only('q')) }}" download>Exportar CSV</a>
         <a class="button secondary" href="{{ route('admin.artists.albums',request()->only('q')) }}">Vincular artistas</a>
     </form>

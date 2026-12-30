@@ -128,6 +128,55 @@ class ArtistUnification
             [...$names,...$rules,...array_keys($batch)]);
     }
 
+    // The CSV action runs inside the same transaction as the review receipt.
+    public function importName(string $source, string $destination, int $user, array $expected): void
+    {
+        $ids = [];
+        foreach ([$source,$destination] as $name) {
+            $hash = self::hash($name);
+            $slug = self::comparison($name);
+            DB::table('artist_name_rules')->insertOrIgnore([
+                'name_hash'=>$hash,'name'=>$name,'prefix'=>substr($slug,0,4),
+                'suffix'=>substr($slug,-4),'size'=>strlen($slug),'run_id'=>0,
+            ]);
+            $rule = DB::table('artist_name_rules')->where('name_hash',$hash)->lockForUpdate()->first();
+            if (!$rule || $rule->target_id || !in_array($rule->name,[$source,$destination],true)) {
+                throw ValidationException::withMessages(['csv'=>"La regla de ".$name." cambió. Revisa la propuesta."]);
+            }
+            $ids[] = (int)$rule->id;
+        }
+        [$from,$keep] = $ids;
+        $albums = DB::table('albums')->where('artist',$source)->orderBy('id')->lockForUpdate()->get(['id','artist','artist_rule_id']);
+        if ($albums->pluck('id')->map(fn($id)=>(int)$id)->all()!==$expected ||
+            DB::table('albums')->where('artist_rule_id',$from)->whereNotIn('id',$expected)->exists()) {
+            throw ValidationException::withMessages(['csv'=>"Hay otras fichas de ".$source." fuera de la selección. Revisa el catálogo."]);
+        }
+        foreach ($albums as $album) {
+            if ($album->artist!==$source || ($album->artist_rule_id && $album->artist_rule_id!=$from)) {
+                throw ValidationException::withMessages(['csv'=>"Hay variantes de ".$source." en conflicto."]);
+            }
+        }
+        DB::table('albums')->whereIntegerInRaw('id',$expected)->update([
+            'original_artist'=>DB::raw('COALESCE(original_artist,artist)'),'artist_rule_id'=>$from,
+        ]);
+        if ($from===$keep) {
+            DB::table('artist_name_rules')->where('id',$keep)->update(['name'=>$destination]);
+            DB::table('albums')->where('artist_rule_id',$keep)->update(['artist'=>$destination]);
+        } else {
+            $pair = ['left_id'=>min($from,$keep),'right_id'=>max($from,$keep)];
+            $review = DB::table('artist_name_reviews')->where($pair)->lockForUpdate()->first();
+            if ($review && $review->status!=='pending') {
+                throw ValidationException::withMessages(['csv'=>"Ya existe una decisión sobre ".$source."."]);
+            }
+            DB::table('artist_name_reviews')->updateOrInsert($pair,[
+                'status'=>'accepted','chosen_id'=>$keep,'reviewed_by'=>$user,
+                'created_at'=>$review?->created_at ?? now(),'updated_at'=>now(),
+            ]);
+            $this->mergeRules($from,$keep);
+        }
+        $this->invalidate();
+    }
+
     private static function comparison(string $name): string
     {
         $text = preg_replace(self::ARTICLE,'',$name);
