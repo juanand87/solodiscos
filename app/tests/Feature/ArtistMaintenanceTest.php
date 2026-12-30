@@ -243,6 +243,24 @@ class ArtistMaintenanceTest extends TestCase
             ->assertSee('status=pending&amp;page=1',false)->assertSee('Ejemplo 41')->assertDontSee('Showing');
     }
 
+    public function test_artist_export_includes_all_filtered_results_and_counts_discs(): void
+    {
+        $url = route('admin.artists.export');
+        $this->get($url)->assertRedirect(route('login'));
+        $this->actingAs(User::factory()->create());
+        $first = $this->album('Música Uno','Primero');
+        $first->update(['original_artist'=>'Alias anterior']);
+        $this->album('Música Uno','Segundo');
+        $this->album('Alias Dos','Otro');
+        $this->album('=Prueba','Otro');
+
+        $this->get(route('admin.artists.index',['q'=>'Alias','per_page'=>50]))
+            ->assertOk()->assertSee($url.'?q=Alias')->assertSee('Exportar CSV');
+        $response = $this->get($url.'?q=Alias&per_page=50&page=2')->assertOk()->assertDownload();
+        $this->assertSame("\xEF\xBB\xBFArtista;Discos\n\"Alias Dos\";1\n\"Música Uno\";2\n",$response->streamedContent());
+        $this->assertStringContainsString("'=Prueba;1",$this->get($url)->streamedContent());
+    }
+
     public function test_artist_page_sizes_preserve_search_and_all_ignores_the_previous_page(): void
     {
         $this->actingAs(User::factory()->create());

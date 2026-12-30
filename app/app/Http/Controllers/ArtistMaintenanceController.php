@@ -2,7 +2,8 @@
 
 namespace App\Http\Controllers;
 
-use App\Services\{ArtistMaintenance,ArtistUnification};
+use App\Services\{ArtistMaintenance,ArtistUnification,CatalogStatistics};
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Http\Request;
 
@@ -15,18 +16,44 @@ class ArtistMaintenanceController extends Controller
             'per_page'=>'nullable|in:50,100,250,all',
         ]);
         $perPage = $data['per_page'] ?? '50';
-        $query = $maintenance->directory();
-        if (filled($data['q'] ?? null)) {
-            $pattern = '%'.mb_strtolower(trim($data['q'])).'%';
-            $query->where(fn ($q)=>$q->whereRaw('LOWER(albums.artist) LIKE ?',[$pattern])
-                ->orWhereIn('albums.artist',DB::table('albums')->whereRaw('LOWER(original_artist) LIKE ?',[$pattern])->select('artist')));
-        }
+        $query = $this->directory($maintenance, $data['q'] ?? null);
 
         $artists = $perPage === 'all'
             ? $query->cursor()
             : $query->paginate((int)$perPage)->withQueryString();
 
         return view('artist-maintenance.index', compact('artists','perPage'));
+    }
+
+    public function export(Request $request, ArtistMaintenance $maintenance)
+    {
+        $data = $request->validate(['q'=>'nullable|string|max:150']);
+        $query = $this->directory($maintenance, $data['q'] ?? null);
+
+        return response()->streamDownload(function () use ($query) {
+            $file = fopen('php://output','w');
+            try {
+                fwrite($file,"\xEF\xBB\xBF");
+                fputcsv($file,['Artista','Discos'],';','"','');
+                foreach ($query->cursor() as $artist) {
+                    fputcsv($file,[CatalogStatistics::csvCell($artist->artist),$artist->albums],';','"','');
+                }
+            } finally {
+                fclose($file);
+            }
+        }, 'solodiscos-artistas-'.now()->toDateString().'.csv', ['Content-Type'=>'text/csv; charset=UTF-8']);
+    }
+
+    private function directory(ArtistMaintenance $maintenance, ?string $search): Builder
+    {
+        $query = $maintenance->directory();
+        if (filled($search)) {
+            $pattern = '%'.mb_strtolower(trim($search)).'%';
+            $query->where(fn ($q)=>$q->whereRaw('LOWER(albums.artist) LIKE ?',[$pattern])
+                ->orWhereIn('albums.artist',DB::table('albums')->whereRaw('LOWER(original_artist) LIKE ?',[$pattern])->select('artist')));
+        }
+
+        return $query;
     }
 
     public function unification(Request $request, ArtistUnification $unifier)

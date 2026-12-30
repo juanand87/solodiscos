@@ -15,6 +15,7 @@
             </select>
         </label>
         <button class="button secondary">Buscar</button>
+        <a class="button secondary" href="{{ route('admin.artists.export', request()->only('q')) }}" download>Exportar CSV</a>
     </form>
     <div class="table-wrap">
         <table>

@@ -177,6 +177,7 @@ Route::middleware('auth:web')->prefix('admin')->group(function() {
     Route::delete('/destacados/{offer}',[\App\Http\Controllers\FeaturedOfferController::class,'destroy'])->name('admin.featured.destroy');
     $artistMaintenance = \App\Http\Controllers\ArtistMaintenanceController::class;
     Route::get('/artistas',[$artistMaintenance,'index'])->name('admin.artists.index');
+    Route::get('/artistas/exportar',[$artistMaintenance,'export'])->name('admin.artists.export');
     Route::get('/artistas/unificar',[$artistMaintenance,'unification'])->name('admin.artists.unify');
     Route::post('/artistas/unificar/recorrido/{action}',[$artistMaintenance,'unificationControl'])
         ->whereIn('action',['start','pause','batch'])->name('admin.artists.unify.control');
