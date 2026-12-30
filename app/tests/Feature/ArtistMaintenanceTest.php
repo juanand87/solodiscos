@@ -14,6 +14,91 @@ class ArtistMaintenanceTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_article_candidates_are_compared_across_batches_in_both_orders(): void
+    {
+        $withArticle=$this->album('The Doors','Morrison Hotel');
+        $withoutArticle=$this->album('Cuarteto de Nos','Raro');
+        $rows=[];
+        for ($i=0;$i<500;$i++) {
+            $name=hash('sha256','artist-'.$i);
+            $rows[]=['artist'=>$name,'title'=>'Prueba','match_key'=>$name];
+        }
+        foreach (array_chunk($rows,100) as $batch) \DB::table('albums')->insert($batch);
+        $this->album('El Cuarteto de Nos','Bipolar');
+        $this->album('Doors','L.A. Woman');
+        $service=app(\App\Services\ArtistUnification::class);
+        $service->control('start');
+        for ($i=0;$i<10 && $service->current()->enabled;$i++) $service->tick();
+        $this->assertSame('finished',$service->current()->phase);
+        $this->assertSame('El Cuarteto de Nos',$withoutArticle->fresh()->artist);
+        $this->assertSame(2,Album::where('artist_rule_id',$withArticle->fresh()->artist_rule_id)->count());
+        $this->assertSame(2,(int)$service->current()->changed);
+    }
+
+    public function test_only_an_exact_unambiguous_article_is_automatic_and_applies_to_later_imports(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $service=app(\App\Services\ArtistUnification::class);
+        $pairs = [
+            'CUARTETO DE NOS'=>'El Cuarteto de Nos',
+            'Bunkers'=>'Los Bunkers',
+            'Ley'=>'La Ley',
+            'Ketchup'=>'Las Ketchup',
+            'Beatles'=>'The Beatles',
+        ];
+        foreach ($pairs as $bare=>$full) {
+            $this->album($bare,'Disco A');
+            $this->album($full,'Disco B');
+        }
+        $this->album('El Cuarteto de Noz','Dudoso');
+        $this->album('Ángeles','A');
+        $this->album('Los Angeles','B');
+        $this->album('Planetas','Uno');
+        $this->album('Los Planetas','Dos');
+        $this->album('The Planetas','Tres');
+        $service->control('start');
+        $service->tick();
+        $this->assertSame(5,(int)$service->current()->changed);
+        foreach ($pairs as $bare=>$full) {
+            $this->assertSame(2,Album::where('artist',$full)->count());
+            $this->assertSame($full,$this->album(mb_strtolower($bare),'Próximo disco')->artist);
+        }
+        $this->assertDatabaseHas('albums',['artist'=>'El Cuarteto de Noz']);
+        $this->assertDatabaseHas('albums',['artist'=>'Ángeles']);
+        $this->assertDatabaseHas('albums',['artist'=>'Planetas']);
+        $this->get(route('admin.artists.unify',['status'=>'automatic','q'=>'Cuarteto']))
+            ->assertOk()->assertSee('CUARTETO DE NOS')->assertSee('El Cuarteto de Nos');
+        $this->get(route('admin.artists.unify',['q'=>'Planetas']))->assertOk()->assertSee('Los Planetas')->assertSee('The Planetas');
+        $service->control('start');
+        $service->tick();
+        $this->assertSame(0,(int)$service->current()->changed);
+    }
+
+    public function test_existing_pending_article_pairs_are_resolved_and_distinct_decisions_survive(): void
+    {
+        $service=app(\App\Services\ArtistUnification::class);
+        $this->album('Cuarteto de Nos','A');
+        $this->album('El Cuarteto de Nos','B');
+        $this->album('Clash','C');
+        $this->album('The Clash','D');
+        $service->control('start');
+        // Simulate a previous scan that finished before the article phase was added.
+        $service->tick();
+        $rules=\DB::table('artist_name_rules')->orderBy('id')->pluck('id','name');
+        \DB::table('artist_name_rules')->update(['target_id'=>null]);
+        foreach ($rules as $name=>$id) {
+            Album::where('original_artist',$name)->update(['artist'=>$name,'artist_rule_id'=>$id]);
+        }
+        \DB::table('artist_name_reviews')->where('left_id',$rules['Cuarteto de Nos'])->update(['status'=>'pending','chosen_id'=>null]);
+        \DB::table('artist_name_reviews')->where('left_id',$rules['Clash'])->update(['status'=>'distinct','chosen_id'=>null]);
+        $service->control('start');
+        $service->tick();
+        $this->assertSame(2,Album::where('artist','El Cuarteto de Nos')->count());
+        $this->assertSame(1,Album::where('artist','Clash')->count());
+        $this->assertDatabaseMissing('artist_name_reviews',['status'=>'pending']);
+        $this->assertDatabaseHas('artist_name_reviews',['status'=>'distinct','left_id'=>$rules['Clash']]);
+    }
+
     public function test_initial_letter_typos_are_only_suggested_and_automatic_changes_can_be_inspected(): void
     {
         $this->actingAs(User::factory()->create());

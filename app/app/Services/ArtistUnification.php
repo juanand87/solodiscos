@@ -10,6 +10,7 @@ use Illuminate\Validation\ValidationException;
 class ArtistUnification
 {
     private const BATCH = 500;
+    private const ARTICLE = '/^(?:los|las|el|la|the)\s+(?=\S)/iu';
 
     public function current(): ?object
     {
@@ -40,7 +41,11 @@ class ArtistUnification
             $more = DB::transaction(function () {
                 $run = DB::table('artist_unification_runs')->latest('id')->lockForUpdate()->first();
                 if (!$run?->enabled) return false;
-                $changes = $run->phase==='catalog' ? $this->scan($run) : $this->compare($run);
+                $changes = match ($run->phase) {
+                    'catalog' => $this->scan($run),
+                    'articles' => $this->unifyArticles($run),
+                    'review' => $this->compare($run),
+                };
                 DB::table('artist_unification_runs')->where('id',$run->id)->update($changes+['updated_at'=>now()]);
                 return $changes['enabled'] ?? true;
             },3);
@@ -71,7 +76,7 @@ class ArtistUnification
     {
         $rows = DB::table('albums')->where('id','>',$run->last_id)->where('id','<=',$run->max_id)
             ->orderBy('id')->limit(self::BATCH)->lockForUpdate()->get(['id','artist','original_artist','artist_rule_id']);
-        if ($rows->isEmpty()) return ['phase'=>'review','last_id'=>0];
+        if ($rows->isEmpty()) return ['phase'=>'articles','last_id'=>0];
 
         $rules = $keys = [];
         foreach ($rows as $album) {
@@ -127,8 +132,49 @@ class ArtistUnification
 
     private static function comparison(string $name): string
     {
-        $text = preg_replace('/^(?:los|las|el|la|the)\s+/iu','',$name);
+        $text = preg_replace(self::ARTICLE,'',$name);
         return str_replace('-','',Str::slug($text));
+    }
+
+    // Wait for the full scan so a competing article on a later page is also visible.
+    private function unifyArticles(object $run): array
+    {
+        $active = DB::table('artist_name_rules')->where('run_id',$run->id)->whereNull('target_id');
+        $rows = (clone $active)->where('id','>',$run->last_id)->orderBy('id')->limit(200)->get();
+        if ($rows->isEmpty()) return ['phase'=>'review','last_id'=>0];
+
+        $plain = [];
+        foreach ($rows as $row) {
+            if (!preg_match(self::ARTICLE,$row->name)) $plain[mb_strtolower($row->name)]=$row;
+        }
+        if (!$plain) return ['last_id'=>$rows->last()->id];
+
+        // Prefixes narrow the database lookup. Keep accents and punctuation for the exact comparison.
+        $matches = [];
+        $candidates = $active->whereIn('prefix',collect($plain)->pluck('prefix')->unique()->values())->get();
+        foreach ($candidates as $candidate) {
+            $base = preg_replace(self::ARTICLE,'',$candidate->name,1,$count);
+            $key = mb_strtolower($base);
+            if ($count && isset($plain[$key])) $matches[$key][]=$candidate;
+        }
+        $changed = 0;
+        foreach ($matches as $key=>$options) {
+            if (count($options)!==1) continue;
+            $from = $plain[$key]->id;
+            $keep = $options[0]->id;
+            $pair = ['left_id'=>min($from,$keep),'right_id'=>max($from,$keep)];
+            $review = DB::table('artist_name_reviews')->where($pair)->lockForUpdate()->first();
+            if ($review && $review->status!=='pending') continue;
+            $decision = ['status'=>'automatic','chosen_id'=>$keep,'updated_at'=>now()];
+            if ($review) {
+                DB::table('artist_name_reviews')->where('id',$review->id)->update($decision);
+            } else {
+                DB::table('artist_name_reviews')->insert($pair+$decision+['created_at'=>now()]);
+            }
+            $changed += $this->mergeRules($from,$keep);
+        }
+        if ($changed) $this->invalidate();
+        return ['last_id'=>$rows->last()->id,'changed'=>$run->changed+$changed];
     }
 
     private function compare(object $run): array
@@ -183,29 +229,35 @@ class ArtistUnification
             if (!$keep) return;
 
             $from = $keep===$review->left_id ? $review->right_id : $review->left_id;
-            $rules = DB::table('artist_name_rules')->whereIn('id',[$from,$keep])->whereNull('target_id')
-                ->orderBy('id')->lockForUpdate()->get()->keyBy('id');
-            abort_unless($rules->count()===2,409);
-            // A third variant may already have been reviewed against the discarded name.
-            $related = DB::table('artist_name_reviews')->whereIn('status',['distinct','pending'])
-                ->where(fn ($q)=>$q->where('left_id',$from)->orWhere('right_id',$from))
-                ->orderBy('id')->lockForUpdate()->get();
-            foreach ($related as $other) {
-                $third = $other->left_id===$from ? $other->right_id : $other->left_id;
-                $pair = ['left_id'=>min($keep,$third),'right_id'=>max($keep,$third)];
-                DB::table('artist_name_reviews')->insertOrIgnore($pair+['status'=>'pending','created_at'=>now(),'updated_at'=>now()]);
-                if ($other->status==='distinct') {
-                    DB::table('artist_name_reviews')->where($pair)->where('status','pending')
-                        ->update(['status'=>'distinct','reviewed_by'=>$other->reviewed_by,'updated_at'=>now()]);
-                }
-            }
-            DB::table('artist_name_rules')->where('id',$from)->orWhere('target_id',$from)->update(['target_id'=>$keep]);
-            DB::table('albums')->where('artist_rule_id',$from)->update(['artist'=>$rules[$keep]->name,'artist_rule_id'=>$keep]);
-            DB::table('artist_name_reviews')->where('status','pending')
-                ->where(fn ($q)=>$q->where('left_id',$from)->orWhere('right_id',$from))
-                ->update(['status'=>'obsolete','updated_at'=>now()]);
+            $this->mergeRules($from,$keep);
             $this->invalidate();
         },3);
+    }
+
+    private function mergeRules(int $from,int $keep): int
+    {
+        $rules = DB::table('artist_name_rules')->whereIn('id',[$from,$keep])->whereNull('target_id')
+            ->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+        abort_unless($rules->count()===2,409);
+        // A third variant may already have been reviewed against the discarded name.
+        $related = DB::table('artist_name_reviews')->whereIn('status',['distinct','pending'])
+            ->where(fn ($q)=>$q->where('left_id',$from)->orWhere('right_id',$from))
+            ->orderBy('id')->lockForUpdate()->get();
+        foreach ($related as $other) {
+            $third = $other->left_id===$from ? $other->right_id : $other->left_id;
+            $pair = ['left_id'=>min($keep,$third),'right_id'=>max($keep,$third)];
+            DB::table('artist_name_reviews')->insertOrIgnore($pair+['status'=>'pending','created_at'=>now(),'updated_at'=>now()]);
+            if ($other->status==='distinct') {
+                DB::table('artist_name_reviews')->where($pair)->where('status','pending')
+                    ->update(['status'=>'distinct','reviewed_by'=>$other->reviewed_by,'updated_at'=>now()]);
+            }
+        }
+        DB::table('artist_name_rules')->where('id',$from)->orWhere('target_id',$from)->update(['target_id'=>$keep]);
+        $moved = DB::table('albums')->where('artist_rule_id',$from)->update(['artist'=>$rules[$keep]->name,'artist_rule_id'=>$keep]);
+        DB::table('artist_name_reviews')->where('status','pending')
+            ->where(fn ($q)=>$q->where('left_id',$from)->orWhere('right_id',$from))
+            ->update(['status'=>'obsolete','updated_at'=>now()]);
+        return $moved;
     }
 
     private function invalidate(): void

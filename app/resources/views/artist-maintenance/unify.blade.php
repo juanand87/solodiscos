@@ -11,8 +11,13 @@
     $number = fn ($value)=>number_format($value,0,',','.');
 @endphp
 <section class="panel">
-    <h2>{{ $active ? ($run->phase==='review'?'Buscando nombres parecidos':'Unificando nombres') : ($finished?'Recorrido terminado':($run?'Recorrido en pausa':'Recorrer el catálogo')) }}</h2>
-    <p>El recorrido sin IA agrupa variantes de mayúsculas, etiquetas de formato y equivalencias conocidas. Los nombres parecidos quedan para tu revisión. Cada disco conserva su ficha.</p>
+    <h2>{{ $active ? match ($run->phase) {
+        'articles'=>'Unificando nombres con artículo',
+        'review'=>'Buscando nombres parecidos',
+        default=>'Unificando nombres',
+    } : ($finished?'Recorrido terminado':($run?'Recorrido en pausa':'Recorrer el catálogo')) }}</h2>
+    <p>Si un nombre tiene una única variante con El, Los, La, Las o The, se conserva el nombre con artículo. Cuando hay varias opciones, tú eliges en Pendientes.</p>
+    <p>El recorrido sin IA también agrupa variantes de mayúsculas, etiquetas de formato y equivalencias conocidas. Cada disco conserva su ficha.</p>
     @if($run)
         <progress style="width:100%" value="{{ $run->processed }}" max="{{ max(1,$run->total) }}" aria-label="Fichas procesadas"></progress>
         <p>{{ $number($run->processed) }} de {{ $number($run->total) }} fichas procesadas · {{ $number($run->changed) }} nombres de ficha corregidos</p>

@@ -31,7 +31,8 @@ class ArtistMaintenanceController extends Controller
         if ($status==='automatic') {
             $binary = DB::getDriverName()==='mysql' ? 'BINARY original_artist' : 'original_artist';
             $changes = DB::table('albums')->whereNotNull('original_artist')->whereRaw("$binary <> artist")
-                ->whereNotIn('artist_rule_id',DB::table('artist_name_rules')->whereNotNull('target_id')->select('target_id'))
+                ->whereNotIn('artist_rule_id',DB::table('artist_name_reviews')->where('status','accepted')
+                    ->whereNotNull('chosen_id')->select('chosen_id'))
                 ->select('artist')->selectRaw("$binary AS variant, COUNT(*) AS total")
                 ->groupBy('artist',DB::raw($binary));
             if (filled($filters['q']??null)) {
