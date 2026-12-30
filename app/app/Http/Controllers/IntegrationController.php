@@ -32,7 +32,8 @@ class IntegrationController extends Controller {
         catch(\Throwable $e){ApiIntegration::discogs()->update(['tested_at'=>now(),'connection_status'=>'error']);return back()->withErrors(['discogs'=>'No se pudo verificar Discogs. Revisa el token, la autorización y la conexión del servidor.']);}
     }
     public function start(Request $r,DiscogsEnrichment $service) {
-        $data=$r->validate(['disc_scan'=>'nullable|boolean','artist_filter'=>'nullable|string|max:150','mode'=>'required|in:catalogue,selection','ids'=>'required_if:mode,selection|array|max:100','ids.*'=>'integer|distinct|exists:offers,id','duration_days'=>'required_if:mode,catalogue|integer|min:1|max:90']);
+        $filtered=$r->boolean('disc_scan') && $r->filled('artist_filter');
+        $data=$r->validate(['disc_scan'=>'nullable|boolean','artist_filter'=>'nullable|string|max:150','mode'=>'required|in:catalogue,selection','ids'=>'required_if:mode,selection|array|max:100','ids.*'=>'integer|distinct|exists:offers,id','duration_days'=>$filtered?'exclude':'required_if:mode,catalogue|integer|min:1|max:90']);
         $setting=ApiIntegration::discogs();
         if(!$setting->enabled||!$setting->secret||!($setting->options['usage_authorized']??false))return back()->withErrors(['discogs'=>'Configura y activa Discogs antes de iniciar el análisis.']);
         try {$run=$service->start($data['mode']==='selection'?$data['ids']:null,(int)($data['duration_days']??30),$r->boolean('disc_scan'),trim((string)($data['artist_filter']??'')));return back()->with('status','Recorrido '.$run->id.' preparado: '.$run->total.' publicaciones. El proceso programado continuará automáticamente.');}

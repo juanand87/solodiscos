@@ -2,7 +2,7 @@
 @section('title','Integraciones · SoloDiscos')
 @section('content')
 <link rel="stylesheet" href="{{ asset('integrations.css') }}?v=2">
-<script src="{{ asset('integrations.js') }}?v=2" defer></script>
+<script src="{{ asset('integrations.js') }}?v=3" defer></script>
 @php($runLabels=['running'=>'En curso','paused'=>'Pausado','completed'=>'Completado','cancelled'=>'Finalizado'])
 @php($identityLabels=['pending'=>'Pendiente','confirmed'=>'Identificado','ambiguous'=>'Ambiguo','not_found'=>'Sin coincidencia','error'=>'Con error','changed'=>'Origen modificado','reverted'=>'Revertido','skipped'=>'Omitido'])
 <div class="heading"><div><span class="eyebrow">CATÁLOGO CENTRAL</span><h1>Integraciones</h1><p>Conecta fuentes de información e identifica artistas, álbumes y ediciones sin modificar los datos originales de las tiendas.</p></div></div>
@@ -37,7 +37,8 @@
     <h3>Ordenar disco por disco</h3>
     <p>Busca primero por código de barras y número de catálogo. Luego prueba artista y álbum en el formato de la tienda. Incluye identificaciones automáticas de solo artista. Las coincidencias dudosas quedan para revisión.</p>
     <label>Filtrar por artista (opcional) <input name="artist_filter" maxlength="150" placeholder="Ej. Guns"></label>
-    <label>Duración objetivo en días <input type="number" name="duration_days" value="30" min="1" max="90" required></label>
+    <p>Al indicar un artista, sus publicaciones se procesan una por una, al ritmo que permite Discogs. Si dejas el filtro vacío, el recorrido se distribuye en los días que elijas.</p>
+    <label>Duración en días para el catálogo sin filtro <input type="number" name="duration_days" value="30" min="1" max="90" required></label>
     <button class="button" @disabled(!$integration->enabled||($run&&in_array($run->status,['running','paused'])))>Iniciar recorrido disco por disco</button>
 </form>
 <form method="post" action="{{ route('admin.integrations.start') }}" class="integration-form">@csrf<input type="hidden" name="mode" value="catalogue"><label>Duración objetivo en días<input type="number" name="duration_days" value="30" min="1" max="90" required></label><button class="button" @disabled(!$integration->enabled||($run&&in_array($run->status,['running','paused'])))>Iniciar catálogo completo</button></form>

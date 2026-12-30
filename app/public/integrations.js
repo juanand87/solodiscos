@@ -1,4 +1,15 @@
 (() => {
+    const artist = document.querySelector('input[name="artist_filter"]');
+    const days = artist?.form?.elements.namedItem('duration_days');
+    if (days) {
+        const updatePacing = () => {
+            days.disabled = artist.value.trim() !== '';
+            days.closest('label').hidden = days.disabled;
+        };
+        artist.addEventListener('input', updatePacing);
+        window.addEventListener('pageshow', updatePacing);
+        updatePacing();
+    }
     document.querySelector('[data-discogs-select-all]')?.addEventListener('change',event=>document.querySelectorAll('input[name="ids[]"]:not(:disabled)').forEach(input=>input.checked=event.target.checked));
     const status=document.querySelector('[data-discogs-status-url]');
     if(!status)return;

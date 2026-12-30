@@ -16,11 +16,12 @@ class DiscogsDiscScanTest extends TestCase {
         $offer=$this->offer();
         $this->fake();
         $this->actingAs(User::factory()->create())->get(route('admin.integrations'))->assertOk()->assertSee('Ordenar disco por disco');
-        $this->post(route('admin.integrations.start'),['mode'=>'catalogue','duration_days'=>30,'disc_scan'=>1,'artist_filter'=>'Floyd'])
+        $this->post(route('admin.integrations.start'),['mode'=>'catalogue','disc_scan'=>1,'artist_filter'=>'Floyd'])
             ->assertSessionHasNoErrors();
         $run=DiscogsRun::sole();
         $this->assertSame(1,$run->total);
         $this->assertTrue($run->options['disc_scan']);
+        $this->assertSame(0,(int)$run->duration_days);
         $this->advance($run);
         $offer->refresh();
         $this->assertSame('Pink Floyd',$offer->album->artist);
@@ -66,6 +67,48 @@ class DiscogsDiscScanTest extends TestCase {
         $this->assertDatabaseMissing('discogs_identifications',['offer_id'=>$reviewed->id]);
         $this->assertDatabaseCount('catalog_albums',0);
     }
+    public function test_existing_artist_scan_continues_after_first_disc_and_respects_the_api_pause():void {
+        $api=$this->settings();
+        $this->offer();
+        $second=$this->offer(['source_metadata'=>[]]);
+        $this->fake();
+        $worker=app(DiscogsEnrichment::class);
+        $run=$worker->start(null,30,true,'Floyd');
+        $this->assertSame(2,$run->total);
+        $run->update(['duration_days'=>30]); // Simulate a run created before the pacing change.
+        $this->advance($run,2);
+        $this->assertSame(1,$run->fresh()->processed);
+        Http::assertSentCount(2);
+
+        $api->update(['next_request_at'=>now()->addMinute()]);
+        $this->assertSame(0,$worker->tick(1));
+        Http::assertSentCount(2);
+
+        $this->travel(61)->seconds();
+        $worker->tick(1);
+        Http::assertSentCount(3);
+        $this->assertNotNull(DB::table('discogs_run_items')->where('run_id',$run->id)
+            ->where('offer_id',$second->id)->value('progress'));
+        $this->advance($run);
+        $this->assertSame('completed',$run->fresh()->status);
+        $this->assertSame(2,$run->fresh()->processed);
+    }
+
+    public function test_unfiltered_disc_scan_keeps_the_catalogue_schedule():void {
+        $this->settings();
+        $this->offer();
+        $this->offer();
+        $this->fake();
+        $worker=app(DiscogsEnrichment::class);
+        $run=$worker->start(null,30,true,'   ');
+        $this->assertSame(30,(int)$run->duration_days);
+        $this->advance($run,2);
+        $this->travel(1)->minutes();
+        $this->assertSame(0,$worker->tick(1));
+        $this->assertSame(1,$run->fresh()->processed);
+        Http::assertSentCount(2);
+    }
+
     private function settings():ApiIntegration {
         $s=ApiIntegration::discogs();$s->update(['enabled'=>true,'secret'=>$this->token,'options'=>['requests_per_minute'=>15,'usage_authorized'=>true]]);return $s;
     }

@@ -8,10 +8,12 @@ class DiscogsEnrichment {
         return Offer::whereNull('excluded_reason')->whereIn('format',['cd','vinyl','unknown'])->whereNotExists(fn($q)=>$q->selectRaw('1')->from('discogs_identifications')->whereColumn('offer_id','offers.id'));
     }
     public function start(?array $ids=null,int $days=30,bool $discs=false,string $artistFilter=''):DiscogsRun {
+        $artistFilter=$discs ? trim($artistFilter) : '';
+        if ($ids!==null || $artistFilter!=='') $days=0;
         return DB::transaction(function()use($ids,$days,$discs,$artistFilter){
             ApiIntegration::where('provider','discogs')->lockForUpdate()->firstOrFail();
             if(DiscogsRun::whereIn('mode',['catalogue','selection'])->whereIn('status',['running','paused'])->exists())throw new \RuntimeException('Ya existe un recorrido activo o pausado. Continúalo o finalízalo antes de crear otro.');
-            $run=DiscogsRun::create(['options'=>['disc_scan'=>$discs,'artist_filter'=>$artistFilter],'status'=>'running','mode'=>$ids===null?'catalogue':'selection','duration_days'=>$ids===null?$days:0,'started_at'=>now(),'message'=>'Recorrido preparado; esperando al proceso de identificación.']);
+            $run=DiscogsRun::create(['options'=>['disc_scan'=>$discs,'artist_filter'=>$artistFilter],'status'=>'running','mode'=>$ids===null?'catalogue':'selection','duration_days'=>$days,'started_at'=>now(),'message'=>'Recorrido preparado; esperando al proceso de identificación.']);
             $query=$discs ? app(DiscogsDiscScan::class)->eligible($artistFilter) : $this->eligible();
             if($ids!==null)$query->whereIn('offers.id',$ids);
             // Snapshot directly in SQL: no 110,000-model collection in PHP memory.
@@ -30,7 +32,9 @@ class DiscogsEnrichment {
                 ->orderByRaw("CASE mode WHEN 'artist' THEN 0 WHEN 'incoming' THEN 1 ELSE 2 END")
                 ->orderBy('id')->first();
             if(!$run)break;
-            if($run->mode==='catalogue') {
+            // Filtered runs created before the change can still have a 30-day target.
+            $artistScan=($run->options['disc_scan']??false) && filled($run->options['artist_filter']??null);
+            if($run->mode==='catalogue' && !$artistScan) {
                 $elapsed=max(0,now()->timestamp-$run->started_at->timestamp-$run->paused_seconds);
                 $due=min($run->total,1+(int)floor($run->total*$elapsed/max(1,$run->duration_days*86400)));
                 if($run->processed>=$due){$run->update(['message'=>'Pausa programada para distribuir el recorrido en '.$run->duration_days.' días.']);break;}
