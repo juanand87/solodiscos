@@ -74,7 +74,9 @@ class DiscogsDiscScan
             $ids=array_values(array_unique(array_filter(array_map('intval',array_column($results,'id')),fn($id)=>$id>0)));
             // The first page can suggest a master, never an exact pressing.
             // Fetch the work separately and validate it against the store's artist and title.
-            if (!$master && $offer->format!=='unknown' && count($ids)===5 && count($results)===5) {
+            $multipleEditions=count($ids)>1 && count($ids)===count($results);
+            // A short identifier search still needs the release details to check the barcode or catalog number.
+            if (!$master && $offer->format!=='unknown' && $multipleEditions && ($method==='text' || count($ids)===5)) {
                 $masters=array_unique(array_map(fn($r)=>(int)($r['master_id']??0),$results));
                 if (count($masters)===1 && $masters[0]>0) {
                     $state['suggestions']=$worker->searchCandidates($results);
@@ -85,9 +87,8 @@ class DiscogsDiscScan
             }
             if (!$ids || $total>5 || ($master && $total!==1)) {
                 if ($results && !$master) $state['suggestions']=$worker->searchCandidates($results);
-                if ($method==='text' && !$master && $total<=5 && ($queries[$state['index']+1]['type']??null)==='master') {
-                    return $this->finish($item,$offer,$worker,$state);
-                }
+                // Continue to the master search when there are no releases in this format.
+                if (!$ids && $results) return $this->finish($item,$offer,$worker,$state);
                 return $this->next($item,$offer,$worker,$state,$queries);
             }
             $state+=['ids'=>$ids,'details'=>[],'total'=>$total];

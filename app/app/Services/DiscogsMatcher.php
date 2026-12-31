@@ -104,11 +104,41 @@ class DiscogsMatcher {
         $unique=[];foreach($queries as $query)$unique[json_encode($query)]=$query;
         return array_values($unique);
     }
+    // Strip store-only suffixes before the generic parser drops the medium
+    // (e.g. "Apple Red Vinyl" would otherwise leave "Apple Red" in the title).
+    private function withoutEditionSuffix(string $value): string
+    {
+        $value=trim($value);
+        $medium='(?:[1-9]\d*\s*x?\s*)?(?:lps?|cds?|vinilos?|vinyl)';
+        $anniversary='\d{1,3}(?:st|nd|rd|th|[º°o])?\s*(?:anniversary|aniversario)(?:\s+(?:edition|edición))?';
+        $weight='[1-9]\d{1,2}\s*(?:g|gr|grams?|gramos?)\.?';
+        $color='(?:(?:apple|opaque|transparent|translucent|clear|solid|coloreado|color)\s+)?(?:yellow|red|blue|green|black|white|pink|orange|purple|silver|gold|clear|amarillo|rojo|azul|verde|negro|blanco|transparente)';
+        $remaster='remaster(?:ed|izado)?(?:\s+(?:19|20)\d{2})?';
+        $detail="(?:$anniversary|$weight|$medium|$color|$remaster)";
+        $suffix="(?:$anniversary|$weight|$color\s+$medium|$medium\s+$color|$weight\s+$medium)";
+        do {
+            $before=$value;
+            $value=preg_replace("~\s*[\[(]\s*$detail(?:[\s,;/+-]+$detail)*\s*[\])]\s*$~iu",'',$value);
+            $value=preg_replace("~\s+$suffix$~iu",'',$value);
+            $value=preg_replace('~\s+\[(?:19|20)[0-9?]{2}\]\s+Ed\.?\s*(?:USA|UK|EU|JP|Chile)\s+\[NyS\]$~iu','',$value);
+            $value=trim($value);
+            // Keep the last part when the entire album title looks like an edition.
+            if ($value==='' || preg_match('~(?:\s[-–—/]|[|:])$~u',$value)) return $before;
+        } while ($before!==$value);
+        return $value;
+    }
+
     public function expected(Offer $offer):array {
         $source=$offer->source_metadata??[];
-        $parsed=app(ProductNormalizer::class)->parse($offer->title,'','unknown',$source,$offer->description??'');
-        $storeTitle=$this->artistName($offer->title);
+        $title=$this->withoutEditionSuffix($offer->title);
+        if (is_string($source['album']??null)) $source['album']=$this->withoutEditionSuffix($source['album']);
+        $parsed=app(ProductNormalizer::class)->parse($title,'','unknown',$source,$offer->description??'');
+        $storeTitle=$this->artistName($title);
         $artist=$this->artistName((string)($parsed['artist']?:$offer->album?->artist??''));
+        if (!$parsed['artist'] && $artist!=='' && !isset($source['album']) &&
+            preg_match('~^'.preg_quote($artist,'~').'\s+(.+)$~iu',$storeTitle,$parts)) {
+            return ['artist'=>$artist,'title'=>$this->title($parts[1])];
+        }
         $formatAsArtist=preg_match('~^\[?'.self::FORMAT_PREFIX.'\]?$~iu',$artist);
         if (($artist==='' || $formatAsArtist) && $storeTitle!==$offer->title) {
             $parts=preg_split('~\s+[-–—/|]\s+|\s*:\s*~u',$storeTitle,2);
@@ -119,7 +149,7 @@ class DiscogsMatcher {
         if (preg_match('~^(.+?)\s+(?:the\s+)?best\s+of\s*/\s*(.+)$~iu',$storeTitle,$parts)) {
             return ['artist'=>trim($parts[1]),'title'=>$this->title($parts[2])];
         }
-        if(!$offer->album && preg_match('/^\s*(?:vinilo|vinyl|cd|lp)\s+([^:]+?)\s+:\s+(.+)$/iu',$offer->title,$parts)){
+        if(!$offer->album && preg_match('/^\s*(?:vinilo|vinyl|cd|lp)\s+([^:]+?)\s+:\s+(.+)$/iu',$title,$parts)){
             return ['artist'=>$this->artistName($parts[1]),'title'=>$this->title($parts[2])];
         }
         return ['artist'=>$this->artistName((string)($parsed['artist']?:$offer->album?->artist??'')),'title'=>$this->title((string)($parsed['album']?:$offer->album?->title??$offer->title))];

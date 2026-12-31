@@ -144,6 +144,103 @@ class DiscogsDiscScanTest extends TestCase {
         $this->assertSame($offer->album_id,$offer->fresh()->album_id);
     }
 
+    public function test_dirt_store_credits_only_strip_edition_suffixes_for_search():void {
+        $matcher=app(DiscogsMatcher::class);
+        $local=Album::create(['match_key'=>'alice-dirt','artist'=>'Alice In Chains','title'=>'Dirt']);
+        foreach ([
+            'Alice In Chains – Dirt (150 Gram Vinyl, Remastered)',
+            'Alice In Chains – Dirt',
+            'Alice In Chains – Dirt [20??] Ed. USA [NyS]',
+            'Alice In Chains – Dirt Apple Red Vinyl',
+            'Alice in Chains - Dirt 30th Anniversary',
+            'ALICE IN CHAINS : DIRT (2LP YELLOW)',
+            'VINILO ALICE IN CHAINS : DIRT (2LP YELLOW)',
+            'VINILO ALICE IN CHAINS / DIRT (2LP)',
+            'Alice In Chains Dirt (Vinilo) (2LP)',
+            'CD ALICE IN CHAINS DIRT',
+            'ALICE IN CHAINS – DIRT (30TH ANNIVERSARY) VINILO 2LP COLOREADO AMARILLO',
+            'Dirt [20??] Ed. USA [NyS]',
+        ] as $title) {
+            $offer=$this->offer(['title'=>$title,'album_id'=>str_contains($title,' : ')?null:$local->id,'source_metadata'=>[]]);
+            $query=$matcher->textQuery($offer);
+            $this->assertSame('dirt',$matcher->text($query['release_title']??''),$title);
+            $this->assertSame('alice in chains',$matcher->text($query['artist']??''),$title);
+            $this->assertSame($title,$offer->title);
+        }
+        foreach (['Dirt Vol. 2','Dirt (Live)','Dirt II','Dirt (Acoustic)','Dirt (Remixes)','Dirt Red','30th Anniversary'] as $title) {
+            $offer=$this->offer(['title'=>'Alice In Chains - '.$title,'source_metadata'=>[]]);
+            $this->assertSame($title,$matcher->textQuery($offer)['release_title']);
+        }
+    }
+
+    public function test_dirt_editions_join_the_existing_master_and_keep_each_store_offer():void {
+        $this->settings();
+        $artist=[['id'=>1234,'name'=>'Alice In Chains']];
+        $lp=$this->offer(['album_id'=>null,'title'=>'Alice In Chains – Dirt (Yellow Opaque Vinyl)']);
+        $cd=$this->offer(['album_id'=>null,'title'=>'CD - Alice In Chains - Dirt','format'=>'cd',
+            'source_metadata'=>['barcode'=>'4006381333931']]);
+        $variants=[$lp,$cd];
+        foreach (['Dirt (150 Gram Vinyl, Remastered)','Dirt 30th Anniversary','Dirt Apple Red Vinyl','Dirt (2LP Yellow)'] as $title) {
+            $local=Album::create(['match_key'=>sha1($title),'artist'=>'Alice In Chains','title'=>$title]);
+            $variants[]=$this->offer(['album_id'=>$local->id,'title'=>'Alice In Chains - '.$title,
+                'format'=>str_contains($title,'Anniversary')?'cd':'vinyl',
+                'source_metadata'=>['edition_year'=>2022],'price'=>44990]);
+        }
+        $before=array_map(fn($offer)=>$offer->only(['title','format','source_metadata','price','condition','url']),$variants);
+        $release=$this->release(['title'=>'Dirt','artists'=>$artist,'master_id'=>21666]);
+        $disc=$this->release(['id'=>102,'title'=>'Dirt','artists'=>$artist,'master_id'=>21666,
+            'formats'=>[['name'=>'CD','qty'=>'1']],'identifiers'=>[['type'=>'Barcode','value'=>'4006381333931']]]);
+        Http::fake([
+            'api.discogs.com/database/search*'=>function($request) {
+                if (isset($request['barcode'])) return Http::response(['results'=>[['id'=>$request['barcode']==='4006381333931'?102:101]]]);
+                if ($request['release_title']!=='Dirt') return Http::response(['results'=>[]]);
+                if ($request['type']==='master') return Http::response(['results'=>[['id'=>21666]]]);
+                if ($request['format']==='Vinyl') return Http::response(['results'=>[
+                    ['id'=>103,'master_id'=>21666],['id'=>104,'master_id'=>21666],
+                ]]);
+                return Http::response(['results'=>[]]);
+            },
+            'api.discogs.com/releases/101'=>Http::response($release),
+            'api.discogs.com/releases/102'=>Http::response($disc),
+            'api.discogs.com/masters/21666'=>Http::response(['id'=>21666,'title'=>'Dirt','artists'=>$artist]),
+        ]);
+        $service=app(DiscogsEnrichment::class);
+        $this->advance($service->start([$lp->id,$cd->id],30,true));
+        // Retry the same local matches that had been inconclusive on the previous scan.
+        foreach (['ambiguous','not_found'] as $i=>$status) {
+            $previous=$variants[$i+2];
+            DB::table('discogs_identifications')->insert([
+                'offer_id'=>$previous->id,'status'=>$status,'original_album_id'=>$previous->album_id,
+                'fingerprint'=>app(CatalogIdentity::class)->fingerprint($previous),
+                'lookup_key'=>$service->lookupKey($previous),
+            ]);
+        }
+        $main=$lp->fresh()->album;
+        $this->assertSame('Dirt',$main->title);
+        $this->assertSame('Alice In Chains',$main->artist);
+        $this->assertSame($main->id,$cd->fresh()->album_id);
+        $run=$service->start(null,30,true,'Alice In Chains');
+        $this->assertSame(4,$run->total);
+        $this->advance($run,30);
+        $this->assertSame('completed',$run->fresh()->status);
+        Http::assertSent(fn($r)=>($r['type']??null)==='master' && ($r['release_title']??null)==='Dirt');
+        Http::assertSent(fn($r)=>str_ends_with($r->url(),'/masters/21666'));
+        $this->assertDatabaseCount('catalog_albums',1);
+        $this->assertDatabaseHas('catalog_albums',['discogs_master_id'=>21666]);
+        $this->assertDatabaseCount('catalog_editions',2);
+        foreach ($variants as $i=>$offer) {
+            $offer->refresh();
+            $this->assertSame($before[$i],$offer->only(array_keys($before[$i])));
+            $this->assertSame($main->id,$offer->album_id,$offer->title);
+            $link=DB::table('discogs_identifications')->where('offer_id',$offer->id)->first();
+            $this->assertSame('confirmed',$link->status);
+            $this->assertSame(21666,(int)json_decode($link->evidence,true)['master_id']);
+            $edition=$link->catalog_edition_id;
+            if ($i<2) $this->assertSame($offer->format,DB::table('catalog_editions')->where('id',$edition)->value('format'));
+            else $this->assertNull($edition);
+        }
+    }
+
     public function test_shared_master_from_five_suggestions_unites_cd_and_vinyl_without_selecting_a_pressing():void {
         $this->settings();
         $lp=$this->offer(['album_id'=>null,'title'=>'VINILO GUNS N ROSES : APPETITE FOR DESTRUCTION (LP)',
