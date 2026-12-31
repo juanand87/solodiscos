@@ -3,15 +3,37 @@
     inset-inline-end: 18px;
     bottom: calc(18px + env(safe-area-inset-bottom, 0px));
     z-index: 45;
-    display: grid;
-    place-items: center;
-    width: 52px;
-    height: 52px;
-    border: 1px solid #126344;
-    border-radius: 50%;
-    background: #147d52;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    box-sizing: border-box;
+    max-width: calc(100vw - 36px);
+    padding: 7px 20px 7px 7px;
+    border: 1px solid #ffffff80;
+    border-radius: 32px;
+    background: linear-gradient(110deg, #096a46, #10442f);
     color: #fff;
-    box-shadow: 0 4px 14px #132b2438;
+    box-shadow: 0 5px 16px #103b2a38;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.15;
+    text-align: left;
+    text-decoration: none;
+}
+
+.whatsapp-group-launcher svg {
+    box-sizing: content-box;
+    flex: none;
+    padding: 9px;
+    border-radius: 50%;
+    background: #11994f;
+}
+
+.whatsapp-group-launcher strong {
+    display: block;
+    color: #e0ff9e;
+    font-size: 17px;
+    font-weight: 800;
 }
 
 .whatsapp-group-launcher:hover,
@@ -102,7 +124,16 @@
     .whatsapp-group-launcher {
         inset-inline-end: 12px;
         bottom: calc(68px + env(safe-area-inset-bottom, 0px));
-        width: 48px;
-        height: 48px;
+        gap: 8px;
+        padding: 6px 15px 6px 6px;
+        font-size: 12px;
+    }
+
+    .whatsapp-group-launcher svg {
+        padding: 7px;
+    }
+
+    .whatsapp-group-launcher strong {
+        font-size: 16px;
     }
 }
